@@ -14,15 +14,20 @@
 - Open the editor from another device, with a whitelist in `config.yaml`.
 - Sections to fill in for characters and locations.
 - Publish a world to a git repo, and get one from a public repo on GitHub.
+- Draft a card with AI: a text, a short description and keys, in the language of your choice.
+- Cards that mention each other are linked, in both directions.
+- A settings page, with everything in `~/.lore-builder`.
+- A user guide, at https://vmorsiani.github.io/lore-builder/.
 
 ## Next
+- For 0.4: a library of worlds as PNG images. Import one with its tree, publish to a library, and browse one from its link.
 - Choose card by card when a world changed both here and in its git repo.
 - Import from SillyTavern, if the export proves useful.
 - Publish to npm, so that `npx` works without cloning.
 
 ## Later
-- Relations between cards, across the tree.
-- Card generation and contradiction search through an LLM provider.
+- Relations between cards, with a few words on what ties them.
+- Contradiction search through an LLM provider.
 
 ## Assumptions about JanitorAI
 - Verified: an entry without an id gets one on upload, and existing ids are kept.
