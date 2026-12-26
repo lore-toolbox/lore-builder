@@ -8,7 +8,7 @@ import { diffWords, type Piece } from "../core/diff.js";
 import type { InsideTo, Moved, NewCard, Placed } from "../core/edit.js";
 import type { BuildResult } from "../core/export.js";
 import type { Downloaded } from "../core/download.js";
-import type { Change, PublishOptions, PublishPlan, PublishResult } from "../core/publish.js";
+import type { Change, PublishOptions, PublishPlan, PublishResult, Signer } from "../core/publish.js";
 import type { BotExport, SillyTavernResult } from "../core/sillytavern.js";
 import type { ImportOptions, ImportResult, Side } from "../core/import.js";
 import { folderName, janitorFile, sillyTavernFile } from "../core/names.js";
@@ -65,14 +65,14 @@ function trashIcon(): SVGElement {
 }
 
 class ApiError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number, readonly reason?: string) { super(message); }
 }
 
 async function api<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers = { "X-World": encodeURIComponent(worldRoot), "Content-Type": "application/json" };
   const res = await fetch(`/api/${path}`, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body), signal });
   const data = await res.json();
-  if (!res.ok) throw new ApiError(data.error, res.status);
+  if (!res.ok) throw new ApiError(data.error, res.status, data.reason);
   return data;
 }
 
@@ -1918,6 +1918,15 @@ function fileLabel(path: string): string {
   return bot && path.startsWith("bots/") ? `${botName(bot)} (${path.endsWith(".png") ? "image of the bot" : "bot"})` : path;
 }
 
+/** The two fields for who signs what is published. */
+function signerFields(signer: Signer, fallback?: Signer) {
+  const name = h("input", { value: signer.name, autocomplete: "name", placeholder: fallback?.name || "Your name" });
+  const email = h("input", { type: "email", value: signer.email, autocomplete: "email", spellcheck: false, placeholder: fallback?.email || "you@example.com" });
+  const about = h("p", { className: "hint" }, "Every reader of the repo sees them, also in its history. GitHub gives you an address that hides yours, such as 123+name@users.noreply.github.com. ",
+    h("a", { href: "https://github.com/settings/emails", target: "_blank", rel: "noreferrer" }, "Find it in your GitHub settings"));
+  return { content: [h("div", { className: "row" }, field("Name", name), field("Email", email)), about], values: () => ({ name: name.value, email: email.value }), email };
+}
+
 async function publishWorld() {
   if (!state.ai.canSetUp) return void await ask("Publish", "OK", h("p", {}, "A world can only be published from the computer that runs Lore Builder."));
   if (!state.git.repo) {
@@ -1930,7 +1939,7 @@ async function publishWorld() {
   }
   if (!await settleUnsaved("Go on without them", "Only what is saved is published. These changes are not:")) return;
 
-  let options: PublishOptions = {}, plan: PublishPlan | undefined, looks = 0;
+  let options: PublishOptions = {}, plan: PublishPlan | undefined, looks = 0, isRefusedEmail = false;
   const error = h("p", { className: "form-error", role: "alert" }), body = h("div", { className: "publish" });
   const note = h("input", { placeholder: `Update ${state.name}` });
   const submit = () => $("dialog").querySelector<HTMLButtonElement>("button.push")!;
@@ -1959,13 +1968,31 @@ async function publishWorld() {
   };
   const show = (found: PublishPlan) => {
     plan = found;
-    const { repo, web, folder, isNew, visibility, author, conflicts, outgoing, incoming, replaces } = found;
+    const { repo, web, folder, isNew, visibility, signer, conflicts, outgoing, incoming, replaces } = found;
     const folderInput = h("input", { value: folder, spellcheck: false });
     folderInput.onchange = () => { error.textContent = ""; void look({ folder: folderInput.value }); };
-    let accepted = !replaces;
-    const button = submit(), ready = () => { button.disabled = !accepted || conflicts.length > 0 || (!outgoing.length && !incoming.length && !isNew); };
+    let accepted = !replaces, isSigning = false;
+    const button = submit(), ready = () => { button.disabled = !accepted || isSigning || conflicts.length > 0 || (!outgoing.length && !incoming.length && !isNew); };
     button.textContent = replaces ? "Replace it" : !outgoing.length && incoming.length ? "Get the changes" : "Publish";
     const icon = visibility === "public" ? "🌍 Public" : visibility === "private" ? "🔒 Private" : "❔ Public or private: check it on its site";
+    const signed = h("div", { className: "signer" });
+    const editSigner = () => {
+      const { content, values, email } = signerFields(signer ?? { name: "", email: "" });
+      const why = h("p", { className: "form-error", role: "alert" }, isRefusedEmail ? error.textContent! : "");
+      if (isRefusedEmail) error.textContent = "";
+      const saveSigner = () => void (async () => {
+        try { await api("tool/git", values()); }
+        catch (e) { why.textContent = (e as Error).message; return; }
+        isRefusedEmail = false;
+        await look();
+      })();
+      isSigning = true;
+      ready();
+      signed.replaceChildren(h("fieldset", {}, h("legend", {}, "Who signs the changes"), why, ...content, h("button", { type: "button", onclick: saveSigner }, "Sign with these")));
+      if (isRefusedEmail) { email.focus(); email.select(); }
+    };
+    if (signer) signed.append(h("p", {}, "Signed ", h("strong", {}, `${signer.name} <${signer.email}>`), " ", h("button", { type: "button", onclick: editSigner }, "Change…")),
+      h("p", { className: "hint" }, "Every reader of the repo sees this name and this email."));
     const nothing = !outgoing.length && !incoming.length && !conflicts.length;
     body.replaceChildren(h("div", {},
       h("p", {}, h("strong", {}, icon), ` · ${repo}`, web !== undefined && " ", web !== undefined && h("a", { href: web, target: "_blank", rel: "noreferrer" }, "Open")),
@@ -1985,11 +2012,13 @@ async function publishWorld() {
       list("Goes to the repo", outgoing), list("Comes from the repo, changed there since", incoming),
       incoming.length > 0 && h("p", { className: "hint" }, "Your world is backed up before it changes."),
       outgoing.length > 0 && field("What changed, for the history (optional)", note),
-      h("p", { className: "hint" }, `Signed ${author}${visibility === "private" ? "" : ", which readers of the repo can see"}. Not sent: the trash can, the backups and the exports${!found.bots && found.botCount ? ", nor the bots" : ""}${!found.drafts && found.draftCount ? ", nor the drafts" : ""}.`)));
+      outgoing.length > 0 && signed,
+      h("p", { className: "hint" }, `Not sent: the trash can, the backups and the exports${!found.bots && found.botCount ? ", nor the bots" : ""}${!found.drafts && found.draftCount ? ", nor the drafts" : ""}.`)));
     ready();
+    if (outgoing.length && (!signer || isRefusedEmail)) editSigner();
   };
   for (;;) {
-    const answer = choose(`Publish ${state.name}`, [{ label: "Publish", value: true }], body, error);
+    const answer = choose(`Publish ${state.name}`, [{ label: "Publish", value: true }], error, body);
     void look();
     if (!await answer) return void looks++;
     const sent = plan;
@@ -2000,7 +2029,10 @@ async function publishWorld() {
       const done = await api<PublishResult>("publish", { options: { ...(folder && { folder }), bots, drafts, ...(options.keepMine && { keepMine: true }) }, id: sent.id, note: note.value });
       if (done.received) { await refresh(); renderEditor(); }
       return toast([done.sent && `${countOf(done.sent, "file")} sent`, done.received && `${countOf(done.received, "file")} received`].filter(Boolean).join(", ") || "Everything is already there");
-    } catch (e) { error.textContent = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message; }
+    } catch (e) {
+      error.textContent = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message;
+      isRefusedEmail = e instanceof ApiError && e.reason === "email";
+    }
   }
 }
 
@@ -2251,13 +2283,16 @@ function cardSettings(settings: ToolSettings): Child[] {
 
 function gitSettings(settings: ToolSettings): Child[] {
   const repo = h("input", { value: settings.git.repo, spellcheck: false, placeholder: "https://github.com/name/repo" });
+  const signer = signerFields(settings.git.signer, settings.git.fallback);
   return [settingsForm([
     h("p", {}, "Optional, for those who know git. “Publish…”, in the menu of a world, sends it to a git repo, to keep a copy elsewhere or to share it."),
     h("div", { className: "field" }, field("Git repo for your worlds", repo),
       h("p", { className: "hint" }, "Each world goes to its own folder in this repo. A repo is public or private as a whole, so a private one is safer here. To share a world, give it its own repo: World settings…, in the menu of the world.")),
     h("p", { className: "hint" }, "Create the repo first, on GitHub or any other host. Lore Builder uses the git of this computer and the way it already signs in, with an SSH key or over https. It never sees your password."),
+    h("fieldset", {}, h("legend", {}, "Who signs what you publish"),
+      h("p", {}, "Leave a field empty to use the one of git, shown in grey."), ...signer.content),
   ], async () => {
-    Object.assign(settings, await api<ToolSettings>("tool/git", { repo: repo.value }));
+    Object.assign(settings, await api<ToolSettings>("tool/git", { repo: repo.value, ...signer.values() }));
     repo.value = settings.git.repo;
     return settings.git.repo ? "Saved. Nothing is sent until you publish a world." : "Saved. Without a repo, nothing can be published.";
   }).form];

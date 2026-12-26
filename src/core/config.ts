@@ -19,9 +19,12 @@ export interface Config {
   hosts: string[];
   /** The git repo where worlds are published, unless they have their own. Empty: none. */
   git_repo: string;
+  /** The name and email that sign what is published. Empty: those of git. */
+  git_name: string;
+  git_email: string;
 }
 
-export const DEFAULTS: Config = { max_tokens: Universe.defaultMaxTokens, listen: false, address: "0.0.0.0", port: 4545, whitelist: [], hosts: [], git_repo: "" };
+export const DEFAULTS: Config = { max_tokens: Universe.defaultMaxTokens, listen: false, address: "0.0.0.0", port: 4545, whitelist: [], hosts: [], git_repo: "", git_name: "", git_email: "" };
 
 export const TEMPLATE = `# The settings of Lore Builder. Start it again after a change.
 
@@ -55,6 +58,11 @@ hosts:
 # A world can have its own repo instead: World settings in the editor.
 # For example https://github.com/name/repo or git@github.com:name/repo.git
 git_repo:
+
+# Optional: the name and email that sign what you publish, instead of those of git.
+# The readers of the repo see them. GitHub gives an address that hides yours: https://github.com/settings/emails
+git_name:
+git_email:
 `;
 
 const plain = (ip: string) => ip.replace(/^::ffff:(?=\d+\.)/i, "");
@@ -99,6 +107,11 @@ export function parseConfig(text: string): { config: Config; warnings: string[] 
     if (!Array.isArray(config[key]) || !config[key].every((v) => typeof v === "string")) throw new LoreError(`${key} must be a list, with one "- " line for each`);
   }
   config.git_repo = checkRepo(config.git_repo);
+  for (const key of ["git_name", "git_email"] as const) {
+    if (typeof config[key] !== "string" || /[<>\p{Cc}]/u.test(config[key])) throw new LoreError(`${key} must be a text on one line, without < or >`);
+    config[key] = config[key].trim();
+  }
+  if (config.git_email && !/^[^\s@]+@[^\s@]+$/.test(config.git_email)) throw new LoreError(`"${config.git_email}" is not an email address`);
   config.hosts = config.hosts.map((h) => h.toLowerCase());
   const wrong = config.hosts.find((h) => !/^[a-z0-9._-]+$/.test(h));
   if (wrong !== undefined) throw new LoreError(`hosts: "${wrong}" must be a name only, like lore.example.com`);

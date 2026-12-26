@@ -1,5 +1,6 @@
 /** The JSON exchanged between the server and the web page. */
 import type { AiView } from "./core/ai.js";
+import type { Signer } from "./core/publish.js";
 import type { Bot } from "./core/bots.js";
 import type { Meta } from "./core/card.js";
 import type { Config } from "./core/config.js";
@@ -64,7 +65,8 @@ export interface State {
 export interface ToolSettings {
   ai: AiView;
   cards: { maxTokens: number };
-  git: { repo: string };
+  /** `fallback`: the name and email of git. */
+  git: { repo: string; signer: Signer; fallback: Signer };
   network: {
     /** The file of the settings. */
     file: string;

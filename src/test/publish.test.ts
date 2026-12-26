@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -119,6 +119,50 @@ test("what was not shown is not sent", async () => {
   await assert.rejects(p.publish(u, repo, {}, plan.id), /changed in the meantime/);
   assert.throws(() => filesIn(repo));
   await assert.rejects(p.plan(u, join(dir, "nowhere.git")), /not found/);
+});
+
+test("a refused email never reaches the repo, even once another one is chosen", { skip: process.platform === "win32" }, async () => {
+  const repo = newRepo(), u = newWorld(), p = computer(), hook = join(repo, "hooks", "pre-receive");
+  mkdirSync(join(hook, ".."), { recursive: true });
+  // As GitHub does with an address that is private there.
+  writeFileSync(hook, `#!/bin/sh
+while read old new ref; do
+  if git log --format='%ae %ce' $new | grep -q demo@; then echo "GH007: Your push would publish a private email address." >&2; exit 1; fi
+done
+`);
+  chmodSync(hook, 0o755);
+  const first = await p.plan(u, repo);
+  assert.deepEqual(first.signer, { name: "Demo", email: "demo@example.invalid" });
+  await assert.rejects(p.publish(u, repo, {}, first.id), (e: { reason?: string; message: string }) => e.reason === "email" && /keep private/.test(e.message));
+  assert.throws(() => filesIn(repo));
+
+  p.signer = { name: "", email: "hidden@example.invalid" };
+  await assert.rejects(p.publish(u, repo, {}, first.id), /changed in the meantime/); // it was shown with the other email
+  const { plan } = await publish(p, u, repo);
+  assert.deepEqual(plan.signer, { name: "Demo", email: "hidden@example.invalid" });
+  assert.equal(run(repo, "log", "--format=%an %ae %cn %ce", "main"), "Demo hidden@example.invalid Demo hidden@example.invalid\n");
+});
+
+test("without a name in git, one is chosen in the tool", async () => {
+  const repo = newRepo(), u = newWorld(), p = computer(), empty = join(dir, "no-config"), before = { ...process.env };
+  writeFileSync(empty, "");
+  for (const key of ["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"]) delete process.env[key];
+  Object.assign(process.env, { GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: "1" });
+  try {
+    const plan = await p.plan(u, repo);
+    assert.equal(plan.signer, undefined);
+    assert.ok(plan.outgoing.length);
+    await assert.rejects(p.publish(u, repo, {}, plan.id), /name and email/);
+    assert.deepEqual(await p.gitSigner(), { name: "", email: "" });
+    p.signer = { name: "Odile", email: "odile@example.invalid" };
+    await publish(p, u, repo);
+    assert.equal(run(repo, "log", "--format=%an %ae", "main"), "Odile odile@example.invalid\n");
+    writeFileSync(empty, "[user]\n\tname = Bram\n\temail = bram@example.invalid\n");
+    assert.deepEqual(await p.gitSigner(), { name: "Bram", email: "bram@example.invalid" });
+  } finally {
+    delete process.env.GIT_CONFIG_GLOBAL; delete process.env.GIT_CONFIG_NOSYSTEM;
+    Object.assign(process.env, before);
+  }
 });
 
 test("addresses of repos", async () => {

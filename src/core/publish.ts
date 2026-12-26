@@ -4,7 +4,7 @@
  * A repo can hold several worlds, one per folder, or only one, at its root.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { backUp } from "./backup.js";
 import { compare, LoreError, parseCard, sameValue } from "./card.js";
@@ -29,6 +29,8 @@ interface Known { /** Its own repo, instead of the one of the settings. */ repo?
 
 /** What the page chooses. Without a choice, the last one, or a careful one. */
 export interface PublishOptions { folder?: string; bots?: boolean; drafts?: boolean; /** For the files that changed on both sides: take those of this computer. */ keepMine?: boolean }
+/** Who signs the changes. An empty field has the value of git. */
+export interface Signer { name: string; email: string }
 export interface Change { path: string; kind: "added" | "changed" | "removed" }
 export interface PublishPlan {
   repo: string;
@@ -38,8 +40,8 @@ export interface PublishPlan {
   /** Whether the folder can still be chosen: the world was never published to this repo. */
   isNew: boolean;
   visibility: Visibility;
-  /** The name and email that go with the changes. */
-  author: string;
+  /** The name and email that go with the changes. Undefined if git does not know them and none was chosen. */
+  signer?: Signer;
   bots: boolean; drafts: boolean;
   /** How many this world has. */
   botCount: number; draftCount: number;
@@ -80,6 +82,8 @@ export async function visibilityOf(repo: string): Promise<Visibility> {
 
 /** The repo of each world, and the copies of the repos, in the folder of the tool. Nothing of it is in the worlds, which are shared. */
 export class Publisher {
+  /** Chosen in the settings of the tool. */
+  signer: Signer = { name: "", email: "" };
   private readonly busy = new Set<string>();
   constructor(private readonly home = settingsFolder(), private readonly look = visibilityOf) {}
 
@@ -106,6 +110,19 @@ export class Publisher {
   /** For a new world, in a folder where there was another one. */
   forget(root: string) { if (this.read()[root]) this.change(root, () => undefined); }
 
+  /** The name and email of git. A field that git does not know is empty. */
+  async gitSigner(): Promise<Signer> {
+    // Asked in a copy of a repo if there is one, because git can have rules for its folder.
+    const repos = join(this.home, "repos"), copy = existsSync(repos) ? readdirSync(repos).find((d) => existsSync(join(repos, d, "HEAD"))) : undefined;
+    const from = copy ? ["--git-dir", join(repos, copy), "config"] : ["config", "--global", "--includes"];
+    const ask = async (key: string) => {
+      try { return (await git([...from, "--get", key], { accept: (c) => c < 2 })).out.toString().trim(); }
+      catch { return ""; } // git is missing: publishing says so
+    };
+    const [name, email] = await Promise.all([ask("user.name"), ask("user.email")]);
+    return { name, email };
+  }
+
   /** What publishing would do now. Changes nothing in the world nor in the repo. */
   plan(universe: Universe, defaultRepo: string, options: PublishOptions = {}, signal?: AbortSignal): Promise<PublishPlan> {
     return this.with(universe, defaultRepo, async (copy) => (await prepare(copy, options, signal)).plan);
@@ -116,6 +133,7 @@ export class Publisher {
     return this.with(universe, defaultRepo, async (copy) => {
       const { plan, merged, local, tip, branch } = await prepare(copy, options);
       if (plan.id !== id) throw new LoreError("The world or the repo changed in the meantime. Look at what goes out again, then publish.");
+      if (plan.outgoing.length && !plan.signer) throw new LoreError("Choose the name and email that sign the changes first.");
       if (plan.conflicts.length) throw new LoreError("Some files changed on both sides. Nothing was sent.");
       // On Windows and Mac, two names can be the same file.
       const taken = plan.incoming.find((c) => c.kind === "added" && existsSync(onDisk(universe, c.path)));
@@ -126,6 +144,7 @@ export class Publisher {
       if (plan.outgoing.length) {
         const tree = await copy.write(tip, plan.folder, merged);
         const message = String(note ?? "").trim() || `Update ${universe.name}`;
+        // No branch keeps it before the repo has it: after a refusal, the next one is made anew from `tip`.
         commit = (await copy.git(["commit-tree", tree, ...(tip ? ["-p", tip] : []), "-F", "-"], { input: message + "\n" })).toString().trim();
         await copy.git(["push", "--quiet", copy.repo, `${commit}:refs/heads/${branch}`]);
       }
@@ -156,7 +175,7 @@ export class Publisher {
         mkdirSync(dir, { recursive: true, mode: 0o700 });
         await git(["init", "--quiet", "--bare", dir]);
       }
-      return await action(new Copy(dir, repo, universe, own !== "" && own !== defaultRepo, this.read()[universe.root]?.published?.[repo], this.look));
+      return await action(new Copy(dir, repo, universe, own !== "" && own !== defaultRepo, this.read()[universe.root]?.published?.[repo], this.look, this.signer));
     } finally { this.busy.delete(repo); }
   }
 }
@@ -168,10 +187,13 @@ class Copy {
     /** Whether the repo is only for this world, which is then at its root. */
     readonly isOwn: boolean,
     readonly known: Published | undefined, readonly look: (repo: string) => Promise<Visibility>,
+    private readonly signer: Signer,
   ) {}
 
   async git(args: string[], options: GitOptions = {}): Promise<Buffer> {
-    return (await git(["--git-dir", this.dir, "-c", "user.useConfigOnly=true", "-c", "core.quotePath=false", "-c", "gc.auto=0", ...args], options)).out;
+    const { name, email } = this.signer;
+    const env = { ...(name && { GIT_AUTHOR_NAME: name, GIT_COMMITTER_NAME: name }), ...(email && { GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_EMAIL: email }), ...options.env };
+    return (await git(["--git-dir", this.dir, "-c", "user.useConfigOnly=true", "-c", "core.quotePath=false", "-c", "gc.auto=0", ...args], { ...options, env })).out;
   }
 
   /** Gets the latest state of the repo. `tip` is empty for an empty repo. */
@@ -251,7 +273,7 @@ function checkFolder(folder: string): string {
 async function prepare(copy: Copy, options: PublishOptions, signal?: AbortSignal) {
   const { universe, repo, known } = copy;
   universe.loadAll(); // refuses unreadable cards
-  const [{ branch, tip }, visibility, author] = await Promise.all([copy.fetch(signal), copy.look(repo), authorOf(copy)]);
+  const [{ branch, tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(repo), signerOf(copy)]);
   const isNew = !known || !tip || !await copy.has(known.commit, tip);
   const folder = copy.isOwn ? "" : isNew ? checkFolder(options.folder?.trim() || known?.folder || folderName(universe.name)) : known.folder;
 
@@ -281,7 +303,7 @@ async function prepare(copy: Copy, options: PublishOptions, signal?: AbortSignal
   const incoming = conflicts.length ? [] : changes(local, merged), outgoing = conflicts.length ? [] : changes(remote, merged);
   const web = webAddress(repo)?.replace(/\.git$/, "");
   const plan: Omit<PublishPlan, "id"> = {
-    repo, ...(web && { web }), folder, isNew, visibility, author, bots, drafts,
+    repo, ...(web && { web }), folder, isNew, visibility, ...(signer && { signer }), bots, drafts,
     botCount: files.filter((p) => /^bots\/.+\.yaml$/.test(p)).length, draftCount: files.filter(isDraftFile).length,
     outgoing, incoming, conflicts: conflicts.sort(compare), replaces: isNew && remote.size > 0 && outgoing.length > 0,
   };
@@ -295,10 +317,11 @@ function isReadable(path: string, text: string): boolean {
   try { parseCard(path.replace(/^world\//, ""), text); return true; } catch { return false; }
 }
 
-async function authorOf(copy: Copy): Promise<string> {
+/** As git will write it, with its rules for each folder. */
+async function signerOf(copy: Copy): Promise<Signer | undefined> {
   const said = await copy.git(["var", "GIT_AUTHOR_IDENT"]).catch((e) => {
     if (!/auto-detection|tell me who you are|ident/i.test(e.message)) throw e;
-    throw new LoreError('Git does not know your name yet. In a terminal, once: git config --global user.name "Your name", then git config --global user.email "you@example.com". Anyone who can read the repo sees them. GitHub gives an address that hides yours, in its settings, under Emails.');
   });
-  return said.toString().trim().replace(/ \d+ [+-]\d{4}$/, "");
+  const m = /^(.*) <(.*)> \d+ [+-]\d{4}$/.exec(said?.toString().trim() ?? "");
+  return m ? { name: m[1]!, email: m[2]! } : undefined;
 }

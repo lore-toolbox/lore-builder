@@ -57,7 +57,7 @@ test("the key never goes back to the page, nor to another provider", async () =>
 
 test("the settings can only be changed from this computer", async () => {
   for (const headers of [{ "X-Forwarded-For": "203.0.113.7" }, { "CF-Connecting-IP": "203.0.113.7" }]) {
-    for (const path of ["tool/settings", "tool/ai", "tool/ai/test", "tool/ai/models", "tool/cards", "tool/folder", "tool/network"]) assert.equal((await post(path, {}, headers)).status, 403, path);
+    for (const path of ["tool/settings", "tool/ai", "tool/ai/test", "tool/ai/models", "tool/cards", "tool/git", "tool/folder", "tool/network"]) assert.equal((await post(path, {}, headers)).status, 403, path);
   }
   assert.equal(store.read().key, KEY);
   const { network } = (await (await post("tool/network", { listen: true, whitelist: ["192.168.1.20"] })).json()) as ToolSettings;
@@ -69,6 +69,13 @@ test("the settings can only be changed from this computer", async () => {
   assert.equal(universe.config().maxTokens, 500);
   assert.equal((await post("tool/cards", { maxTokens: 0 })).status, 400);
   assert.equal((await post("tool/cards", { maxTokens: 400 })).status, 200);
+  // What is not given stays.
+  const signer = { name: "Odile Marsh", email: "odile@example.invalid" };
+  await post("tool/git", { repo: "https://github.com/a/b" });
+  assert.deepEqual(((await (await post("tool/git", signer)).json()) as ToolSettings).git.signer, signer);
+  const { git } = (await (await post("tool/git", { email: "" })).json()) as ToolSettings;
+  assert.deepEqual([git.repo, git.signer], ["https://github.com/a/b", { ...signer, email: "" }]);
+  assert.equal((await post("tool/git", { email: "a <b@c>" })).status, 400);
 });
 
 test("the model gets the card, those that contain it and the world, with what is not saved", () => {

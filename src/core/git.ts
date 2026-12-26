@@ -5,7 +5,13 @@ import { LoreError } from "./card.js";
 /** Long enough to answer a window that asks to sign in. */
 const TIMEOUT = 180_000;
 
-export class GitError extends LoreError {}
+export class GitError extends LoreError {
+  /** `reason`, when the page can help: the host refuses the email of the changes. */
+  constructor(message: string, readonly reason?: "email") { super(message); }
+}
+
+/** The refusal of GitHub when a private address of the account would become public (GH007). */
+const isPrivateEmail = (error: string) => /GH007|email privacy/i.test(error);
 
 export interface GitOptions { cwd?: string; input?: string | Uint8Array; env?: Record<string, string>; signal?: AbortSignal; /** Exit codes that are an answer, not an error. */ accept?: (code: number) => boolean }
 export interface GitResult { code: number; out: Buffer }
@@ -13,6 +19,7 @@ export interface GitResult { code: number; out: Buffer }
 /** What went wrong, for someone who does not know the messages of git. */
 function explain(error: string): string {
   const said = error.split("\n").map((l) => l.trim()).filter((l) => l && !/^(hint|warning):/i.test(l)).slice(-4).join("\n") || "no message";
+  if (isPrivateEmail(error)) return "GitHub refused the changes, and nothing was sent: they are signed with an email that you chose to keep private there. Sign with the address that GitHub gives you instead, then publish again.";
   const help = /could not read (Username|Password)|Authentication failed|Permission denied|access denied|\b40[13]\b|Host key verification failed/i.test(error)
     ? "Git could not sign in to this repo, or your account cannot change it. In a terminal, try git ls-remote with this address: once it works there, it works here."
     : /Repository not found|does not appear to be a git repository|not found|does not exist/i.test(error) ? "This repo was not found. Check its address, and that your account can open it."
@@ -50,7 +57,10 @@ export function git(args: string[], { cwd, input, env, signal, accept = (c) => c
       signal?.removeEventListener("abort", stop);
       if (signal?.aborted) return fail(new GitError("Stopped."));
       if (isLate) return fail(new GitError("Git took too long to answer. If it waits for a sign-in, sign in from a terminal first."));
-      if (code === null || !accept(code)) return fail(new GitError(explain(Buffer.concat(errors).toString("utf8"))));
+      if (code === null || !accept(code)) {
+        const error = Buffer.concat(errors).toString("utf8");
+        return fail(new GitError(explain(error), isPrivateEmail(error) ? "email" : undefined));
+      }
       done({ code, out: Buffer.concat(out) });
     });
     child.stdin.end(input ?? "");

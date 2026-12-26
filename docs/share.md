@@ -31,14 +31,11 @@ This part is for people who know **git** a little. It keeps a copy of your world
 
 ### Once, to set it up
 
-1. Install [git](https://git-scm.com), and tell it your name in a terminal. The people who can read your repo see this name and this email. GitHub can give you an address that hides yours, in its settings, under **Emails**.
-
-       git config --global user.name "Your name"
-       git config --global user.email "you@example.com"
-
+1. Install [git](https://git-scm.com).
 2. Create an empty repo, on GitHub or elsewhere.
 3. Check that git can sign in: `git ls-remote` with the address of your repo must end without an error. Lore Builder signs in the same way, and never sees your password.
 4. In Lore Builder, open the menu at the top left, **Settings…**, **Git**, and paste the address.
+5. Under it, choose the **name and email** that sign what you publish. Every reader of the repo sees them. GitHub gives you an address that hides yours: copy it from [your email settings](https://github.com/settings/emails). It ends with `users.noreply.github.com`. If git already has your name, you can leave both empty.
 
 ### Then, each time
 
@@ -54,6 +51,10 @@ A repo is public or private as a whole.
 - **To share one world**, give it its own **public** repo, in **World settings…**, in the menu at the top left. Then give its address to anyone.
 
 > **What you publish stays in the history of the repo**, even if you remove it later. Do not publish what must stay private.
+
+### GitHub refused my email
+
+Nothing was sent. You asked GitHub to keep your email private, and the changes were signed with it. The window lets you change it: put the address that GitHub gives you, click **Sign with these**, then **Publish**.
 
 ### Good to know
 

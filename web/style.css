@@ -250,9 +250,11 @@ dialog p { margin: 0; }
 .publish p { margin: 0; overflow-wrap: anywhere; }
 .publish ul { margin: 4px 0; max-height: 30vh; overflow-y: auto; }
 #dialog .form-error { white-space: pre-line; }
+.publish .signer { display: flex; flex-direction: column; gap: 4px; }
 .publish .banner { flex-direction: column; align-items: stretch; }
 .publish .banner p { flex: none; }
 a.button { color: inherit; text-decoration: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
 a.button:hover { border-color: var(--accent); }
 dialog .help { position: absolute; top: 20px; right: 20px; font-size: 13px; color: var(--accent); }
 #home .big { white-space: normal; }
+dialog a, #settings a { color: var(--accent); }

@@ -16,6 +16,7 @@ import { type Config, DEFAULTS, deviceFilter, parseConfig, saveConfig } from "./
 import { build, ordered, render } from "./core/export.js";
 import { buildSillyTavern, exportBot } from "./core/sillytavern.js";
 import { downloadWorld } from "./core/download.js";
+import { GitError } from "./core/git.js";
 import { Publisher } from "./core/publish.js";
 import { cardFromBot } from "./core/bot-cards.js";
 import { acceptGone, idProblems } from "./core/ids.js";
@@ -134,6 +135,8 @@ export interface Files { configFile: string; ai?: AiStore; publisher?: Publisher
 export function createLoreServer(recent = new RecentWorlds(), startConfig: Config = DEFAULTS, { configFile, ai = new AiStore(), publisher = new Publisher() }: Files = { configFile: "config.yaml" }) {
   const config = { ...startConfig };
   Universe.defaultMaxTokens = config.max_tokens;
+  const useSigner = () => { publisher.signer = { name: config.git_name, email: config.git_email }; };
+  useSigner();
   const isAllowed = deviceFilter(config), refused = new Set<string>();
   const listeners = new Map<ServerResponse, { universe: Universe; last: string }>();
   const timer = setInterval(() => {
@@ -149,13 +152,13 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo }; };
   const home = (): Home => ({ app: "lore-builder", version, recent: recent.list(), deleted: recent.deleted().map((d) => ({ ...d, name: new Universe(d.folder).name })), defaultFolder: defaultFolder(), separator: sep });
 
-  const settings = (): ToolSettings => {
+  const settings = async (): Promise<ToolSettings> => {
     const network: ToolSettings["network"] = { file: resolve(configFile), needsRestart: false, addresses: ownAddresses(), refused: [...refused] };
     try {
       network.saved = existsSync(configFile) ? parseConfig(readFileSync(configFile, "utf8")).config : config;
       network.needsRestart = !sameValue(network.saved, config);
     } catch (e) { network.error = (e as Error).message; }
-    return { ai: ai.view(), cards: { maxTokens: config.max_tokens }, git: { repo: config.git_repo }, network };
+    return { ai: ai.view(), cards: { maxTokens: config.max_tokens }, git: { repo: config.git_repo, signer: publisher.signer, fallback: await publisher.gitSigner() }, network };
   };
   /** Only from this computer: another device must not read or change the settings of the tool, nor choose where the key goes. */
   const ownActions: Record<string, (b: any, signal: AbortSignal) => unknown> = {
@@ -169,7 +172,13 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       Universe.defaultMaxTokens = config.max_tokens = saveConfig(configFile, { max_tokens: maxTokens }).max_tokens;
       return settings();
     },
-    "/api/tool/git": ({ repo }) => { config.git_repo = saveConfig(configFile, { git_repo: String(repo ?? "") }).git_repo; return settings(); },
+    // What is not given stays as it is.
+    "/api/tool/git": ({ repo, name, email }) => {
+      const { git_repo, git_name, git_email } = saveConfig(configFile, { git_repo: repo, git_name: name, git_email: email });
+      Object.assign(config, { git_repo, git_name, git_email });
+      useSigner();
+      return settings();
+    },
     "/api/tool/network": ({ listen, address, port, whitelist, hosts }) => { saveConfig(configFile, { listen, address, port, whitelist, hosts }); return settings(); },
   };
 
@@ -301,7 +310,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     handle(req, res).catch((e: Error) => {
       const status = e instanceof ConflictError ? 409 : e instanceof NoWorldError ? 404 : e instanceof LoreError ? 400 : 500;
       if (status === 500) console.error(e);
-      if (!res.headersSent) send(res, status, { error: e.message });
+      if (!res.headersSent) send(res, status, { error: e.message, ...(e instanceof GitError && e.reason && { reason: e.reason }) });
     });
   });
   server.on("close", () => clearInterval(timer));
