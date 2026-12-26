@@ -16,7 +16,7 @@ There are two things to take there: the **world**, which is your lorebook, and t
 
 > **The world is empty in SillyTavern?** You took the file for JanitorAI. SillyTavern accepts it without an error, but shows nothing. Take the one whose name ends with `SillyTavern`.
 
-This only goes one way: a world changed in SillyTavern cannot come back into Lore Builder. Make your changes here, and export again.
+This only goes one way: make your changes to the world here, and export again. A character can come back, see [Worlds inside an image](library.md).
 
 After the export, Lore Builder tells you if something has no equivalent in SillyTavern, such as a script.
 

@@ -87,17 +87,22 @@ export async function downloadWorld(link: unknown, folder?: string, into = defau
   if (!worlds.length) throw new LoreError("There is no world in this repo. A world has a file world.yaml and a folder world, as Lore Builder publishes them.");
   if (worlds.length > 1) return { worlds };
 
-  const [world] = worlds, start = world!.folder && `${world!.folder}/`, name = folderName(world!.name) || "World";
+  const [world] = worlds, start = world!.folder && `${world!.folder}/`;
+  const inside = [...files].flatMap(([path, content]) => (path.startsWith(start) ? [[path.slice(start.length), content] as const] : []));
+  return { root: writeWorld(world!.name, inside, into) };
+}
+
+/** Writes the files of a world in a new folder, named after it. Any other file is left out. Returns the folder. */
+export function writeWorld(worldName: string, files: Iterable<readonly [path: string, content: Buffer | string]>, into: string, then = (_: Universe) => {}): string {
+  const name = folderName(worldName).slice(0, 100).trim() || "World";
   let root = join(into, name);
   for (let n = 2; existsSync(root) && readdirSync(root).length; n++) root = join(into, `${name} ${n}`);
   const partial = `${root}.partial`;
   rmSync(partial, { recursive: true, force: true });
   mkdirSync(partial, { recursive: true });
-  for (const [path, content] of files) {
-    const inside = path.startsWith(start) ? path.slice(start.length) : "";
-    if (isWorldFile(inside)) writeAtomic(join(partial, ...inside.split("/")), content);
-  }
+  for (const [path, content] of files) if (isWorldFile(path)) writeAtomic(join(partial, ...path.split("/")), content);
+  then(new Universe(partial));
   if (existsSync(root)) rmSync(root, { recursive: true }); // empty
-  renameSync(partial, root); // last: an interrupted download never looks complete
-  return { root: new Universe(root).root };
+  renameSync(partial, root); // last: an interrupted copy never looks complete
+  return new Universe(root).root;
 }

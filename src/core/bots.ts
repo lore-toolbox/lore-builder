@@ -91,6 +91,14 @@ export function createBot(universe: Universe, name: string, card?: string): stri
   return file;
 }
 
+/** Adds a bot that comes from a file, with its image. `base` is the name of its file here, if it is free. */
+export function addBot(universe: Universe, fields: Meta, image?: Buffer, base = slug(String(fields.name)).slice(0, 80)): string {
+  const file = freeFile(universe, base);
+  write(universe, file, new Document(fields) as unknown as Document, { ...fields, name: checkName(fields.name) });
+  if (image) writeAtomic(imagePath(universe, file), cleanPng(image));
+  return file;
+}
+
 function readUnchanged(universe: Universe, file: string, expected: string): string {
   const path = pathOf(universe, file);
   if (!existsSync(path)) throw new ConflictError(`${file} no longer exists`);

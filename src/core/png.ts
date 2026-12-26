@@ -34,6 +34,25 @@ function assemble(chunks: Chunk[]): Buffer {
   })]);
 }
 
+/** The most an image can measure, on a side and in all, so that a small file cannot fill the memory of the browser. */
+const MAX_SIDE = 12_000, MAX_PIXELS = 60_000_000;
+
+/** The character inside an image, as JSON. Undefined without one. The newer format wins, as in SillyTavern. */
+export function characterIn(png: Buffer): string | undefined {
+  const chunks = chunksOf(png), size = chunks[0]!.data;
+  if (size.length < 8) throw new LoreError("This PNG image is damaged.");
+  const width = size.readUInt32BE(0), height = size.readUInt32BE(4);
+  if (width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_PIXELS) throw new LoreError("This image is too large.");
+  const texts = new Map(chunks.filter((c) => c.type === "tEXt").map(({ data }) => {
+    const end = data.indexOf(0);
+    return [data.toString("latin1", 0, Math.max(end, 0)).toLowerCase(), data.subarray(end + 1)] as const;
+  }));
+  const found = texts.get("ccv3") ?? texts.get("chara");
+  return found && Buffer.from(found.toString("latin1"), "base64").toString("utf8");
+}
+
+export const isPng = (file: Buffer) => file.subarray(0, 8).equals(SIGNATURE);
+
 /** The image without anything hidden in it. Refuses a file that is not a whole PNG. */
 export const cleanPng = (png: Buffer) => assemble(chunksOf(png).filter((c) => !HIDDEN.includes(c.type)));
 

@@ -12,6 +12,7 @@ import type { Change, PublishOptions, PublishPlan, PublishResult, Signer } from 
 import type { BotExport, SillyTavernResult } from "../core/sillytavern.js";
 import type { ImportOptions, ImportResult, Side } from "../core/import.js";
 import { folderName, janitorFile, sillyTavernFile } from "../core/names.js";
+import type { Added, CharacterView, KnownCopy } from "../core/character-file.js";
 import { LANGUAGES } from "../core/languages.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
@@ -68,8 +69,8 @@ class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly reason?: string) { super(message); }
 }
 
-async function api<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const headers = { "X-World": encodeURIComponent(worldRoot), "Content-Type": "application/json" };
+async function api<T>(path: string, body?: unknown, signal?: AbortSignal, world = worldRoot): Promise<T> {
+  const headers = { "X-World": encodeURIComponent(world), "Content-Type": "application/json" };
   const res = await fetch(`/api/${path}`, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body), signal });
   const data = await res.json();
   if (!res.ok) throw new ApiError(data.error, res.status, data.reason);
@@ -99,7 +100,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Get a world", "share.html"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -1035,6 +1036,7 @@ function renderBots() {
     ...state.bots.map(button),
     ...state.invalidBots.map((i) => h("div", { className: "empty" }, h("span", { className: "mark error" }, "unreadable "), `bots/${i.file}: ${i.message}`)),
     h("button", { className: "new", onclick: () => void attempt(() => createBot()) }, "+ New bot"),
+    h("button", { className: "new", onclick: () => void attempt(importImage) }, "Import from an image…"),
     h("p", { className: "hint" }, "A bot is a character you chat with. It is not part of the lorebook."));
 }
 
@@ -1136,7 +1138,9 @@ async function exportBot(bot: Bot) {
   if (botDrafts.has(bot.file)) return toast("Save or revert this bot first");
   const lorebook = h("input", { type: "checkbox", checked: true }), { chain, content } = chainOption();
   const card = ownCardOf(bot), own = card && withoutEmptyHeadings(card.body).trim() ? card : undefined, leaveOut = h("input", { type: "checkbox", checked: true });
+  const withOff = h("input", { type: "checkbox" }), off = state.cards.filter((c) => isOff(c) || isDraft(c.path)).length;
   const lorebookOptions = h("div", {},
+    off > 0 && h("label", { className: "checkbox" }, withOff, `Include the drafts and the cards that are off (${off})`),
     own && h("label", { className: "checkbox" }, leaveOut, "Leave out this bot's own card"),
     own && h("p", { className: "hint" }, `On, the card ${own.name} is not in this lorebook, since the bot already says who the character is. It stays in your world, with the cards inside it, and in the lists. Turn it off if other bots use this lorebook too.`),
     ...content);
@@ -1151,10 +1155,10 @@ async function exportBot(bot: Bot) {
     h("p", {}, bot.image !== undefined ? "The file is the image of the bot, with the character hidden inside." : "Without an image, the file is a JSON and the character has no avatar. Add an image to get a PNG."),
     h("label", { className: "checkbox" }, lorebook, `Include the lorebook of ${state.name}`),
     lorebookOptions,
-    h("p", { className: "hint" }, "If you share this file, whoever gets it can read all of it: the bot and, if you include it, the whole lorebook with its secrets."));
+    h("p", { className: "hint" }, "If you share this file, whoever gets it can read all of it: the bot and, if you include it, the whole lorebook with its secrets. With the lorebook, Lore Builder can also bring the world back from this file, with its tree: Import from an image…, in the menu."));
   if (!how) return;
   if (lorebook.checked && drafts.size) return saveFirst();
-  const result = await api<BotExport>("bot/export", { file: bot.file, withLorebook: lorebook.checked, chain: chain.checked, ...(own && leaveOut.checked && { ownCard: own.path }) });
+  const result = await api<BotExport>("bot/export", { file: bot.file, withLorebook: lorebook.checked, chain: chain.checked, ...(own && leaveOut.checked && { ownCard: own.path }), withOff: withOff.checked });
   if (!result.json) return notExported(result.errors);
   if (how === "download" && result.png) downloadFile(result.png.fileName, Uint8Array.from(atob(result.png.data), (c) => c.charCodeAt(0)), "image/png");
   else if (!await deliver(how, result.fileName, result.json)) return;
@@ -1726,6 +1730,80 @@ async function getWorld() {
   });
 }
 
+const base64Of = (file: Blob) => new Promise<string>((done, fail) => {
+  const reader = new FileReader();
+  reader.onload = () => done(String(reader.result).split(",")[1] ?? "");
+  reader.onerror = () => fail(new Error("This file cannot be read."));
+  reader.readAsDataURL(file);
+});
+
+/** The most that can be sent to the server, once written in base64. */
+const MAX_FILE = 14_000_000;
+
+async function importImage() {
+  const input = h("input", { type: "file", accept: ".png,.json,image/png,application/json", hidden: true });
+  input.onchange = () => void attempt(async () => { const file = input.files?.[0]; if (file) await importCharacter(file); });
+  await ask("Import from an image", "Close",
+    h("p", {}, "Choose the PNG of a character: one that Lore Builder or SillyTavern exported, or that you got from someone. Nothing is added before you see what is inside."),
+    h("p", { className: "hint" }, "You can also drop the file anywhere on this page. It must be the original file: many sites and chat apps remove what is hidden in an image."),
+    input, h("div", {}, h("button", { type: "button", onclick: () => input.click() }, "Choose a file…")));
+}
+
+/** Shows what is inside the file of a character, then asks where it goes. */
+async function importCharacter(file: Blob) {
+  if (file.size > MAX_FILE) throw new Error("This file is too large, the limit is 14 MB.");
+  const data = await base64Of(file), found = await api<CharacterView & { copies: KnownCopy[] }>("character/look", { data });
+  const { name, world, cards, copies } = found, off = cards.filter((c) => c.isOff).length, many = countOf(cards.length, "card");
+  const isImage = file.type === "image/png" || data.startsWith("iVBOR");
+
+  const flat = h("input", { type: "checkbox" }), lore = h("input", { type: "checkbox" });
+  const place = (label: string, note: string, go: () => Promise<void>) => {
+    const radio = h("input", { type: "radio", name: "place", required: true });
+    return { radio, go, element: h("label", { className: "place" }, radio, h("span", {}, label, h("small", {}, note))) };
+  };
+  const addTo = (root: string, withLore: boolean) => api<Added>("character/add", { data, lore: withLore, flat: flat.checked }, undefined, root);
+  const here = copies.find((c) => c.root === state.root), differ = (c: KnownCopy) =>
+    `The same world as in this file${c.differences ? `, but ${countOf(c.differences, "card")} of the file ${c.differences === 1 ? "is" : "are"} missing or different there, and will stay so` : ", with the same cards"}. Only the bot is added.${c.hasBot ? " There is already a bot of this name: it is kept, next to this one." : ""}`;
+  const places = [
+    ...(!worldOpen() ? [] : [place(`${state.name}, the open world`, here ? differ(here) : cards.length ? "The bot and, if you want, its cards. Nothing that is there changes." : "The bot is added. Nothing that is there changes.", async () => {
+      const added = await addTo(state.root, lore.checked);
+      await refresh();
+      selectBot(added.file);
+      toast(`${name} was added${added.cards ? `, with ${countOf(added.cards, "card")}` : ""}.`);
+      if (added.twins.length) await ask("Some cards now have a twin", "OK",
+        h("p", {}, "The world already had a card of the same name. Nothing was replaced: compare them, and remove the one you do not want."), messageList(added.twins));
+    })]),
+    ...copies.filter((c) => c !== here).map((c) => place(`${c.name}, already on this computer`, `${differ(c)} ${c.root}`, async () => { await addTo(c.root, false); openInPage(c.root); })),
+    place(`A new world${world ? `, ${world}` : ""}`, copies.length ? "Another copy of it, in its own folder." : cards.length ? `With the bot and ${many}.` : "With only the bot in it.",
+      async () => openInPage((await api<{ root: string }>("character/world", { data, flat: flat.checked })).root)),
+  ];
+  (copies.length ? places[here || !worldOpen() ? 0 : 1]! : places.at(-1)!).radio.checked = true;
+  const loreOption = worldOpen() && !here && cards.length > 0 && h("label", { className: "checkbox" }, lore, `Also add its ${many} to ${state.name}`);
+  const update = () => { if (loreOption) loreOption.hidden = !places[0]!.radio.checked; };
+  lore.checked = loreOption !== false;
+  for (const p of places) p.radio.onchange = update;
+  update();
+
+  await askUntilDone(`Import ${name}`, "Import", [
+    h("div", { className: "found" },
+      isImage && h("img", { src: `data:image/png;base64,${data}`, alt: `Image of ${name}` }),
+      h("div", {},
+        found.creator && h("p", { className: "hint" }, `By ${found.creator}`),
+        h("p", { className: "excerpt" }, found.description || "This character has no description."),
+        h("p", {}, world ? `Inside: the world ${world}, with ${many} in their tree${off ? `, ${off} of them off or drafts` : ""}.`
+          : cards.length ? `Inside: a lorebook of ${many}, without a tree. They arrive in the inbox, to be sorted.` : "There is no lorebook inside."))),
+    found.problem && h("p", { className: "form-error" }, `${found.problem} Its flat lorebook can still be used.`),
+    cards.length > 0 && h("details", {}, h("summary", {}, `See the ${many}`), messageList(cards.map((c) => c.name + (c.isOff ? " (off)" : "")))),
+    found.persona && h("details", {}, h("summary", {}, "Recommended persona"), h("pre", {}, found.persona)),
+    found.notes && h("details", {}, h("summary", {}, "Notes of its creator"), h("pre", {}, found.notes)),
+    found.scripts.length > 0 && h("p", { className: "form-error" }, `These cards have a script, which JanitorAI would run. Read it before you export them: ${found.scripts.join(", ")}`),
+    found.isStale && h("div", {}, h("p", {}, "The lorebook of this file was changed outside Lore Builder, so it no longer matches the world inside. The world keeps the tree, as it was before that change."),
+      h("label", { className: "checkbox" }, flat, `Use the changed lorebook instead: ${found.flat.length} entries, without the tree`)),
+    h("fieldset", { className: "places" }, h("legend", {}, "Where should it go?"), ...places.map((p) => p.element)),
+    loreOption,
+  ], () => places.find((p) => p.radio.checked)!.go());
+}
+
 /** A list of languages where another one can be typed. `value` is empty for Auto. */
 function languageInput(label: string, now = "") {
   const OTHER = "other…", known = LANGUAGES.includes(now) || !now ? LANGUAGES : [now, ...LANGUAGES];
@@ -1864,7 +1942,7 @@ function renderMenu({ recent, deleted }: Pick<Home, "recent" | "deleted">) {
   const publishItem = item("Publish…", publishWorld);
   publishItem.classList.toggle("dimmed", !state.git.repo || !state.ai.canSetUp);
   $("menu").replaceChildren(
-    item("New world…", newWorld), item("Open world…", openWorld), item("Explore the demo world", openDemo), item("Get a world from a link…", getWorld), item("Settings…", () => openSettings()),
+    item("New world…", newWorld), item("Open world…", openWorld), item("Explore the demo world", openDemo), item("Get a world from a link…", getWorld), item("Import from an image…", importImage), item("Settings…", () => openSettings()),
     ...(!worldOpen() ? [] : [
       h("h3", {}, state.name),
       item("Check world", checkWorld, problemSummary()), item("World settings…", worldSettings), item("Back up world", backUpWorld), item("Restore backup…", restoreWorld),
@@ -1898,6 +1976,8 @@ async function showHome() {
     h("button", { className: "big", onclick: () => void attempt(openWorld) }, "Open existing world"),
     h("button", { className: "big", onclick: () => void attempt(getWorld) }, "Get a world from a link",
       h("small", {}, "One that someone published on GitHub.")),
+    h("button", { className: "big", onclick: () => void attempt(importImage) }, "Import from an image",
+      h("small", {}, "The PNG of a character, with its world or its lorebook inside.")),
     h("button", { className: "big", onclick: () => void attempt(openDemo) }, "Explore the demo world",
       h("small", {}, "A small finished world. You get your own copy, so try anything.")),
     ...(recent.length ? [h("h3", {}, "Recent worlds")] : []),
@@ -2342,9 +2422,12 @@ document.addEventListener("dragover", (e) => {
   $("editor").classList.toggle("dropping", hasFiles(e) && botForm !== undefined && tab === "bots" && !trashOpen && $("editor").contains(e.target as Node));
 });
 for (const type of ["dragleave", "drop"] as const) document.addEventListener(type, () => $("editor").classList.remove("dropping"));
-$("editor").addEventListener("drop", (e) => {
-  const file = botForm?.file, image = e.dataTransfer?.files[0];
-  if (file && image && tab === "bots" && !trashOpen) void attempt(() => setImage(file, image));
+/** On the form of a bot, a file becomes its image. Anywhere else, it is a character to import. */
+document.addEventListener("drop", (e) => {
+  const file = botForm?.file, dropped = e.dataTransfer?.files[0], isForm = worldOpen() && $("editor").contains(e.target as Node) && !document.body.classList.contains("in-settings");
+  if (!dropped) return;
+  if (isForm && file && tab === "bots" && !trashOpen) void attempt(() => setImage(file, dropped));
+  else if (/\.(png|json)$/i.test(dropped.name)) void attempt(() => importCharacter(dropped));
 });
 
 $("export-menu").replaceChildren(...EXPORTS.map((e) => h("button", {

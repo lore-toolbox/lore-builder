@@ -11,6 +11,7 @@ import { isOn, ordered, toJson } from "./export.js";
 import { lint, type Problem } from "./lint.js";
 import { folderName, sillyTavernFile } from "./names.js";
 import { withCharacter } from "./png.js";
+import { EXTENSION, sealOf, shareWorld } from "./shared-world.js";
 import { type Universe, writeAtomic } from "./universe.js";
 
 export interface SillyTavernResult {
@@ -70,8 +71,8 @@ function lostFrom(card: Card): string[] {
 }
 
 /** The World Info, without writing it. `leftOut` is the path of a card that does not get its entry. */
-function worldInfo(universe: Universe, chain: boolean, leftOut?: string): SillyTavernResult {
-  const cards = universe.loadAll(), config = universe.config(), exported = ordered(cards).filter((c) => c.rel !== leftOut);
+function worldInfo(universe: Universe, chain: boolean, leftOut?: string, withOff = true): SillyTavernResult {
+  const cards = universe.loadAll(), config = universe.config(), exported = ordered(cards).filter((c) => c.rel !== leftOut && (withOff || isOn(c, cards)));
   const entries = exported.map((c, i) => toJson(c, i + 1, cards));
   const byOrder = entries.map((_, i) => i)
     .sort((a, b) => Number(entries[a]!.insertion_order) - Number(entries[b]!.insertion_order));
@@ -124,14 +125,21 @@ function toBookEntry(e: Meta): Meta {
   };
 }
 
+/** The notes of the creator as they are exported, with the persona at the end. */
+export function creatorNotes(fields: Meta): string {
+  const persona = filledPersona(String(fields[PERSONA] ?? ""));
+  return [String(fields.creator_notes ?? ""), ...(persona ? [`## Recommended persona\n\n${persona}`] : [])].filter(Boolean).join("\n\n");
+}
+
 /**
  * A character file (chara_card_v2) for SillyTavern, with the lorebook inside if asked. `ownCard` is the path of the card
  * about the same character: its entry is left out, since it would repeat the description. What is inside it stays.
+ * With the lorebook, the world goes along too, see shared-world.ts. `withOff` adds the drafts and the cards that are off.
  */
-export function exportBot(universe: Universe, file: string, withLorebook: boolean, chain = false, ownCard?: string): BotExport {
+export function exportBot(universe: Universe, file: string, withLorebook: boolean, chain = false, ownCard?: string, withOff = false): BotExport {
   const bot = listBots(universe).bots.find((b) => b.file === file);
   if (!bot) throw new LoreError(`${file} is no longer there, or cannot be read.`);
-  const lorebook = withLorebook ? worldInfo(universe, chain, ownCard) : undefined;
+  const lorebook = withLorebook ? worldInfo(universe, chain, ownCard, withOff) : undefined;
   const result: BotExport = {
     fileName: `${folderName(bot.name) || "bot"}.json`, count: lorebook?.count ?? 0, disabled: lorebook?.disabled ?? 0,
     tokens: lorebook?.tokens ?? 0, errors: lorebook?.errors ?? [], notKept: lorebook?.notKept ?? [],
@@ -144,21 +152,21 @@ export function exportBot(universe: Universe, file: string, withLorebook: boolea
   if (lorebook && !lorebook.json) return result;
   const text = (key: string) => String(bot.fields[key] ?? "");
   const main = { name: bot.name, ...Object.fromEntries(["description", "personality", "scenario", "first_mes", "mes_example"].map((k) => [k, text(k)])) };
-  const entries = lorebook && Object.values(JSON.parse(lorebook.json!).entries as Record<string, Meta>);
+  const entries = lorebook && Object.values(JSON.parse(lorebook.json!).entries as Record<string, Meta>).map(toBookEntry);
+  const shared = entries && shareWorld(universe, { file, fields: bot.fields }, universe.loadAll(), withOff, sealOf(entries));
   // SillyTavern replaces the world of the same name: without a card, it must not take the place of the whole one.
   const world = universe.config().name, bookName = ownCard === undefined ? world : `${world} for ${bot.name}`;
-  const persona = filledPersona(text(PERSONA));
-  const notes = [text("creator_notes"), ...(persona ? [`## Recommended persona\n\n${persona}`] : [])].filter(Boolean).join("\n\n");
+  const list = (key: string) => { const v = bot.fields[key]; return Array.isArray(v) ? v.filter((t) => typeof t === "string") : []; };
   const character = {
     ...main, // the first version of the format, read by other tools
     spec: "chara_card_v2", spec_version: "2.0",
     data: {
       ...main,
-      creator_notes: notes, system_prompt: text("system_prompt"), post_history_instructions: text("post_history_instructions"),
-      alternate_greetings: bot.fields[GREETINGS] ?? [], tags: [], creator: "", character_version: "",
+      creator_notes: creatorNotes(bot.fields), system_prompt: text("system_prompt"), post_history_instructions: text("post_history_instructions"),
+      alternate_greetings: bot.fields[GREETINGS] ?? [], tags: list("tags"), creator: text("creator"), character_version: text("character_version"),
       // 4 messages before the end, as the system: the defaults of SillyTavern.
-      extensions: text(NOTE).trim() ? { depth_prompt: { prompt: text(NOTE), depth: 4, role: "system" } } : {},
-      ...(entries?.length && { character_book: { name: bookName, extensions: {}, entries: entries.map(toBookEntry) } }),
+      extensions: { ...(text(NOTE).trim() && { depth_prompt: { prompt: text(NOTE), depth: 4, role: "system" } }), ...(shared && { [EXTENSION]: shared }) },
+      ...(entries?.length && { character_book: { name: bookName, extensions: {}, entries } }),
     },
   };
   const json = JSON.stringify(character, null, 2) + "\n", image = bot.image && readFileSync(imagePath(universe, file));

@@ -1,0 +1,107 @@
+/**
+ * The world inside a bot's file. SillyTavern only knows a flat lorebook, so what it has no place for, such as the tree,
+ * goes with it in `extensions.lore_builder` of the character: the files of the world, as they are on disk.
+ * SillyTavern keeps the extensions that it does not know.
+ */
+import { randomUUID } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { isMap, parse, parseDocument } from "yaml";
+import { Card, formatCard, LoreError, type Meta, parseCard } from "./card.js";
+import { botsOf } from "./edit.js";
+import { isOn } from "./export.js";
+import { hash, Universe, writeAtomic } from "./universe.js";
+import { isWorldFile } from "./world-files.js";
+
+export const EXTENSION = "lore_builder";
+const VERSION = 1, MAX_FILES = 5000, MAX_PATH = 200;
+
+export interface SharedWorld {
+  version: number;
+  /** The same in every copy of a world, so that two of its bots do not make two worlds. */
+  id: string;
+  /** world.yaml and the cards, by path from the folder of the world. */
+  files: Record<string, string>;
+  /** Its file here, for the cards that remember it, and the fields that a character has no place for. */
+  bot: { file: string; fields: Meta };
+  /** Of the lorebook next to it, to see whether it was changed elsewhere since. */
+  seal: string;
+}
+
+/** Entries of a character book, by what matters of them. SillyTavern writes them again with other fields and another order. */
+export const sealOf = (entries: Meta[]) => hash(JSON.stringify(entries
+  .map((e) => JSON.stringify([e.comment ?? e.name ?? "", e.keys ?? [], e.secondary_keys ?? [], String(e.content ?? "").trim(), e.enabled !== false])).sort()));
+
+const settingsOf = (text: string): Meta => {
+  try { const read = parse(text, { maxAliasCount: 10 }); return read && typeof read === "object" && !Array.isArray(read) ? read as Meta : {}; }
+  catch { return {}; }
+};
+const idIn = (text: string) => { const id = settingsOf(text).share_id; return typeof id === "string" && /^[\w-]{8,64}$/.test(id) ? id : ""; };
+
+/** The id of a world, empty until it is shared for the first time. */
+export function shareId(universe: Universe): string {
+  try { return idIn(readFileSync(universe.settings, "utf8")); } catch { return ""; }
+}
+
+/** The same, given to the world if it has none. */
+function giveShareId(universe: Universe): string {
+  const known = shareId(universe);
+  if (known) return known;
+  universe.config(); // refuses to touch an unreadable file
+  const text = readFileSync(universe.settings, "utf8"), doc = parseDocument(text), id = randomUUID();
+  if (doc.contents !== null && !isMap(doc.contents)) throw new LoreError("world.yaml has no settings.");
+  if (doc.has("share_id")) { doc.set("share_id", id); writeAtomic(universe.settings, doc.toString({ lineWidth: 0 })); }
+  else writeAtomic(universe.settings, `${text.trimEnd()}\n# Recognizes this world in the images that share it\nshare_id: ${id}\n`);
+  if (shareId(universe) !== id) throw new LoreError("world.yaml is written in a way that cannot be changed from here.");
+  return id;
+}
+
+/** The world as it goes in the file of a bot. The drafts and the cards that are off stay out, unless `withOff`. */
+export function shareWorld(universe: Universe, bot: { file: string; fields: Meta }, cards: Card[], withOff: boolean, seal: string): SharedWorld {
+  const id = giveShareId(universe), files: Record<string, string> = { "world.yaml": readFileSync(universe.settings, "utf8") };
+  for (const c of cards) {
+    const path = `world/${c.rel}`;
+    if (!isWorldFile(path) || !(withOff || isOn(c, cards))) continue;
+    const text = universe.read(c.rel), bots = botsOf(c.meta), { bots: _, ...meta } = c.meta;
+    // The other bots are not in this file: their names stay here.
+    files[path] = bots.some((b) => b !== bot.file)
+      ? formatCard(new Card(c.rel, bots.includes(bot.file) ? { ...meta, bots: [bot.file] } : meta, c.body), text) : text;
+  }
+  return { version: VERSION, id, files, bot, seal };
+}
+
+/** Checks what comes from a file that anyone may have made. Throws if it cannot be used. */
+export function checkShared(raw: unknown): { shared: SharedWorld; cards: Card[]; name: string } {
+  const wrong = (what: string) => new LoreError(`The world inside this file cannot be read (${what}).`);
+  const isObject = (v: unknown): v is Meta => typeof v === "object" && v !== null && !Array.isArray(v);
+  if (!isObject(raw) || !isObject(raw.files) || !isObject(raw.bot)) throw wrong("incomplete");
+  if (raw.version !== VERSION) throw wrong("made with another version of Lore Builder: update yours");
+  const files = Object.entries(raw.files), seen = new Set<string>(), cards: Card[] = [];
+  if (files.length > MAX_FILES) throw wrong("too many cards");
+  for (const [path, text] of files) {
+    // On Windows and Mac, two names can be the same file.
+    const same = path.normalize("NFC").toLowerCase();
+    if (typeof text !== "string" || path.length > MAX_PATH || !isWorldFile(path) || path.startsWith("bots/") || seen.has(same)) throw wrong("a file with a wrong name");
+    seen.add(same);
+    if (path === "world.yaml") continue;
+    const rel = path.slice("world/".length);
+    try { cards.push(parseCard(rel, text)); } catch { throw wrong("a damaged card"); }
+  }
+  const settings = settingsOf(String(raw.files["world.yaml"] ?? "")), name = typeof settings.name === "string" ? settings.name.trim() : "";
+  if (!name) throw wrong("no name");
+  const { file, fields } = raw.bot;
+  return {
+    name, cards, shared: {
+      version: VERSION, id: idIn(String(raw.files["world.yaml"])), files: raw.files as Record<string, string>, seal: String(raw.seal ?? ""),
+      bot: { file: typeof file === "string" && isWorldFile(`bots/${file}`) && file.endsWith(".yaml") ? file : "", fields: isObject(fields) ? fields : {} },
+    },
+  };
+}
+
+/** The worlds of this computer that are copies of a shared one: among `roots`, and in the folder of new worlds. */
+export function copiesOf(id: string, roots: string[], folder: string): Universe[] {
+  if (!id) return [];
+  let near: string[] = [];
+  try { near = existsSync(folder) ? readdirSync(folder).map((d) => join(folder, d)) : []; } catch { /* cannot be read */ }
+  return [...new Set([...roots, ...near])].map((r) => new Universe(r)).filter((u) => u.exists() && shareId(u) === id);
+}

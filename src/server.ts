@@ -19,6 +19,7 @@ import { downloadWorld } from "./core/download.js";
 import { GitError } from "./core/git.js";
 import { Publisher } from "./core/publish.js";
 import { cardFromBot } from "./core/bot-cards.js";
+import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
 import { acceptGone, idProblems } from "./core/ids.js";
 import { importJson } from "./core/import.js";
 import { lint } from "./core/lint.js";
@@ -122,6 +123,8 @@ function worldOf(encoded: unknown): Universe {
   return universe;
 }
 
+const characterOf = ({ data }: { data?: unknown }) => readCharacter(Buffer.from(typeof data === "string" ? data : "", "base64"));
+
 /** Refuses a request, with a message a person can read in the browser. */
 function refuse(req: IncomingMessage, res: ServerResponse, message: string) {
   if (req.url?.startsWith("/api/")) return send(res, 403, { error: message });
@@ -201,6 +204,12 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       const got = await downloadWorld(b.link, typeof b.folder === "string" ? b.folder : undefined);
       return "root" in got ? fresh(got.root) : got;
     },
+    // A PNG or a JSON with a character, in base64.
+    "/api/character/look": (b) => {
+      const character = characterOf(b);
+      return { ...viewOf(character), copies: knownCopies(character, recent.list().map((w) => w.root), defaultFolder()) };
+    },
+    "/api/character/world": (b) => fresh(worldFromCharacter(characterOf(b), defaultFolder(), b.flat === true)),
     "/api/world/restore": (b) => ({ root: restoreWorld(b.folder, recent) }),
   };
   const worldActions: Record<string, (universe: Universe, b: any, signal: AbortSignal) => unknown> = {
@@ -227,7 +236,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/bot/image": (u, b) => { setBotImage(u, b.file, b.png); return {}; },
     "/api/bot/remove": (u, b) => { removeBot(u, b.file, b.hash); return {}; },
     "/api/bot/restore": (u, b) => ({ file: restoreBot(u, b.file) }),
-    "/api/bot/export": (u, b) => exportBot(u, b.file, b.withLorebook === true, b.chain === true, typeof b.ownCard === "string" ? b.ownCard : undefined),
+    "/api/bot/export": (u, b) => exportBot(u, b.file, b.withLorebook === true, b.chain === true, typeof b.ownCard === "string" ? b.ownCard : undefined, b.withOff === true),
+    "/api/character/add": (u, b) => addCharacter(u, characterOf(b), { lore: b.lore === true, flat: b.flat === true }),
     "/api/backup": (u) => ({ folder: backUp(u) }),
     "/api/backups": (u) => listBackups(u),
     "/api/backup/restore": (u, b) => ({ folder: restoreBackup(u, b.name) }),
