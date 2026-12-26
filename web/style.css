@@ -270,3 +270,11 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .place { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; }
 .place small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 #bots .new + .hint { margin-top: 8px; }
+
+/* The images of a library */
+.library { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.library-image { display: flex; flex-direction: column; gap: 2px; padding: 0 0 8px; overflow: hidden; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.library-image[hidden] { display: none; }
+.library-image img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; margin-bottom: 6px; background: var(--soft); }
+.library-image strong, .library-image small { padding: 0 8px; }
+.library-image small { color: var(--muted); }

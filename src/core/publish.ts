@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { backUp } from "./backup.js";
 import { compare, LoreError, parseCard, sameValue } from "./card.js";
 import { git, type GitOptions } from "./git.js";
+import { imagesIn, isSameBot, MAX_IMAGE } from "./library.js";
 import { folderName } from "./names.js";
 import { checkRepo, webAddress } from "./repo-address.js";
 import { settingsFolder } from "./settings-folder.js";
@@ -25,7 +26,7 @@ interface Published {
   commit: string;
   bots: boolean; drafts: boolean; visibility: Visibility;
 }
-interface Known { /** Its own repo, instead of the one of the settings. */ repo?: string; published?: Record<string, Published> }
+interface Known { /** Its own repo, instead of the one of the settings. */ repo?: string; published?: Record<string, Published>; /** The image of each bot, by library and file of the bot. */ library?: Record<string, Record<string, string>> }
 
 /** What the page chooses. Without a choice, the last one, or a careful one. */
 export interface PublishOptions { folder?: string; bots?: boolean; drafts?: boolean; /** For the files that changed on both sides: take those of this computer. */ keepMine?: boolean }
@@ -55,6 +56,20 @@ export interface PublishPlan {
   id: string;
 }
 export interface PublishResult { sent: number; received: number; /** The copy made before changing the world. */ backup?: string; web?: string }
+
+/** What goes to the library: the image of one bot, with its world inside. */
+export interface LibraryPlan {
+  repo: string; web?: string; visibility: Visibility; signer?: Signer;
+  path: string;
+  /** `same`: the library already has it as it is. */
+  kind: "added" | "changed" | "same";
+  /** Its former name in the library, which goes away. */
+  was?: string;
+  size: number;
+  id: string;
+}
+/** The file of a bot, and the name it should have. */
+export interface LibraryFile { bot: string; name: string; image: Buffer }
 
 /** The path of each file, from the folder of the world, with the id of its content in git. */
 type Tree = Map<string, string>;
@@ -125,13 +140,13 @@ export class Publisher {
 
   /** What publishing would do now. Changes nothing in the world nor in the repo. */
   plan(universe: Universe, defaultRepo: string, options: PublishOptions = {}, signal?: AbortSignal): Promise<PublishPlan> {
-    return this.with(universe, defaultRepo, async (copy) => (await prepare(copy, options, signal)).plan);
+    return this.with(universe, defaultRepo, async (copy, world) => (await prepare(copy, world, options, signal)).plan);
   }
 
   /** Does what a plan said. Refuses if something changed since. */
   publish(universe: Universe, defaultRepo: string, options: PublishOptions, id: string, note = ""): Promise<PublishResult> {
-    return this.with(universe, defaultRepo, async (copy) => {
-      const { plan, merged, local, tip, branch } = await prepare(copy, options);
+    return this.with(universe, defaultRepo, async (copy, world) => {
+      const { plan, merged, local, tip, branch } = await prepare(copy, world, options);
       if (plan.id !== id) throw new LoreError("The world or the repo changed in the meantime. Look at what goes out again, then publish.");
       if (plan.outgoing.length && !plan.signer) throw new LoreError("Choose the name and email that sign the changes first.");
       if (plan.conflicts.length) throw new LoreError("Some files changed on both sides. Nothing was sent.");
@@ -164,8 +179,45 @@ export class Publisher {
     });
   }
 
-  private async with<T>(universe: Universe, defaultRepo: string, action: (copy: Copy) => Promise<T>): Promise<T> {
+  /** What adding this image to the library would do now. Changes nothing in the library. */
+  libraryPlan(universe: Universe, library: string, file: LibraryFile, signal?: AbortSignal): Promise<LibraryPlan> {
+    return this.open(library, async (copy) => (await prepareImage(copy, file, this.imageOf(universe, copy.repo, file.bot), signal)).plan);
+  }
+
+  /** Adds the image as a plan said. Refuses if something changed since. */
+  publishImage(universe: Universe, library: string, file: LibraryFile, id: string): Promise<{ web?: string }> {
+    return this.open(library, async (copy) => {
+      const { plan, blob, tip, branch } = await prepareImage(copy, file, this.imageOf(universe, copy.repo, file.bot));
+      if (plan.id !== id) throw new LoreError("The bot, its world or the library changed in the meantime. Look at what goes out again, then publish.");
+      if (plan.kind !== "same" || plan.was) {
+        if (!plan.signer) throw new LoreError("Choose the name and email that sign the changes first.");
+        const tree = await copy.put(tip, [...(plan.was ? [[plan.was, undefined] as const] : []), [plan.path, blob]]);
+        const commit = (await copy.git(["commit-tree", tree, ...(tip ? ["-p", tip] : []), "-F", "-"], { input: `${plan.kind === "added" && !plan.was ? "Add" : "Update"} ${plan.path.replace(/\.png$/, "")}\n` })).toString().trim();
+        await copy.git(["push", "--quiet", copy.repo, `${commit}:refs/heads/${branch}`]);
+      }
+      this.change(universe.root, (known) => ({ ...known, library: { ...known.library, [copy.repo]: { ...known.library?.[copy.repo], [file.bot]: plan.path } } }));
+      return plan.web ? { web: plan.web } : {};
+    });
+  }
+
+  /** The images of the library, with the sign-in of git, so that a private one can be read too. */
+  libraryImages(library: string, signal?: AbortSignal): Promise<[path: string, file: Buffer][]> {
+    return this.open(library, async (copy) => {
+      const { tip } = await copy.fetch(signal), images: [string, Buffer][] = [];
+      for (const [path, { id, size }] of await copy.images(tip)) if (size <= MAX_IMAGE) images.push([path, await copy.blob(id)]);
+      return imagesIn(images);
+    });
+  }
+
+  private imageOf(universe: Universe, repo: string, bot: string) { return this.read()[universe.root]?.library?.[repo]?.[bot]; }
+
+  private with<T>(universe: Universe, defaultRepo: string, action: (copy: Copy, world: World) => Promise<T>): Promise<T> {
     const own = this.ownRepo(universe.root), repo = own || checkRepo(defaultRepo);
+    return this.open(repo, (copy) => action(copy, { universe, isOwn: own !== "" && own !== defaultRepo, known: this.read()[universe.root]?.published?.[repo] }));
+  }
+
+  private async open<T>(address: string, action: (copy: Copy) => Promise<T>): Promise<T> {
+    const repo = checkRepo(address);
     if (!repo) throw new LoreError("Choose a git repo first, in Settings, Git.");
     if (this.busy.has(repo)) throw new LoreError("This repo is already in use. Try again in a moment.");
     this.busy.add(repo);
@@ -175,19 +227,22 @@ export class Publisher {
         mkdirSync(dir, { recursive: true, mode: 0o700 });
         await git(["init", "--quiet", "--bare", dir]);
       }
-      return await action(new Copy(dir, repo, universe, own !== "" && own !== defaultRepo, this.read()[universe.root]?.published?.[repo], this.look, this.signer));
+      return await action(new Copy(dir, repo, this.look, this.signer));
     } finally { this.busy.delete(repo); }
   }
+}
+
+interface World {
+  universe: Universe;
+  /** Whether the repo is only for this world, which is then at its root. */
+  isOwn: boolean;
+  known: Published | undefined;
 }
 
 /** The tool's copy of a repo. */
 class Copy {
   constructor(
-    private readonly dir: string, readonly repo: string, readonly universe: Universe,
-    /** Whether the repo is only for this world, which is then at its root. */
-    readonly isOwn: boolean,
-    readonly known: Published | undefined, readonly look: (repo: string) => Promise<Visibility>,
-    private readonly signer: Signer,
+    private readonly dir: string, readonly repo: string, readonly look: (repo: string) => Promise<Visibility>, private readonly signer: Signer,
   ) {}
 
   async git(args: string[], options: GitOptions = {}): Promise<Buffer> {
@@ -227,6 +282,15 @@ class Copy {
     return tree;
   }
 
+  /** The images in a state of the repo. */
+  async images(commit: string): Promise<Map<string, { id: string; size: number }>> {
+    const said = commit ? (await this.git(["ls-tree", "-r", "-l", "-z", commit])).toString().split("\0") : [];
+    return new Map(said.flatMap((line) => {
+      const m = /^100\d{3} blob ([0-9a-f]+) +(\d+)\t([\s\S]+\.png)$/i.exec(line);
+      return m ? [[m[3]!, { id: m[1]!, size: Number(m[2]) }] as const] : [];
+    }));
+  }
+
   /** Copies files of the world, as they are, and gives the id of their content. */
   async hashes(universe: Universe, paths: string[]): Promise<Tree> {
     const there = paths.filter((p) => existsSync(onDisk(universe, p)));
@@ -254,12 +318,17 @@ class Copy {
 
   /** The repo as in `tip`, with these files for the world. Everything else in it stays. */
   async write(tip: string, folder: string, files: Tree): Promise<string> {
-    const index = join(this.dir, `index-${randomUUID()}`), env = { GIT_INDEX_FILE: index }, start = folder && `${folder}/`;
+    const start = folder && `${folder}/`, gone = [...(await this.tree(tip, folder)).keys()].filter((p) => !files.has(p));
+    return this.put(tip, [...gone.map((p) => [start + p, undefined] as const), ...[...files].map(([p, id]) => [start + p, id] as const)]);
+  }
+
+  /** The repo as in `tip`, with some files changed. Without an id, a file is removed. */
+  async put(tip: string, files: (readonly [path: string, id: string | undefined])[]): Promise<string> {
+    const index = join(this.dir, `index-${randomUUID()}`), env = { GIT_INDEX_FILE: index };
     try {
       await this.git(["read-tree", ...(tip ? [tip] : ["--empty"])], { env });
-      const gone = [...(await this.tree(tip, folder)).keys()].filter((p) => !files.has(p)).map((p) => `0 ${"0".repeat(40)}\t${start}${p}\0`);
-      const kept = [...files].map(([p, id]) => `100644 ${id}\t${start}${p}\0`);
-      await this.git(["update-index", "-z", "--add", "--replace", "--index-info"], { env, input: [...gone, ...kept].join("") });
+      const lines = files.map(([p, id]) => `${id ? `100644 ${id}` : `0 ${"0".repeat(40)}`}\t${p}\0`);
+      await this.git(["update-index", "-z", "--add", "--replace", "--index-info"], { env, input: lines.join("") });
       return (await this.git(["write-tree"], { env })).toString().trim();
     } finally { rmSync(index, { force: true }); }
   }
@@ -270,12 +339,12 @@ function checkFolder(folder: string): string {
   return folder;
 }
 
-async function prepare(copy: Copy, options: PublishOptions, signal?: AbortSignal) {
-  const { universe, repo, known } = copy;
+async function prepare(copy: Copy, { universe, isOwn, known }: World, options: PublishOptions, signal?: AbortSignal) {
+  const { repo } = copy;
   universe.loadAll(); // refuses unreadable cards
   const [{ branch, tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(repo), signerOf(copy)]);
   const isNew = !known || !tip || !await copy.has(known.commit, tip);
-  const folder = copy.isOwn ? "" : isNew ? checkFolder(options.folder?.trim() || known?.folder || folderName(universe.name)) : known.folder;
+  const folder = isOwn ? "" : isNew ? checkFolder(options.folder?.trim() || known?.folder || folderName(universe.name)) : known.folder;
 
   const files = worldFiles(universe);
   const bots = options.bots ?? known?.bots ?? true;
@@ -309,6 +378,26 @@ async function prepare(copy: Copy, options: PublishOptions, signal?: AbortSignal
   };
   const id = createHash("sha256").update(JSON.stringify([plan, tip, [...merged]])).digest("hex").slice(0, 16);
   return { plan: { ...plan, id }, merged, local, tip, branch };
+}
+
+async function prepareImage(copy: Copy, { name, image }: LibraryFile, before: string | undefined, signal?: AbortSignal) {
+  if (image.length > MAX_IMAGE) throw new LoreError("This image is too large for a library. Give the bot a smaller one.");
+  const [{ branch, tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]);
+  const there = await copy.images(tip), same = there.get(name);
+  // Published from another computer, it is only recognized by what is inside.
+  const was = before !== undefined && there.has(before) ? before : same && same.size <= MAX_IMAGE && isSameBot(await copy.blob(same.id), image) ? name : undefined;
+  // The image of another world or bot is never replaced, even with the same name.
+  const taken = new Set([...there.keys()].filter((p) => p !== was).map((p) => p.toLowerCase())), base = name.replace(/\.png$/, "");
+  let path = name;
+  for (let n = 2; taken.has(path.toLowerCase()); n++) path = `${base} ${n}.png`;
+  const blob = (await copy.git(["hash-object", "-w", "--no-filters", "--stdin"], { input: image })).toString().trim();
+  const web = webAddress(copy.repo)?.replace(/\.git$/, ""), isMoved = was !== undefined && was !== path;
+  const plan: Omit<LibraryPlan, "id"> = {
+    repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }), path, size: image.length,
+    kind: was === undefined ? "added" : there.get(was)!.id === blob ? "same" : "changed", ...(isMoved && { was }),
+  };
+  const id = createHash("sha256").update(JSON.stringify([plan, tip, blob])).digest("hex").slice(0, 16);
+  return { plan: { ...plan, id }, blob, tip, branch };
 }
 
 /** Two changes that git puts together can still make a card that nobody can read. */

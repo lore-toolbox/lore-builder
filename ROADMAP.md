@@ -11,6 +11,7 @@
 - Import merges edits made on JanitorAI with local ones, field by field, and asks when both changed.
 - Export to SillyTavern, as a World Info file.
 - Bots: the characters one chats with, next to the world, with a character file for SillyTavern.
+- Worlds inside the image of a bot, with their tree: import one, publish to a library, and browse one from its link (0.4).
 - Open the editor from another device, with a whitelist in `config.yaml`.
 - Sections to fill in for characters and locations.
 - Publish a world to a git repo, and get one from a public repo on GitHub.
@@ -20,7 +21,6 @@
 - A user guide, at https://vmorsiani.github.io/lore-builder/.
 
 ## Next
-- For 0.4: a library of worlds as PNG images. Import one with its tree, publish to a library, and browse one from its link.
 - Choose card by card when a world changed both here and in its git repo.
 - Import from SillyTavern, if the export proves useful.
 - Publish to npm, so that `npx` works without cloning.

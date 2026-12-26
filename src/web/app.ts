@@ -7,8 +7,8 @@ import type { Backup } from "../core/backup.js";
 import { diffWords, type Piece } from "../core/diff.js";
 import type { InsideTo, Moved, NewCard, Placed } from "../core/edit.js";
 import type { BuildResult } from "../core/export.js";
-import type { Downloaded } from "../core/download.js";
-import type { Change, PublishOptions, PublishPlan, PublishResult, Signer } from "../core/publish.js";
+import type { LibraryImage, LibraryView } from "../core/library.js";
+import type { Change, LibraryPlan, PublishOptions, PublishPlan, PublishResult, Signer } from "../core/publish.js";
 import type { BotExport, SillyTavernResult } from "../core/sillytavern.js";
 import type { ImportOptions, ImportResult, Side } from "../core/import.js";
 import { folderName, janitorFile, sillyTavernFile } from "../core/names.js";
@@ -33,7 +33,7 @@ const LOGIC_LABELS: Record<string, string> = {
 /** Folder of the open world, from the address of the page. Empty on the start screen. */
 const worldRoot = new URLSearchParams(location.search).get("world") ?? "";
 
-let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "" } };
+let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "", library: "" } };
 let preview: Preview = { problems: [], hits: [], total: 0, entries: 0, tokens: 0 };
 let openPath: string | undefined;
 /** Whether the trash can is shown instead of a card. */
@@ -100,7 +100,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Publish to library", "library.html#publish-to-a-library"], ["Library", "library.html#open-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -1287,6 +1287,7 @@ function renderBotEditor() {
       own ? h("button", { onclick: () => select(own.path) }, "Open its card")
         : h("button", { onclick: () => void attempt(() => makeCharacter(botAt(file) ?? bot)) }, "Make a character from this bot…"),
       h("button", { onclick: () => void attempt(() => exportBot(botAt(file) ?? bot)) }, "Export to SillyTavern…"),
+      h("button", { onclick: () => void attempt(() => publishToLibrary(botAt(file) ?? bot)) }, "Publish to library…"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
     h("div", { className: "title" }, field("Name", name)),
     imageField(file),
@@ -1710,24 +1711,138 @@ async function openWorld() {
   });
 }
 
-/** A public repo of GitHub can have several worlds: then one is chosen. */
+/** What a link gives: a world, or what to choose from. */
+type Got = { root: string } | { worlds: { folder: string; name: string }[]; library?: LibraryView };
+
+/** A public repo of GitHub can have several worlds, or images with a world inside: then one is chosen. */
 async function getWorld() {
   const link = h("input", { required: true, autofocus: true, spellcheck: false, placeholder: "https://github.com/name/repo" });
   await askUntilDone("Get a world from a link", "Get it", [
-    h("p", {}, "Paste the address of a world that someone published on GitHub. You get your own copy, in a new folder, and need no account."),
+    h("p", {}, "Paste the address of a world, or of a library of images, that someone published on GitHub. You get your own copy, and need no account."),
     field("Address of the repo", link),
     h("p", { className: "hint" }, "Your copy does not follow the changes of its author. To get them, get the world again: it goes to another folder."),
   ], async () => {
-    toast("Getting the world…");
-    const got = await api<Downloaded>("world/download", { link: link.value });
+    toast("Getting it…");
+    const got = await api<Got>("world/download", { link: link.value });
     if ("root" in got) return openInPage(got.root);
+    toast("");
+    if (got.library) return showLibrary(got.library, got.worlds, (folder) => getOne(link.value, folder));
     let chosen: string | undefined;
     await ask("Which world?", "Cancel", h("p", {}, "This repo has several worlds:"),
       h("div", { className: "report" }, ...got.worlds.map((w) => h("button", { type: "button", className: "recent", onclick: () => { chosen = w.folder; dismiss(); } }, w.name, h("small", {}, w.folder || "at the top of the repo")))));
     if (chosen === undefined) return;
-    const one = await api<Downloaded>("world/download", { link: link.value, folder: chosen });
-    if ("root" in one) openInPage(one.root);
+    await getOne(link.value, chosen);
   });
+}
+
+async function getOne(link: string, folder: string) {
+  const got = await api<Got>("world/download", { link, folder });
+  if ("root" in got) openInPage(got.root);
+}
+
+async function openLibrary() {
+  toast("Opening your library…");
+  const library = await api<LibraryView>("tool/library", {});
+  toast("");
+  await showLibrary(library);
+}
+
+/** The images of a library. A click shows what is inside, like a file dropped on the page. */
+async function showLibrary({ id, images }: LibraryView, worlds: { folder: string; name: string }[] = [], getFolder = async (_: string) => {}) {
+  const url = (image: LibraryImage) => `/api/library/image?${new URLSearchParams({ id, path: image.path })}`;
+  const search = h("input", { type: "search", placeholder: "Find a character, a world or an author", ariaLabel: "Find a character, a world or an author" });
+  for (;;) {
+    let chosen: LibraryImage | undefined, folder: string | undefined;
+    const none = h("p", { className: "hint", hidden: true }, "Nothing has this name.");
+    const buttons = images.map((image) => ({
+      words: `${image.name} ${image.world} ${image.creator} ${image.path}`.toLowerCase(),
+      element: h("button", { type: "button", className: "library-image", title: image.path, onclick: () => { chosen = image; dismiss(); } },
+        h("img", { src: url(image), alt: "", loading: "lazy" }), h("strong", {}, image.name),
+        h("small", {}, image.world ? `${image.world}, ${countOf(image.cards, "card")}${image.hasTree ? "" : ", no tree"}` : "No lorebook"),
+        image.creator && h("small", {}, `By ${image.creator}`)),
+    }));
+    const filter = () => {
+      for (const b of buttons) b.element.hidden = !b.words.includes(search.value.trim().toLowerCase());
+      none.hidden = buttons.some((b) => !b.element.hidden);
+    };
+    search.oninput = filter;
+    filter();
+    const dialog = $("dialog"), closed = ask(`Library: ${countOf(images.length, "image")}`, "Close",
+      images.length > 8 && search, h("div", { className: "library" }, ...buttons.map((b) => b.element)), none,
+      worlds.length > 0 && h("p", {}, "It also has worlds in folders:"),
+      worlds.length > 0 && h("div", { className: "report" }, ...worlds.map((w) => h("button", { type: "button", className: "recent", onclick: () => { folder = w.folder; dismiss(); } }, w.name, h("small", {}, w.folder || "at the top of the repo")))));
+    dialog.classList.add("wide");
+    await closed;
+    dialog.classList.remove("wide");
+    if (folder !== undefined) return getFolder(folder);
+    if (!chosen) return;
+    const res = await fetch(url(chosen));
+    if (!res.ok) throw new Error((await res.json()).error);
+    if (await importCharacter(await res.blob())) return;
+  }
+}
+
+/** Sends the image of a bot, with its world inside, to the library. */
+async function publishToLibrary(bot: Bot) {
+  const title = `Publish to library: ${botName(bot)}`, { file } = bot;
+  if (!state.ai.canSetUp) return void await ask(title, "OK", h("p", {}, "A bot can only be published from the computer that runs Lore Builder."));
+  if (bot.image === undefined) return void await ask(title, "OK", h("p", {}, "Give this bot an image first: in a library, the image holds everything. Drop one on the form of the bot."));
+  if (!state.git.library) {
+    if (await choose(title, [{ label: "Choose a repo", value: true }, { label: "Not now", value: false }],
+      h("p", {}, "A library is a git repo with images. Each one has a bot and its whole world inside, and Lore Builder shows them all in a grid."),
+      h("p", {}, "This is for those who know git a little: it must be installed on this computer, and you create the repo yourself."))) await openSettings("Git");
+    return;
+  }
+  if (!await settleUnsaved("Go on without them", "Only what is saved is published. These changes are not:")) return;
+  const card = ownCardOf(bot), off = state.cards.filter((c) => isOff(c) || isDraft(c.path)).length;
+  const own = card && withoutEmptyHeadings(card.body).trim() ? card.path : undefined;
+  let withOff = false, message = "", isSigning = false;
+  for (;;) {
+    toast("Looking at the library…");
+    const body = { file, withOff, ...(own && { ownCard: own }) };
+    let plan: LibraryPlan & { inside: CharacterView };
+    try { plan = await api("library/plan", body); } finally { toast(""); }
+    const { visibility, kind, path, was, signer, inside, web, repo, size } = plan;
+    let again = false;
+    const reload = () => { again = true; dismiss(); };
+    const drafts = h("input", { type: "checkbox", checked: withOff, onchange: () => { withOff = drafts.checked; reload(); } });
+    const fields = signerFields(signer ?? { name: "", email: "" }), why = h("p", { className: "form-error", role: "alert" });
+    const saveSigner = () => void (async () => {
+      try { await api("tool/git", fields.values()); } catch (e) { why.textContent = (e as Error).message; return; }
+      isSigning = false;
+      message = "";
+      reload();
+    })();
+    const isDone = kind === "same" && !was, canSend = !isDone && !(isSigning || !signer);
+    const answer = await choose(title, canSend ? [{ label: "Publish", value: true }] : [{ label: "Close", value: false }],
+      message !== "" && h("p", { className: "form-error", role: "alert" }, message),
+      h("p", {}, h("strong", {}, visibility === "public" ? "🌍 Public" : visibility === "private" ? "🔒 Private" : "❔ Public or private: check it on its site"), ` · ${repo} `, web !== undefined && h("a", { href: web, target: "_blank", rel: "noreferrer" }, "Open")),
+      visibility !== "private" && h("p", { className: "banner" }, `${visibility === "public" ? "Anyone" : "If this repo is public, anyone"} can take this image and read everything inside. It stays in the history of the repo, even if you remove it later. Only publish an image that you have the right to share.`),
+      h("div", { className: "found" }, h("img", { src: imageUrl(bot), alt: `Image of ${botName(bot)}` }), h("div", {},
+        h("p", {}, h("strong", {}, path)),
+        h("p", {}, isDone ? "The library already has this image, as it is now." : kind === "added" ? "New in the library." : "Replaces the version of this bot that is there."),
+        was !== undefined && h("p", {}, `It was named ${was}.`),
+        h("p", { className: "hint" }, `${Math.max(1, Math.round(size / 1000))} kB`))),
+      h("p", {}, `Inside: the bot, and the world ${inside.world ?? state.name} with ${countOf(inside.cards.length, "card")}. Your other bots stay here.`),
+      h("details", {}, h("summary", {}, "See the cards"), messageList(inside.cards.map((c) => c.name + (c.isOff ? " (draft or off)" : "")))),
+      inside.persona !== "" && h("details", { open: true }, h("summary", {}, "Your recommended persona is inside too"), h("pre", {}, inside.persona)),
+      inside.notes !== "" && h("details", {}, h("summary", {}, "Creator’s notes"), h("pre", {}, inside.notes)),
+      off > 0 && h("label", { className: "checkbox" }, drafts, `Include the drafts and the cards that are off (${off})`),
+      !isDone && (canSend
+        ? h("p", {}, "Signed ", h("strong", {}, `${signer!.name} <${signer!.email}>`), " ", h("button", { type: "button", onclick: () => { isSigning = true; reload(); } }, "Change…"))
+        : h("fieldset", {}, h("legend", {}, "Who signs the changes"), why, ...fields.content, h("button", { type: "button", onclick: saveSigner }, "Sign with these"))));
+    if (again) continue;
+    if (!answer) return;
+    toast("Publishing…");
+    try {
+      await api("library/publish", { ...body, id: plan.id });
+      return toast(`${botName(bot)} is in the library`);
+    } catch (e) {
+      toast("");
+      message = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message;
+      isSigning = e instanceof ApiError && e.reason === "email";
+    }
+  }
 }
 
 const base64Of = (file: Blob) => new Promise<string>((done, fail) => {
@@ -1749,8 +1864,9 @@ async function importImage() {
     input, h("div", {}, h("button", { type: "button", onclick: () => input.click() }, "Choose a file…")));
 }
 
-/** Shows what is inside the file of a character, then asks where it goes. */
-async function importCharacter(file: Blob) {
+/** Shows what is inside the file of a character, then asks where it goes. False if the user cancels. */
+async function importCharacter(file: Blob): Promise<boolean> {
+  let isDone = false;
   if (file.size > MAX_FILE) throw new Error("This file is too large, the limit is 14 MB.");
   const data = await base64Of(file), found = await api<CharacterView & { copies: KnownCopy[] }>("character/look", { data });
   const { name, world, cards, copies } = found, off = cards.filter((c) => c.isOff).length, many = countOf(cards.length, "card");
@@ -1801,7 +1917,8 @@ async function importCharacter(file: Blob) {
       h("label", { className: "checkbox" }, flat, `Use the changed lorebook instead: ${found.flat.length} entries, without the tree`)),
     h("fieldset", { className: "places" }, h("legend", {}, "Where should it go?"), ...places.map((p) => p.element)),
     loreOption,
-  ], () => places.find((p) => p.radio.checked)!.go());
+  ], async () => { await places.find((p) => p.radio.checked)!.go(); isDone = true; });
+  return isDone;
 }
 
 /** A list of languages where another one can be typed. `value` is empty for Auto. */
@@ -1934,7 +2051,7 @@ async function checkWorld() {
     h("div", { className: "report" }, ...problemList(() => dismiss())));
 }
 
-function renderMenu({ recent, deleted }: Pick<Home, "recent" | "deleted">) {
+function renderMenu({ recent, deleted, library }: Pick<Home, "recent" | "deleted" | "library">) {
   const item = (label: string, action: () => unknown, note = "") => h("button", {
     onclick: () => { $("menu").hidePopover(); void attempt(async () => { await action(); }); },
   }, h("span", {}, label), note && h("span", { className: "mark" }, note));
@@ -1942,7 +2059,7 @@ function renderMenu({ recent, deleted }: Pick<Home, "recent" | "deleted">) {
   const publishItem = item("Publish…", publishWorld);
   publishItem.classList.toggle("dimmed", !state.git.repo || !state.ai.canSetUp);
   $("menu").replaceChildren(
-    item("New world…", newWorld), item("Open world…", openWorld), item("Explore the demo world", openDemo), item("Get a world from a link…", getWorld), item("Import from an image…", importImage), item("Settings…", () => openSettings()),
+    item("New world…", newWorld), item("Open world…", openWorld), item("Explore the demo world", openDemo), item("Get a world from a link…", getWorld), item("Import from an image…", importImage), ...(library ? [item("My library…", openLibrary)] : []), item("Settings…", () => openSettings()),
     ...(!worldOpen() ? [] : [
       h("h3", {}, state.name),
       item("Check world", checkWorld, problemSummary()), item("World settings…", worldSettings), item("Back up world", backUpWorld), item("Restore backup…", restoreWorld),
@@ -1959,7 +2076,7 @@ function renderMenu({ recent, deleted }: Pick<Home, "recent" | "deleted">) {
 }
 $("menu").addEventListener("beforetoggle", (e) => {
   if ((e as ToggleEvent).newState !== "open") return;
-  renderMenu({ recent: [], deleted: [] });
+  renderMenu({ recent: [], deleted: [], library: state.git.library });
   void attempt(async () => renderMenu(await api<Home>("home")));
 });
 
@@ -1968,7 +2085,7 @@ const worldOpen = () => state.root !== "";
 async function showHome() {
   document.body.classList.add("no-world");
   document.title = "Lore Builder";
-  const { recent, deleted } = await api<Home>("home");
+  const { recent, deleted, library } = await api<Home>("home");
   $("home").replaceChildren(
     h("h2", {}, "Lore Builder"),
     h("p", {}, "Write your lorebook card by card, for JanitorAI or SillyTavern. Your worlds stay in folders on your computer."),
@@ -1978,6 +2095,8 @@ async function showHome() {
       h("small", {}, "One that someone published on GitHub.")),
     h("button", { className: "big", onclick: () => void attempt(importImage) }, "Import from an image",
       h("small", {}, "The PNG of a character, with its world or its lorebook inside.")),
+    ...(library ? [h("button", { className: "big", onclick: () => void attempt(openLibrary) }, "Open my library",
+      h("small", {}, "The images that you published, each with its world inside."))] : []),
     h("button", { className: "big", onclick: () => void attempt(openDemo) }, "Explore the demo world",
       h("small", {}, "A small finished world. You get your own copy, so try anything.")),
     ...(recent.length ? [h("h3", {}, "Recent worlds")] : []),
@@ -2363,18 +2482,22 @@ function cardSettings(settings: ToolSettings): Child[] {
 
 function gitSettings(settings: ToolSettings): Child[] {
   const repo = h("input", { value: settings.git.repo, spellcheck: false, placeholder: "https://github.com/name/repo" });
+  const library = h("input", { value: settings.git.library, spellcheck: false, placeholder: "https://github.com/name/library" });
   const signer = signerFields(settings.git.signer, settings.git.fallback);
   return [settingsForm([
     h("p", {}, "Optional, for those who know git. “Publish…”, in the menu of a world, sends it to a git repo, to keep a copy elsewhere or to share it."),
     h("div", { className: "field" }, field("Git repo for your worlds", repo),
       h("p", { className: "hint" }, "Each world goes to its own folder in this repo. A repo is public or private as a whole, so a private one is safer here. To share a world, give it its own repo: World settings…, in the menu of the world.")),
+    h("div", { className: "field" }, field("Git repo for your library of images", library),
+      h("p", { className: "hint" }, "“Publish to library…”, on a bot, sends its image there, with the whole world inside. It can be another repo than the one above: for example a public library, and private worlds.")),
     h("p", { className: "hint" }, "Create the repo first, on GitHub or any other host. Lore Builder uses the git of this computer and the way it already signs in, with an SSH key or over https. It never sees your password."),
     h("fieldset", {}, h("legend", {}, "Who signs what you publish"),
       h("p", {}, "Leave a field empty to use the one of git, shown in grey."), ...signer.content),
   ], async () => {
-    Object.assign(settings, await api<ToolSettings>("tool/git", { repo: repo.value, ...signer.values() }));
+    Object.assign(settings, await api<ToolSettings>("tool/git", { repo: repo.value, library: library.value, ...signer.values() }));
     repo.value = settings.git.repo;
-    return settings.git.repo ? "Saved. Nothing is sent until you publish a world." : "Saved. Without a repo, nothing can be published.";
+    library.value = settings.git.library;
+    return settings.git.repo || settings.git.library ? "Saved. Nothing is sent until you publish." : "Saved. Without a repo, nothing can be published.";
   }).form];
 }
 
@@ -2427,7 +2550,7 @@ document.addEventListener("drop", (e) => {
   const file = botForm?.file, dropped = e.dataTransfer?.files[0], isForm = worldOpen() && $("editor").contains(e.target as Node) && !document.body.classList.contains("in-settings");
   if (!dropped) return;
   if (isForm && file && tab === "bots" && !trashOpen) void attempt(() => setImage(file, dropped));
-  else if (/\.(png|json)$/i.test(dropped.name)) void attempt(() => importCharacter(dropped));
+  else if (/\.(png|json)$/i.test(dropped.name)) void attempt(async () => { await importCharacter(dropped); });
 });
 
 $("export-menu").replaceChildren(...EXPORTS.map((e) => h("button", {

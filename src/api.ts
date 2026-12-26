@@ -22,6 +22,8 @@ export interface Home {
   deleted: (DeletedWorld & { name: string })[];
   /** Where the folders of new worlds go unless the user chooses another folder. */
   defaultFolder: string;
+  /** The repo of the library. Empty: none. */
+  library: string;
   separator: string;
 }
 
@@ -58,7 +60,7 @@ export interface State {
   /** Whether AI is set up, and whether this page may change the settings of the tool: only on the computer that runs it. */
   ai: { ready: boolean; canSetUp: boolean };
   /** Where the world is published: its own repo, or else the one of the settings. Both are empty when there is none. */
-  git: { repo: string; ownRepo: string };
+  git: { repo: string; ownRepo: string; library: string };
 }
 
 /** The settings of the tool, which are not those of a world. */
@@ -66,7 +68,7 @@ export interface ToolSettings {
   ai: AiView;
   cards: { maxTokens: number };
   /** `fallback`: the name and email of git. */
-  git: { repo: string; signer: Signer; fallback: Signer };
+  git: { repo: string; library: string; signer: Signer; fallback: Signer };
   network: {
     /** The file of the settings. */
     file: string;

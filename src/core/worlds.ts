@@ -11,6 +11,8 @@ import { languageIn } from "./languages.js";
 import { settingsFolder } from "./settings-folder.js";
 import { Universe, writeAtomic } from "./universe.js";
 import { LAYOUT } from "./upgrade.js";
+import { folderName } from "./names.js";
+import { isWorldFile } from "./world-files.js";
 
 export interface WorldInfo {
   root: string;
@@ -191,3 +193,18 @@ export class RecentWorlds {
 }
 
 export const defaultFolder = () => join(homedir(), "world-builder");
+
+/** Writes the files of a world in a new folder, named after it. Any other file is left out. Returns the folder. */
+export function writeWorld(worldName: string, files: Iterable<readonly [path: string, content: Buffer | string]>, into: string, then = (_: Universe) => {}): string {
+  const name = folderName(worldName).slice(0, 100).trim() || "World";
+  let root = join(into, name);
+  for (let n = 2; existsSync(root) && readdirSync(root).length; n++) root = join(into, `${name} ${n}`);
+  const partial = `${root}.partial`;
+  rmSync(partial, { recursive: true, force: true });
+  mkdirSync(partial, { recursive: true });
+  for (const [path, content] of files) if (isWorldFile(path)) writeAtomic(join(partial, ...path.split("/")), content);
+  then(new Universe(partial));
+  if (existsSync(root)) rmSync(root, { recursive: true }); // empty
+  renameSync(partial, root); // last: an interrupted copy never looks complete
+  return new Universe(root).root;
+}

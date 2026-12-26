@@ -3,7 +3,6 @@ import { stringify } from "yaml";
 import { BOT_FIELDS, GREETINGS, NOTE, PERSONA } from "./bot-fields.js";
 import { addBot, listBots } from "./bots.js";
 import { Card, DEFAULTS, LOGIC, LoreError, type Meta, sameValue, slug } from "./card.js";
-import { writeWorld } from "./download.js";
 import { addMissingLists, botsOf, createWorldCard, freePath, linkToBot, withTags } from "./edit.js";
 import { cleanPng, characterIn, isPng } from "./png.js";
 import { checkShared, copiesOf, EXTENSION, type SharedWorld, sealOf } from "./shared-world.js";
@@ -11,6 +10,7 @@ import { creatorNotes } from "./sillytavern.js";
 import { INBOX, insideOf, isInside, topOf, WORLD_CARD } from "./tree.js";
 import type { Universe } from "./universe.js";
 import { LAYOUT } from "./upgrade.js";
+import { writeWorld } from "./worlds.js";
 
 const MAX_ENTRIES = 5000;
 

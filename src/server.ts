@@ -17,7 +17,9 @@ import { build, ordered, render } from "./core/export.js";
 import { buildSillyTavern, exportBot } from "./core/sillytavern.js";
 import { downloadWorld } from "./core/download.js";
 import { GitError } from "./core/git.js";
-import { Publisher } from "./core/publish.js";
+import { Library } from "./core/library.js";
+import { libraryFile } from "./core/names.js";
+import { type LibraryFile, Publisher } from "./core/publish.js";
 import { cardFromBot } from "./core/bot-cards.js";
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
 import { acceptGone, idProblems } from "./core/ids.js";
@@ -123,6 +125,14 @@ function worldOf(encoded: unknown): Universe {
   return universe;
 }
 
+/** The image of a bot as the library gets it: with the world inside, and without what is not ready, unless asked. */
+function libraryFileOf(universe: Universe, { file, ownCard, withOff }: any): LibraryFile {
+  const { json, png, errors } = exportBot(universe, file, true, false, typeof ownCard === "string" ? ownCard : undefined, withOff === true);
+  if (!json) throw new LoreError(`Correct this first: ${errors.map((e) => `${e.path}: ${e.message}`).join(", ")}`);
+  if (!png) throw new LoreError("Give this bot an image first.");
+  return { bot: file, name: libraryFile(universe.name, png.fileName.replace(/\.png$/, "")), image: Buffer.from(png.data, "base64") };
+}
+
 const characterOf = ({ data }: { data?: unknown }) => readCharacter(Buffer.from(typeof data === "string" ? data : "", "base64"));
 
 /** Refuses a request, with a message a person can read in the browser. */
@@ -152,8 +162,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     }
   }, POLL_MS);
 
-  const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo }; };
-  const home = (): Home => ({ app: "lore-builder", version, recent: recent.list(), deleted: recent.deleted().map((d) => ({ ...d, name: new Universe(d.folder).name })), defaultFolder: defaultFolder(), separator: sep });
+  const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo, library: config.library_repo }; };
+  const home = (): Home => ({ app: "lore-builder", version, recent: recent.list(), deleted: recent.deleted().map((d) => ({ ...d, name: new Universe(d.folder).name })), defaultFolder: defaultFolder(), library: config.library_repo, separator: sep });
 
   const settings = async (): Promise<ToolSettings> => {
     const network: ToolSettings["network"] = { file: resolve(configFile), needsRestart: false, addresses: ownAddresses(), refused: [...refused] };
@@ -161,7 +171,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       network.saved = existsSync(configFile) ? parseConfig(readFileSync(configFile, "utf8")).config : config;
       network.needsRestart = !sameValue(network.saved, config);
     } catch (e) { network.error = (e as Error).message; }
-    return { ai: ai.view(), cards: { maxTokens: config.max_tokens }, git: { repo: config.git_repo, signer: publisher.signer, fallback: await publisher.gitSigner() }, network };
+    return { ai: ai.view(), cards: { maxTokens: config.max_tokens }, git: { repo: config.git_repo, library: config.library_repo, signer: publisher.signer, fallback: await publisher.gitSigner() }, network };
   };
   /** Only from this computer: another device must not read or change the settings of the tool, nor choose where the key goes. */
   const ownActions: Record<string, (b: any, signal: AbortSignal) => unknown> = {
@@ -176,12 +186,14 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       return settings();
     },
     // What is not given stays as it is.
-    "/api/tool/git": ({ repo, name, email }) => {
-      const { git_repo, git_name, git_email } = saveConfig(configFile, { git_repo: repo, git_name: name, git_email: email });
-      Object.assign(config, { git_repo, git_name, git_email });
+    "/api/tool/git": ({ repo, library, name, email }) => {
+      const { git_repo, library_repo, git_name, git_email } = saveConfig(configFile, { git_repo: repo, library_repo: library, git_name: name, git_email: email });
+      Object.assign(config, { git_repo, library_repo, git_name, git_email });
       useSigner();
       return settings();
     },
+    // It can be private, and is read with the sign-in of git.
+    "/api/tool/library": async (_, signal) => library.open(await publisher.libraryImages(config.library_repo, signal)),
     "/api/tool/network": ({ listen, address, port, whitelist, hosts }) => { saveConfig(configFile, { listen, address, port, whitelist, hosts }); return settings(); },
   };
 
@@ -189,8 +201,14 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   const ownWorldActions: Record<string, (universe: Universe, b: any, signal: AbortSignal) => unknown> = {
     "/api/publish/plan": (u, b, signal) => publisher.plan(u, config.git_repo, b, signal),
     "/api/publish": (u, b) => publisher.publish(u, config.git_repo, b.options ?? {}, b.id, b.note),
+    "/api/library/plan": async (u, b, signal) => {
+      const file = libraryFileOf(u, b);
+      return { ...await publisher.libraryPlan(u, config.library_repo, file, signal), inside: viewOf(readCharacter(file.image)) };
+    },
+    "/api/library/publish": (u, b) => publisher.publishImage(u, config.library_repo, libraryFileOf(u, b), String(b.id)),
     "/api/publish/repo": (u, b) => { publisher.setOwnRepo(u.root, b.repo); return {}; },
   };
+  const library = new Library();
   /** A new world has nothing to do with the one that was in its folder before. */
   const fresh = (root: string) => { publisher.forget(root); return { root }; };
 
@@ -202,7 +220,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/world/open": (b) => openWorld(b.path, b.newName),
     "/api/world/download": async (b) => {
       const got = await downloadWorld(b.link, typeof b.folder === "string" ? b.folder : undefined);
-      return "root" in got ? fresh(got.root) : got;
+      if ("root" in got) return fresh(got.root);
+      return { worlds: got.worlds, ...(got.images && { library: library.open(got.images) }) };
     },
     // A PNG or a JSON with a character, in base64.
     "/api/character/look": (b) => {
@@ -290,6 +309,12 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       }
       const result: State = { ...state(universe), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe) };
       return send(res, 200, backup ? { ...result, backup } : result);
+    }
+    if (path === "/api/library/image") {
+      const image = library.image(searchParams.get("id"), searchParams.get("path"));
+      if (!image) return send(res, 404, { error: "This library is no longer open. Open it again." });
+      res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" });
+      return void res.end(image);
     }
     if (path === "/api/bot/image") { // shown by an <img>, which cannot send a header
       const image = imagePath(worldOf(encodeURIComponent(searchParams.get("world") ?? "")), searchParams.get("file") ?? "");

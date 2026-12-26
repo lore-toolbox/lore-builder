@@ -1,19 +1,16 @@
 /** Gets a world from the address of a public repo on GitHub, without git and without an account. */
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { parse } from "yaml";
 import { LoreError } from "./card.js";
-import { folderName } from "./names.js";
-import { Universe, writeAtomic } from "./universe.js";
-import { isWorldFile } from "./world-files.js";
-import { defaultFolder } from "./worlds.js";
+import { imagesIn } from "./library.js";
+import { defaultFolder, writeWorld } from "./worlds.js";
 
 const MAX_ARCHIVE = 100_000_000, MAX_CONTENT = 400_000_000;
 
 export interface Link { owner: string; repo: string; ref: string; folder: string }
 /** Either the world, or the ones to choose from. */
-export type Downloaded = { root: string } | { worlds: { folder: string; name: string }[] };
+export type Downloaded = { root: string } | { worlds: { folder: string; name: string }[]; /** The images with a character, in a library. */ images?: [path: string, file: Buffer][] };
 
 export function parseLink(link: unknown): Link {
   const text = String(link ?? "").trim(), m = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(?:tree|blob)\/([^/?#]+)(?:\/([^?#]*))?)?\/?(?:[?#].*)?$/i.exec(text);
@@ -73,7 +70,7 @@ function nameIn(settings: Buffer, otherwise: string): string {
   catch { return otherwise; }
 }
 
-/** Without `folder`, and with several worlds in the repo, gives their list. */
+/** Without `folder`, gives the list of what is in the repo when it has several worlds, or images with a character. */
 export async function downloadWorld(link: unknown, folder?: string, into = defaultFolder(), base = "https://codeload.github.com"): Promise<Downloaded> {
   const from = parseLink(link), files = new Map<string, Buffer>();
   // The archive has everything in one folder, named after the repo.
@@ -84,25 +81,12 @@ export async function downloadWorld(link: unknown, folder?: string, into = defau
     .filter((dir) => (folder === undefined ? asked === "" || dir === asked || dir.startsWith(`${asked}/`) : dir === folder))
     .map((dir) => ({ folder: dir, name: nameIn(files.get(dir ? `${dir}/world.yaml` : "world.yaml")!, basename(dir) || from.repo) }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  if (!worlds.length) throw new LoreError("There is no world in this repo. A world has a file world.yaml and a folder world, as Lore Builder publishes them.");
+  const images = folder !== undefined ? [] : imagesIn([...files].filter(([path]) => !asked || path === asked || path.startsWith(`${asked}/`)));
+  if (images.length) return { worlds, images };
+  if (!worlds.length) throw new LoreError("There is no world in this repo, and no image with a character. A world has a file world.yaml and a folder world, as Lore Builder publishes them.");
   if (worlds.length > 1) return { worlds };
 
   const [world] = worlds, start = world!.folder && `${world!.folder}/`;
   const inside = [...files].flatMap(([path, content]) => (path.startsWith(start) ? [[path.slice(start.length), content] as const] : []));
   return { root: writeWorld(world!.name, inside, into) };
-}
-
-/** Writes the files of a world in a new folder, named after it. Any other file is left out. Returns the folder. */
-export function writeWorld(worldName: string, files: Iterable<readonly [path: string, content: Buffer | string]>, into: string, then = (_: Universe) => {}): string {
-  const name = folderName(worldName).slice(0, 100).trim() || "World";
-  let root = join(into, name);
-  for (let n = 2; existsSync(root) && readdirSync(root).length; n++) root = join(into, `${name} ${n}`);
-  const partial = `${root}.partial`;
-  rmSync(partial, { recursive: true, force: true });
-  mkdirSync(partial, { recursive: true });
-  for (const [path, content] of files) if (isWorldFile(path)) writeAtomic(join(partial, ...path.split("/")), content);
-  then(new Universe(partial));
-  if (existsSync(root)) rmSync(root, { recursive: true }); // empty
-  renameSync(partial, root); // last: an interrupted copy never looks complete
-  return new Universe(root).root;
 }

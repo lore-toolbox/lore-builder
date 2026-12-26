@@ -19,9 +19,13 @@ You get your own copy, in a new folder. You need no account. To try it, use the 
 
 Your copy does not follow its author. To get their changes, get the world again: it goes to another folder, and yours is not touched.
 
+A link can also open a **library**: a grid of images, each with a world inside. See [Worlds inside an image](library.md).
+
 ## Share yours with a friend
 
-The simple way: zip the folder of your world and send it. The start screen shows where that folder is. Your friend extracts the zip, then uses **Open existing world**.
+The simple way, if your world has a bot with an image: export it, and send the PNG. It [holds the whole world](library.md).
+
+For everything at once: zip the folder of your world and send it. The start screen shows where that folder is. Your friend extracts the zip, then uses **Open existing world**.
 
 This zip contains everything, with your drafts, your trash can and your backups.
 
