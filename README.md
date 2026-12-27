@@ -16,7 +16,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
   - **Find contradictions** between your cards.
   - **Try a bot** in a short chat, and see which cards each message brings.
   - **Draft a card** from your idea.
-- **A library of images**: each bot is a PNG that holds its whole world, to keep or to send to a friend.
+- **A library of images**: each bot is a PNG that holds its whole world, to keep or to send to a friend. On git, it becomes a gallery that anyone can browse.
 - **A page that presents your world**, with only what you choose, to paste on a site or to put on git.
 - **Get a world from a link**, or publish yours with git.
 - **No account and no database**: your worlds are folders on your computer.

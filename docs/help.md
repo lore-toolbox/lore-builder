@@ -37,6 +37,8 @@ Also check that the card is not in **Drafts** and that it is **Enabled**.
 
 One of its keys is too common. Use a more precise one: *harbor inn* rather than *inn*. You can list the words to avoid in **World settings…**, in the menu under the name of the world: the checks then warn you.
 
+If you have a chat of SillyTavern, [replay it](replay.md) (from version 0.6): it shows which cards come up too often, and the key that calls them.
+
 ## I lost a card, or a text
 
 1. Look in the **Trash can**, at the bottom left.

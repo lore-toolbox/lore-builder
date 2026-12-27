@@ -44,6 +44,8 @@ Type a message in the **Simulator**, on the right, as if you were in the chat. I
 
 ![The simulator lists the cards that a message triggers, with the words that called them](images/simulator.png)
 
+You already chatted in this world with SillyTavern? **Replay a chat…**, under the simulator, plays the whole chat: see [Replay a chat](replay.md) (from version 0.6).
+
 Under it, the **Checks** tell you what could go wrong: a card without keys, a text that is too long, a word too common to be a key.
 
 ## Cards that know each other

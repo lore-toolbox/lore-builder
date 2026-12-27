@@ -21,6 +21,9 @@
 - Learn from a chat of SillyTavern: AI proposes lasting facts, one by one (0.5).
 - World check-up: names without a card, cards that are hard to trigger, and contradictions with AI (0.5).
 - Try a bot: a short chat that is not saved, with the cards each message triggers (0.5).
+- Replay a chat of SillyTavern: which cards come up too often, and which never do (0.6).
+- A page that presents a world: HTML, Markdown, one file, or the README on git (0.6).
+- The library on git: a folder and a page for each image, and a gallery at the root (0.6).
 - A settings page, with everything in `~/.lore-builder`.
 - A user guide, at https://vmorsiani.github.io/lore-builder/.
 
