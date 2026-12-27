@@ -22,7 +22,7 @@ import { DEFAULTS } from "../core/config.js";
 import { createLoreServer } from "../server.js";
 
 Object.assign(process.env, { GIT_AUTHOR_NAME: "Demo", GIT_AUTHOR_EMAIL: "demo@example.invalid", GIT_COMMITTER_NAME: "Demo", GIT_COMMITTER_EMAIL: "demo@example.invalid" });
-const dir = mkdtempSync(join(tmpdir(), "lore-libraries-")), ODILE = "odile-marsh.yaml", PATH = "Odile Marsh - Saltmere/Odile Marsh - Saltmere.png", LINK = "https://github.com/ana/library";
+const dir = mkdtempSync(join(tmpdir(), "lore-libraries-")), ODILE = "odile-marsh.yaml", PATH = "Saltmere - Odile Marsh/Saltmere - Odile Marsh.png", LINK = "https://github.com/ana/library";
 const repo = join(dir, "library.git");
 execFileSync("git", ["init", "-q", "--bare", "-b", "main", repo]);
 const git = (...args: string[]) => execFileSync("git", ["-C", repo, ...args], { maxBuffer: 1e8, stdio: ["ignore", "pipe", "ignore"] });
@@ -68,7 +68,7 @@ test("a downloaded image keeps its origin, and its new version is only offered",
   const mine = newFolder(), remote = new RemoteLibraries(sites), view = (await remote.view(LINK))!, origin = { link: LINK, path: PATH };
   assert.deepEqual(mine.matchLibrary(LINK, view.images), [undefined, undefined]);
   const { file } = mine.addFromLibrary(origin, (await remote.image(view.id, PATH))!), [stored] = mine.list().images;
-  assert.deepEqual([stored!.path, stored!.isOurs, stored!.origin], ["Odile Marsh - Saltmere.png", false, origin]);
+  assert.deepEqual([stored!.path, stored!.isOurs, stored!.origin], ["Saltmere - Odile Marsh.png", false, origin]);
   assert.deepEqual(mine.matchLibrary(LINK, view.images)[0], { file, isOld: false });
   edit("It smells of tar.");
   await publish();
@@ -104,8 +104,10 @@ test("a list that is missing or behind is made again, and one that is not ours s
 });
 
 test("a list from anyone is checked", () => {
-  const good = { path: "a/a.png", id: "a".repeat(40), key: "k", size: 5, thumbnail: "thumbnails/a.jpg", name: "A", creator: "", world: "W", cards: 2, hasTree: true, scenario: "S" };
+  const good = { path: "a/a.png", id: "a".repeat(40), key: "k", size: 5, thumbnail: "thumbnails/a.jpg", name: "A", creator: "", world: "W", cards: 2, hasTree: true, scenario: "S", added: "2026-02-03T10:00:00Z", updated: "2026-02-04T10:00:00Z" };
   assert.deepEqual(readIndex(formatIndex([good])), [good]);
+  const { added: _, updated: __, ...undated } = good;
+  assert.deepEqual(readIndex(formatIndex([{ ...good, added: "yesterday", updated: 3 as never }])), [undated]);
   const wrong = [{ path: "../a.png" }, { path: "/a.png" }, { path: "a\\b.png" }, { path: "a.txt" }, { id: "x" }, { name: "" }, { path: 3 }].map((w) => ({ ...good, ...w }));
   assert.deepEqual(readIndex(formatIndex(wrong as never)), []);
   assert.deepEqual(readIndex(formatIndex([{ ...good, thumbnail: "../../x.jpg", cards: -1, demo: 1.5 }])), [{ ...good, thumbnail: undefined, cards: 0 }].map(({ thumbnail: _, ...i }) => i));

@@ -2,6 +2,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { type Character, readCharacter } from "./character-file.js";
 import { compare, LoreError } from "./card.js";
+import { byWorld } from "./library-index.js";
 import { characterIn } from "./png.js";
 import { demoVersion } from "./demo-version.js";
 
@@ -91,7 +92,7 @@ export class Library {
     const shown = images.flatMap(([path, file]): ShownImage[] => {
       const found = describe(path, file);
       return found ? [{ ...found.image, content: contentId(file), key: found.key, size: file.length }] : [];
-    });
+    }).sort(byWorld);
     if (!shown.length && !canBeEmpty) throw new LoreError("There is no image with a character in this library yet.");
     this.id = randomUUID();
     this.images = new Map(images);

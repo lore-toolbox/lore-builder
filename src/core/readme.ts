@@ -1,7 +1,7 @@
 /** The README files that this tool makes in a repo. A seal at the end tells them from the ones that someone wrote or changed. */
 import { createHash } from "node:crypto";
-import { compare } from "./card.js";
 import type { LibraryImage } from "./library.js";
+import { byWorld } from "./library-index.js";
 import { escapeHtml, plainMarkdown, TOOL } from "./page-format.js";
 
 export const README = "README.md";
@@ -38,13 +38,18 @@ export function libraryReadmes(images: LibraryImage[], folderOf: (path: string) 
       `The image holds the bot${image.hasTree ? " and its world" : image.cards ? " and its lorebook" : ""}. Download the PNG itself, not a copy of what the screen shows, then import it in SillyTavern or in [Lore Builder](${TOOL}).`,
     ].join("\n\n"), "library"));
   }
-  const cells = [...images].sort((a, b) => a.name.localeCompare(b.name, "en") || compare(a.path, b.path)).map((image) => {
-    const folder = folderOf(image.path), to = addressOf(folder ?? image.path), about = inside(image);
+  const cell = (image: LibraryImage) => {
+    const folder = folderOf(image.path), to = addressOf(folder ?? image.path), about = inside({ ...image, world: "" }); // the world is above
     return `<td align="center" valign="top" width="180"><a href="${escapeHtml(to)}"><img src="${escapeHtml(addressOf(smallOf(image.path) ?? image.path))}" alt="${escapeHtml(image.name)}" width="160"></a><br><strong>${escapeHtml(image.name)}</strong>${about ? `<br>${escapeHtml(about)}` : ""}</td>`;
+  };
+  const worlds = new Map<string, LibraryImage[]>();
+  for (const image of [...images].sort(byWorld)) worlds.set(image.world, [...(worlds.get(image.world) ?? []), image]);
+  const tables = [...worlds].flatMap(([world, bots]) => {
+    const rows = Array.from({ length: Math.ceil(bots.length / PER_ROW) }, (_, i) => `<tr>\n${bots.slice(i * PER_ROW, (i + 1) * PER_ROW).map(cell).join("\n")}\n</tr>`);
+    return [...(world ? [`## ${plainMarkdown(world)}`] : worlds.size > 1 ? ["## Without a world"] : []), `<table>\n${rows.join("\n")}\n</table>`];
   });
-  const rows = Array.from({ length: Math.ceil(cells.length / PER_ROW) }, (_, i) => `<tr>\n${cells.slice(i * PER_ROW, (i + 1) * PER_ROW).join("\n")}\n</tr>`);
   files.set(README, sealed([
-    "# Library", "Each image holds a bot, often with its world. Click one to open it.", `<table>\n${rows.join("\n")}\n</table>`,
+    "# Library", "Each image holds a bot, often with its world. Click one to open it.", ...tables,
     `To get them all in a grid, paste the address of this repo in [Lore Builder](${TOOL}), under **Get a world from a link**.`,
   ].join("\n\n"), "library"));
   return files;

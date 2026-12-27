@@ -5,7 +5,8 @@ import { basename, join } from "node:path";
 import { stamp } from "./backup.js";
 import { compare, LoreError } from "./card.js";
 import { contentId, describe, type Identified, type LibraryImage, MAX_IMAGE } from "./library.js";
-import { folderName } from "./names.js";
+import { byWorld } from "./library-index.js";
+import { botFile, folderName, isFormerBotFile } from "./names.js";
 import type { LibraryFile } from "./publish.js";
 import { settingsFolder } from "./settings-folder.js";
 import { shareId } from "./shared-world.js";
@@ -76,7 +77,7 @@ export class LibraryFolder {
       images.push({ ...found.image, id: found.id, isOurs: ours.has(found.id), updatedAt: found.updatedAt, ...(worldFolder !== undefined && { worldFolder }), ...(!ours.has(found.id) && known.origins[found.id] && { origin: known.origins[found.id]! }) });
       identified.push({ path: file, id: found.id, key: found.key, isOurs: ours.has(found.id) });
     }
-    return { images, others, identified };
+    return { images: images.sort(byWorld), others, identified };
   }
 
   /** Only a file of the list can be read or removed: a name from the page is never used as a path. */
@@ -93,6 +94,17 @@ export class LibraryFolder {
     let free = `${base}.png`;
     for (let n = 2; taken.some((t) => same(t, free)); n++) free = `${base} ${n}.png`;
     return free;
+  }
+
+  /** Gives the images named as version 0.5 did, the bot before its world, their name of today. */
+  renameFormer() {
+    for (const { path, name, world } of this.list().images) {
+      if (!isFormerBotFile(path.replace(/\.png$/i, ""), name, world)) continue;
+      const file = this.freeName(`${botFile(name, world)}.png`, path), known = this.known();
+      renameSync(join(this.root, path), join(this.root, file));
+      const follow = (s: Saved) => (s.file === path ? { ...s, file } : s);
+      this.write({ ...known, saved: Object.fromEntries(Object.entries(known.saved).map(([root, bots]) => [root, Object.fromEntries(Object.entries(bots).map(([bot, s]) => [bot, follow(s)]))])) });
+    }
   }
 
   /** Adds an image from elsewhere. Returns its file, which is the one already there if it is the same. */

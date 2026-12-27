@@ -282,6 +282,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
    * A bot made before there was a library, and not saved since, gets its first image. Nothing changes in the worlds.
    */
   const refreshLibrary = () => {
+    try { folder.renameFormer(); } catch { /* a file that is in use keeps its name until the next time */ }
     const roots = new Set([...recent.list().map((w) => w.root), ...Object.keys(folder.savedBots())]);
     for (const root of roots) {
       try {

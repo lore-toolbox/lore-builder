@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { LoreError } from "./card.js";
 import { ARCHIVES, type Link, parseLink } from "./download.js";
 import { describe, type LibraryView, MAX_IMAGE } from "./library.js";
-import { INDEX, type IndexEntry, readIndex } from "./library-index.js";
+import { byWorld, INDEX, type IndexEntry, readIndex } from "./library-index.js";
 import { settingsFolder } from "./settings-folder.js";
 import { isJpeg } from "./thumbnail.js";
 import { writeAtomic } from "./universe.js";
@@ -82,6 +82,7 @@ export class RemoteLibraries {
   async view(link: unknown): Promise<LibraryView | undefined> {
     const entries = await this.index(link);
     if (!entries?.length) return undefined;
+    entries.sort(byWorld);
     const from = parseLink(link), id = createHash("sha256").update(JSON.stringify([placeOf(from), entries])).digest("hex").slice(0, 32); // the same as long as nothing changes, for the cache of the browser
     this.open.delete(id);
     this.open.set(id, { from, entries: new Map(entries.map((e) => [e.path, e])) });

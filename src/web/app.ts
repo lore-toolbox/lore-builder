@@ -2057,15 +2057,23 @@ function imageTile(image: LibraryImage, { picture, status = "", note = "", isAwa
     h("p", {}, image.scenario || "No scenario."), status !== "" && h("span", {}, status), h("small", {}, image.path));
   const open = h("button", { className: "library-image", ariaLabel: `${image.name}: see what is inside`, onclick: () => void attempt(look) },
     picture, h("strong", {}, image.name),
-    h("small", {}, image.world ? `${image.world}, ${countOf(image.cards, "card")}${image.hasTree ? "" : ", no tree"}` : "No lorebook"),
+    h("small", {}, image.world ? `${countOf(image.cards, "card")}${image.hasTree ? "" : ", no tree"}` : "No lorebook"), // its world is above
     image.creator && h("small", {}, `By ${image.creator}`), note !== "" && h("small", {}, note));
   open.setAttribute("aria-describedby", about.id);
   // A finger does not hover.
   const more = h("button", { className: "more", ariaLabel: `Details of ${image.name}`, ariaExpanded: "false", onclick: () => { more.ariaExpanded = String(about.classList.toggle("open")); } }, "i");
   return {
+    world: image.world,
     words: `${image.name} ${image.world} ${image.creator} ${image.path}`.toLowerCase(),
     element: h("div", { className: `stored${isAway ? " elsewhere" : ""}` }, open, about, more, h("div", { className: "stored-tools" }, ...tools)),
   };
+}
+/** The images under the name of their world. Small groups share a row. */
+function byWorld(tiles: { world: string; element: HTMLElement }[], heading: "h3" | "h4") {
+  const worlds = new Map<string, HTMLElement[]>();
+  for (const { world, element } of tiles) worlds.set(world, [...(worlds.get(world) ?? []), element]);
+  return h("div", { className: "library-worlds" }, ...[...worlds].map(([world, elements]) =>
+    h("section", { className: "library-world" }, h(heading, { title: world }, world || "Without a world"), h("div", {}, ...elements))));
 }
 const imageTool = (label: Child, title: string, action: () => Promise<void>, className = "") => h("button", { title, ariaLabel: title, className, onclick: () => void attempt(action) }, label);
 
@@ -2118,7 +2126,7 @@ function renderGuest({ known, view, error }: NonNullable<typeof guest>) {
       shelf!.isHere && !known.isOfficial && h("button", { onclick: () => void attempt(() => removeLibrary(known)) }, "Remove from the list…")),
     h("p", { className: "hint" }, "The library of someone else. What you download goes to yours, on this computer. ", h("a", { href: link, target: "_blank", rel: "noreferrer" }, "See it on GitHub")),
     error !== undefined ? h("div", { className: "banner" }, h("p", {}, error), h("button", { onclick: () => void attempt(() => loadGuest(known)) }, "Try again")) : !view && h("p", { role: "status" }, "Reading this library…"),
-    tiles.length > 0 && h("div", { className: "library" }, ...tiles.map((b) => b.element)), none,
+    tiles.length > 0 && byWorld(tiles, "h3"), none,
   ], search);
 }
 
@@ -2166,7 +2174,7 @@ function renderShelf({ images, others, trashed, repo, isHere, folder, libraries 
         ` · ${[fresh && `${fresh} not on git`, changed && `${changed} changed since`, away.length && `${away.length} only on git`].filter(Boolean).join(", ") || "all of them are there"}`),
       ...(git.isBehind ? [h("div", { className: "banner" }, h("p", {}, "The page of the repo and its list of images are not up to date."), h("button", { onclick: () => void attempt(updateList) }, "Update them"))] : []),
       ...(away.length > 1 ? [h("div", {}, h("button", { onclick: () => void attempt(() => copyHere(away)) }, `Copy the ${away.length} that are only on git here`))] : [])]),
-    ...groups.map((g) => h("section", { className: "library-group" }, h("h3", {}, `${g.title} (${g.tiles.length})`), h("p", { className: "hint" }, g.hint), h("div", { className: "library" }, ...g.tiles.map((b) => b.element)))),
+    ...groups.map((g) => h("section", { className: "library-group" }, h("h3", {}, `${g.title} (${g.tiles.length})`), h("p", { className: "hint" }, g.hint), byWorld(g.tiles, "h4"))),
     !tiles.length && h("p", { className: "empty" }, "No image yet. A bot goes here when you save it. For the bots that you already have, open one and click Save to library."),
     none,
     others.length > 0 && h("details", {}, h("summary", {}, `${countOf(others.length, "other image")} in the folder, without a character that can be read`), messageList(others)),

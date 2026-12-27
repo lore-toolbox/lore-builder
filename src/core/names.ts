@@ -4,8 +4,14 @@ export function folderName(name: string): string {
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(clean) ? `${clean}_` : clean;
 }
 
-/** The file of a bot, in the library or downloaded: the same bot can be in several worlds. */
-export const botFile = (bot: string, world: string) => `${folderName(folderName(bot).slice(0, 80)) || "bot"} - ${folderName(folderName(world).slice(0, 80)) || "world"}`;
+const short = (name: string) => folderName(folderName(name).slice(0, 80));
+/** The file of a bot, in the library or downloaded. The world comes first, so that its bots are together. */
+export const botFile = (bot: string, world: string) => [short(world), short(bot) || "bot"].filter(Boolean).join(" - ");
+/** Whether a file still has the name that version 0.5 gave: the bot, then the world, and maybe a number. */
+export function isFormerBotFile(title: string, bot: string, world: string): boolean {
+  const plain = (s: string) => s.normalize("NFC").toLowerCase(), former = `${short(bot) || "bot"} - ${short(world) || "world"}`;
+  return former !== botFile(bot, world) && plain(title.replace(/ \d+$/, "")) === plain(former);
+}
 
 /**
  * The files downloaded for a world. Each says where it goes: SillyTavern imports a JanitorAI file without any error,

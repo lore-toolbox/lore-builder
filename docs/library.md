@@ -39,9 +39,9 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 *From version 0.5.* Your library is a folder of images on your computer: **Library**, next to your worlds. You need no account, and nothing is sent.
 
 - **Your bots go there when you save them.** The new version takes the place of the former one. When you change the cards of the world, the images follow the next time you open the library.
-- **The name of a file** is the one of the bot, then the one of its world: `Odile Marsh - Saltmere.png`. If you rename one of them, the file follows.
+- **The name of a file** is the one of the world, then the one of the bot: `Saltmere - Odile Marsh.png`. The bots of a world are then together in the folder too. If you rename one of them, the file follows. In version 0.5, the bot came first: opening **My library…** renames these files.
 - **The bots that you already have** get there when you open **My library…**, if their world is in **Recent worlds**. To put one there yourself, open it in the **Bots** tab, and click **Save to library**.
-- **My library…** shows your bots first, then the images from others, then those that are only on git, if you use it. If two images have the same bot and the same world, each says in which folder its world is: you probably have two copies of that world.
+- **My library…** shows your bots first, then the images from others, then those that are only on git, if you use it. In each part, the images are grouped by world. If two images have the same bot and the same world, each says in which folder its world is: you probably have two copies of that world.
 - **Add an image that someone sent you**: open **My library…**, in the **Library** menu, and drop the PNG on the page. You can also put it in the folder yourself.
 - **Move the mouse over an image** for its world, the start of its scenario, and when it was last updated. On a phone, tap **i**.
 - **See what is inside** an image, or import it: click it.
@@ -77,15 +77,15 @@ When you remove an image that is on git, a box lets you take it off git too. It 
 
 ### One folder for each bot
 
-*From version 0.6.* In the repo, each image has a folder of its own, with the same name: `Odile Marsh - Saltmere/Odile Marsh - Saltmere.png`. If you rename the bot or its world, the folder follows at the next **↑ Update**, with anything that you added in it. On your computer, the library stays a simple folder of images.
+*From version 0.6.* In the repo, each image has a folder of its own, with the same name: `Saltmere - Odile Marsh/Saltmere - Odile Marsh.png`. If you rename the bot or its world, the folder follows at the next **↑ Update**, with anything that you added in it. On your computer, the library stays a simple folder of images.
 
-Each folder also has a page, `README.md`, with the image, its world and its scenario. The one at the root of the repo shows all the images, as a gallery. GitHub shows these pages by itself. They follow each time you publish or take off an image. So do `library.json`, the list of the images, and the small pictures in `thumbnails`: with them, people can look at your library without downloading all of it. If you write or change a `README.md` yourself, Lore Builder leaves it as it is: remove it from the repo to have the automatic one back.
+Each folder also has a page, `README.md`, with the image, its world and its scenario. The one at the root of the repo shows all the images, as a gallery, with a title for each world. GitHub shows these pages by itself. They follow each time you publish or take off an image. So do `library.json`, the list of the images, and the small pictures in `thumbnails`: with them, people can look at your library without downloading all of it. If you write or change a `README.md` yourself, Lore Builder leaves it as it is: remove it from the repo to have the automatic one back.
 
-![The page of the repo on GitHub: the images side by side, each with its name and its world](images/gallery.png)
+![The page of the repo on GitHub: the images side by side, under the name of their world](images/gallery.png)
 
 If someone still publishes to the same repo with version 0.5, these files fall behind. **My library…** then shows a button to update them.
 
-The images that version 0.4 or 0.5 published are at the root of the repo, and still work there. They show **↑ Update**: click it to move one to its folder. If you put images in folders yourself, for example `Sea/`, they stay there: `Sea/Odile Marsh - Saltmere/`.
+The images that version 0.4 or 0.5 published are at the root of the repo, and still work there. They show **↑ Update**: click it to move one to its folder, with its name of today. If you put images in folders yourself, for example `Sea/`, they stay there: `Sea/Saltmere - Odile Marsh/`.
 
 **In version 0.4**, there is no folder: **Publish to library…**, on a bot, sends its image straight to the repo, and **My library…** shows what is there.
 

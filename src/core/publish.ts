@@ -10,8 +10,8 @@ import { backUp } from "./backup.js";
 import { compare, LoreError, parseCard, sameValue } from "./card.js";
 import { git, type GitOptions } from "./git.js";
 import { contentId, describe, type Identified, type Images, imagesIn, type LibraryImage, matchImages, MAX_IMAGE } from "./library.js";
-import { formatIndex, INDEX, type IndexEntry, isThumbnail, readIndex, thumbnailPath } from "./library-index.js";
-import { folderName } from "./names.js";
+import { dateText, formatIndex, INDEX, type IndexEntry, isThumbnail, readIndex, thumbnailPath } from "./library-index.js";
+import { folderName, isFormerBotFile } from "./names.js";
 import { missingOnPage, README_PICTURES, readmeOf } from "./page.js";
 import { isOurReadme, libraryReadmes, README } from "./readme.js";
 import { checkRepo, webAddress } from "./repo-address.js";
@@ -238,8 +238,10 @@ export class Publisher {
     return this.open(library, async (copy) => {
       const [{ tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]);
       const files = await copy.files(tip), remote = await this.identify(copy, files), after: RepoFiles = new Map(files), matches = matchImages(local, remote), web = webAddress(copy.repo)?.replace(/\.git$/, "");
-      const dates = await copy.dates(tip);
-      if (remote.length) await this.addAround(copy, after, remote);
+      const { last: dates } = await copy.dates(tip), imageOf = new Map(remote.map((r) => [r.path, r.image]));
+      /** Named as version 0.5 did, which the next update corrects. */
+      const isFormer = (path: string) => { const { name, world } = imageOf.get(path)!; return isFormerBotFile(titleOf(path), name, world); };
+      if (remote.length) await this.addAround(copy, after, remote, tip, remote);
       const matched = new Set([...matches.values()].map((m) => m.path)), idOf = new Map(local.map((l) => [l.path, l.id])), others: Images = [], ids: Record<string, string> = {};
       for (const { path, id } of remote) if (!matched.has(path)) { others.push([path, await copy.blob(id)]); ids[path] = id; }
       return {
@@ -247,7 +249,7 @@ export class Publisher {
         state: {
           repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }),
           isBehind: differences(files, after).length > 0,
-          images: Object.fromEntries([...matches].map(([file, { path, id }]) => [file, { path, id, isSame: idOf.get(file) === id && ownFolder(path) !== undefined }])),
+          images: Object.fromEntries([...matches].map(([file, { path, id }]) => [file, { path, id, isSame: idOf.get(file) === id && ownFolder(path) !== undefined && !isFormer(path) }])),
         },
       };
     });
@@ -278,7 +280,7 @@ export class Publisher {
       if (there.id !== id) throw new LoreError("This image changed on git in the meantime. Open the library again to see it.");
       const after = new Map(files);
       after.delete(path);
-      await this.addAround(copy, after, await this.identify(copy, after));
+      await this.addAround(copy, after, await this.identify(copy, after), tip, await this.identify(copy, files));
       await copy.send(tip, branch, differences(files, after), `Remove ${titleOf(path)}`, signer);
     });
   }
@@ -286,8 +288,8 @@ export class Publisher {
   /** Makes the list, the small pictures and the README files match the images again. */
   refreshLibrary(library: string): Promise<void> {
     return this.open(library, async (copy) => {
-      const [{ tip, branch }, signer] = await Promise.all([copy.fetch(), signerOf(copy)]), files = await copy.files(tip), after = new Map(files);
-      await this.addAround(copy, after, await this.identify(copy, after));
+      const [{ tip, branch }, signer] = await Promise.all([copy.fetch(), signerOf(copy)]), files = await copy.files(tip), after = new Map(files), images = await this.identify(copy, files);
+      await this.addAround(copy, after, images, tip, images);
       const changed = differences(files, after);
       if (changed.length) await copy.send(tip, branch, changed, "Update the list of images", signer);
     });
@@ -309,22 +311,33 @@ export class Publisher {
 
   /** The images that cannot be made smaller. */
   private readonly notSmall = new Set<string>();
-  /** Brings what is made from the images up to date with them. */
-  private async addAround(copy: Copy, files: RepoFiles, images: Found[]): Promise<LibraryPlan["gallery"]> {
+  /** Brings what is made from the images up to date with them. `before` are the images of `tip`, the state of the repo until now. */
+  private async addAround(copy: Copy, files: RepoFiles, images: Found[], tip: string, before: Found[]): Promise<LibraryPlan["gallery"]> {
     const there = files.get(INDEX), small = new Map<string, string>();
     // A file that has this name for another reason stays, and people then get the whole repo.
-    const isOurs = !there || (there.size < MAX_INDEX && readIndex((await copy.blob(there.id)).toString("utf8")) !== undefined);
-    if (isOurs) {
+    const listed = there && there.size < MAX_INDEX ? readIndex((await copy.blob(there.id)).toString("utf8")) : undefined;
+    if (!there || listed) {
+      const { first, last } = await copy.dates(tip), now = Date.now();
+      // An image that is not in the list yet has the dates of its file. One that moved keeps its own.
+      const datesOf = ({ path, id, key }: Found) => {
+        const isKnown = !key.startsWith("~");
+        const was = before.find((b) => b.path === path && b.id === id) ?? before.find((b) => b.id === id) ?? before.find((b) => isKnown && b.key === key) ?? before.find((b) => b.path === path);
+        const entry = was && listed?.find((e) => e.path === was.path);
+        return {
+          added: entry?.added ?? dateText(was ? first[was.path] ?? now : now),
+          updated: (entry?.id === id ? entry.updated : undefined) ?? dateText(was?.id === id ? last[was.path] ?? now : now),
+        };
+      };
       const entries: IndexEntry[] = [], wanted = new Set<string>();
-      for (const { path, id, key, image } of images) {
-        const thumbnail = thumbnailPath(id);
+      for (const found of images) {
+        const { path, id, key, image } = found, thumbnail = thumbnailPath(id);
         if (!files.has(thumbnail) && !this.notSmall.has(id)) {
           const content = thumbnailOf(await copy.blob(id));
           if (content) files.set(thumbnail, { id: await copy.store(content), size: content.length });
           else this.notSmall.add(id);
         }
         if (files.has(thumbnail)) { small.set(path, thumbnail); wanted.add(thumbnail); }
-        entries.push({ ...image, path, id, key, size: files.get(path)!.size, ...(files.has(thumbnail) && { thumbnail }) });
+        entries.push({ ...image, ...datesOf(found), path, id, key, size: files.get(path)!.size, ...(files.has(thumbnail) && { thumbnail }) });
       }
       for (const path of [...files.keys()]) if (isThumbnail(path) && !wanted.has(path)) files.delete(path);
       if (entries.length) { const content = Buffer.from(formatIndex(entries)); files.set(INDEX, { id: await copy.store(content), size: content.length }); }
@@ -359,7 +372,7 @@ export class Publisher {
     if (from !== undefined && from !== to) for (const [p, file] of there) if (p.startsWith(`${from}/`)) { after.delete(p); after.set(to + p.slice(from.length), file); }
     if (was !== undefined) { after.delete(was); if (from !== undefined) after.delete(to + was.slice(from.length)); }
     after.set(path, { id: blob, size: image.length });
-    const gallery = await this.addAround(copy, after, await this.identify(copy, after));
+    const gallery = await this.addAround(copy, after, await this.identify(copy, after), tip, images);
     const web = webAddress(copy.repo)?.replace(/\.git$/, ""), isMoved = was !== undefined && was !== path;
     const plan: Omit<LibraryPlan, "id"> = {
       repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }), path, size: image.length, gallery,
@@ -450,17 +463,17 @@ class Copy {
     }));
   }
 
-  /** When each file last changed, in milliseconds. */
-  async dates(commit: string): Promise<Record<string, number>> {
-    const dates: Record<string, number> = {};
-    if (!commit) return dates;
+  /** When each file came, and when it last changed, in milliseconds. */
+  async dates(commit: string): Promise<{ first: Record<string, number>; last: Record<string, number> }> {
+    const first: Record<string, number> = {}, last: Record<string, number> = {};
+    if (!commit) return { first, last };
     let date = 0;
     // The latest change comes first. A path has no zero byte, and a date starts with one more.
     for (const part of (await this.git(["log", "--no-renames", "--name-only", "-z", "--format=%x01%ct", commit])).toString().split(/[\0\n]/)) {
       if (part.startsWith("\x01")) date = Number(part.slice(1)) * 1000;
-      else if (part && !Object.hasOwn(dates, part)) dates[part] = date;
+      else if (part) { first[part] = date; if (!Object.hasOwn(last, part)) last[part] = date; }
     }
-    return dates;
+    return { first, last };
   }
 
   /** Copies files of the world, as they are, and gives the id of their content. */

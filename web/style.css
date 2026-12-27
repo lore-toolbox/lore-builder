@@ -298,7 +298,13 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 #library p { margin: 0; overflow-wrap: anywhere; }
 #library > * { flex: none; }
 #library .hint { padding: 0; }
-.library-group:not(:has(.stored:not([hidden]))) { display: none; }
+.library-group:not(:has(.stored:not([hidden]))), .library-world:not(:has(.stored:not([hidden]))) { display: none; }
+.library-worlds { display: flex; flex-wrap: wrap; gap: 14px 24px; }
+.library-world { max-width: 100%; }
+.library-world > div { display: flex; flex-wrap: wrap; gap: 12px; }
+.library-world .stored { width: 156px; }
+/* As wide as its images, whatever its length */
+#library .library-world > :is(h3, h4) { width: 0; min-width: 100%; margin: 0 0 6px; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-group h3 { font-size: 15px; margin-top: 8px; }
 #library .library-group .hint { margin: 2px 0 10px; }
 .library-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

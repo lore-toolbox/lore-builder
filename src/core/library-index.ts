@@ -9,7 +9,11 @@ export const INDEX = "library.json", THUMBNAILS = "thumbnails/";
 const FORMAT = "lore-builder-library", VERSION = 1, MAX_ENTRIES = 5000;
 
 /** `id` is the one of its content in git. `thumbnail` is missing for an image that cannot be made smaller. */
-export interface IndexEntry extends LibraryImage { id: string; /** The same for all the versions of it. */ key: string; size: number; thumbnail?: string }
+export interface IndexEntry extends LibraryImage { id: string; /** The same for all the versions of it. */ key: string; size: number; thumbnail?: string; /** When it came to the library, and when its content last changed, such as 2026-01-31T12:00:00Z. */ added?: string; updated?: string }
+
+/** The order of a library: by world, then by bot. Those without a world come last. */
+export const byWorld = (a: LibraryImage, b: LibraryImage) =>
+  Number(!a.world) - Number(!b.world) || a.world.localeCompare(b.world, "en") || a.name.localeCompare(b.name, "en") || compare(a.path, b.path);
 
 /** Its name is the id of the image, so it never has to change. */
 export const thumbnailPath = (id: string) => `${THUMBNAILS}${id}.jpg`;
@@ -18,13 +22,15 @@ export const isThumbnail = (path: string) => path.startsWith(THUMBNAILS) && /^[0
 
 export const formatIndex = (entries: IndexEntry[]) => `${JSON.stringify({
   about: "The images of this library, for Lore Builder. It is made again each time an image is published.", format: FORMAT, version: VERSION,
-  images: [...entries].sort((a, b) => compare(a.path, b.path)).map(({ path, id, key, size, thumbnail, name, creator, world, cards, hasTree, scenario, demo }) =>
-    ({ path, id, key, size, ...(thumbnail && { thumbnail }), name, ...(creator && { creator }), ...(world && { world }), cards, hasTree, ...(scenario && { scenario }), ...(demo !== undefined && { demo }) })),
+  images: [...entries].sort(byWorld).map(({ path, id, key, size, thumbnail, added, updated, name, creator, world, cards, hasTree, scenario, demo }) =>
+    ({ path, id, key, size, ...(thumbnail && { thumbnail }), ...(added && { added }), ...(updated && { updated }), name, ...(creator && { creator }), ...(world && { world }), cards, hasTree, ...(scenario && { scenario }), ...(demo !== undefined && { demo }) })),
 }, null, 1)}\n`;
 
 const isObject = (v: unknown): v is Meta => typeof v === "object" && v !== null && !Array.isArray(v);
 const isPath = (v: unknown): v is string => typeof v === "string" && v.length <= 500 && !/[\0\\]/.test(v) && v.split("/").every((part) => part !== "" && part !== "." && part !== "..");
 const line = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const date = (v: unknown) => (typeof v === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : undefined);
+export const dateText = (time: number) => `${new Date(time).toISOString().slice(0, 19)}Z`;
 const count = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : 0);
 
 /** Reads the list of a repo, which anyone may have written. Undefined if it is not one, or is newer than this version. */
@@ -39,6 +45,7 @@ export function readIndex(text: string): IndexEntry[] | undefined {
     if (!name) continue;
     entries.set(i.path, {
       path: i.path, id: i.id, key: typeof i.key === "string" ? i.key.slice(0, 500) : "", size: count(i.size), ...(isPath(i.thumbnail) && /\.jpg$/i.test(i.thumbnail) && { thumbnail: i.thumbnail }),
+      ...(date(i.added) && { added: date(i.added)! }), ...(date(i.updated) && { updated: date(i.updated)! }),
       name, creator: line(i.creator, 200), world: line(i.world, 200), cards: count(i.cards), hasTree: i.hasTree === true, scenario: line(i.scenario, 400), ...(count(i.demo) > 0 && { demo: count(i.demo) }),
     });
   }

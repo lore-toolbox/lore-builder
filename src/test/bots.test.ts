@@ -90,7 +90,7 @@ test("a bot with an image is exported as a PNG with the character inside, and on
   setBotImage(u, file, other.toString("base64"));
   assert.equal(readFileSync(imagePath(u, file)).toString("base64"), PIXEL);
   const { json, png } = exportBot(u, file, true);
-  assert.equal(png!.fileName, "Odile Marsh - Saltmere.png");
+  assert.equal(png!.fileName, "Saltmere - Odile Marsh.png");
   assert.equal(hidden(Buffer.from(png!.data, "base64")), json);
   assert.equal(cleanPng(Buffer.from(png!.data, "base64")).toString("base64"), PIXEL);
   assert.throws(() => setBotImage(u, file, Buffer.from("GIF89a").toString("base64")), /not a PNG/);

@@ -25,7 +25,7 @@ try {
     const { file } = folder.saveBot(world, { bot, name, image: Buffer.from(data, "base64") }), image = { name: file, image: folder.read(file) }, local = folder.list().identified;
     // What is there was published from another copy of this folder, so it is found by its key.
     const plan = await publisher.libraryPlan(repo, image, local);
-    console.log(`${plan.path}: ${plan.kind}, ${plan.size} bytes, ${plan.visibility}, signed ${plan.signer?.name}`);
-    if (yes === "--yes" && plan.kind !== "same") { await publisher.publishImage(repo, image, local, plan.id); console.log("Published."); }
+    console.log(`${plan.path}: ${plan.kind}${plan.was ? `, was ${plan.was}` : ""}, ${plan.size} bytes, ${plan.visibility}, signed ${plan.signer?.name}`);
+    if (yes === "--yes" && (plan.kind !== "same" || plan.was)) { await publisher.publishImage(repo, image, local, plan.id); console.log("Published."); }
   }
 } finally { rmSync(work, { recursive: true, force: true }); }
