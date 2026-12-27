@@ -19,6 +19,7 @@
 - Draft a card with AI: a text, a short description and keys, in the language of your choice.
 - Cards that mention each other are linked, in both directions.
 - Learn from a chat of SillyTavern: AI proposes lasting facts, one by one (0.6).
+- World check-up: names without a card, cards that are hard to trigger, and contradictions with AI (0.6).
 - A settings page, with everything in `~/.lore-builder`.
 - A user guide, at https://vmorsiani.github.io/lore-builder/.
 
@@ -28,7 +29,6 @@
 
 ## Later
 - Relations between cards, with a few words on what ties them.
-- Contradiction search through an LLM provider.
 
 ## Assumptions about JanitorAI
 - Verified: an entry without an id gets one on upload, and existing ids are kept.

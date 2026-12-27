@@ -24,6 +24,7 @@ import { cardFromBot } from "./core/bot-cards.js";
 import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "./core/world-info.js";
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
 import { acceptGone, idProblems } from "./core/ids.js";
+import { checkUp, findConflicts, hideFinding, planConflicts, settleConflict } from "./core/checkup.js";
 import { acceptProposal, LearnStore, lookAtChat, proposals, readPart, refuseProposal } from "./core/learn.js";
 import { importJson } from "./core/import.js";
 import { lint } from "./core/lint.js";
@@ -302,6 +303,11 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       return { path, bot, ...(library && { library }), ...proposals(u, learnt) };
     },
     "/api/learn/refuse": (u, b) => { refuseProposal(u, learnt, String(b.id), b.undo === true); return proposals(u, learnt); },
+    "/api/checkup": (u) => checkUp(u, learnt),
+    "/api/checkup/hide": (u, b) => { hideFinding(u, b.kind === "cards" ? "cards" : "names", String(b.name ?? ""), b.show === true); return checkUp(u, learnt); },
+    "/api/checkup/plan": (u) => planConflicts(u, learnt, ai.read()),
+    "/api/checkup/conflicts": (u, b, signal) => findConflicts(u, learnt, ai.read(), Number(b.request), signal),
+    "/api/checkup/settle": (u, b) => { settleConflict(u, learnt, String(b.id)); return checkUp(u, learnt); },
     "/api/preview": preview,
     "/api/save": (u, b) => saveCard(u, b.path, b.hash, b.edit),
     "/api/move": (u, b) => moveCard(u, b.path, b.hash, b.to),

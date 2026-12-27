@@ -4,6 +4,7 @@ import type { Meta } from "../core/card.js";
 import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA } from "../core/bot-fields.js";
 import type { Bot } from "../core/bots.js";
 import type { Backup } from "../core/backup.js";
+import type { Checkup, ConflictPlan, Source } from "../core/checkup.js";
 import { type Chat, type Fact, placeFact, readChat } from "../core/chat.js";
 import { diffWords, type Piece } from "../core/diff.js";
 import type { TrashedWorld } from "../core/deleted.js";
@@ -106,7 +107,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -2438,7 +2439,7 @@ function renderWorldMenu() {
   publish.classList.toggle("dimmed", !state.git.repo || !state.ai.canSetUp);
   const learn = menuItem("Learn from a chat…", () => learnFromChat());
   learn.classList.toggle("dimmed", !state.ai.ready);
-  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), learn, publish,
+  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", worldCheckup), learn, publish,
     ...submenu("Backup", menuItem("Save backup", backUpWorld), menuItem("Load backup…", restoreWorld)));
 }
 
@@ -2966,6 +2967,90 @@ function proposalForm(p: ProposalView, typed: string | undefined, done: (next: P
       !q.isExact && h("span", { className: "warning" }, "⚠ The AI quoted words that are not in the chat. This is the start of the message it named: check that the fact is true."))),
     !p.passages.length && h("p", { className: "warning" }, "⚠ The AI gave no passage of the chat for this. Check that it is true."),
     error, h("div", { className: "actions" }, ...buttons));
+}
+
+// --- Check-up ---
+
+/** What is missing or no longer fits together in the whole world. It only reports. */
+async function worldCheckup() {
+  let now = await api<Checkup>("checkup", {}), plan: ConflictPlan | undefined, running: AbortController | undefined, unproven = 0, planError = "";
+  if (state.ai.ready) try { plan = await api<ConflictPlan>("checkup/plan", {}); } catch (e) { planError = (e as Error).message; }
+  const body = h("div", { className: "checkup" }), status = h("p", { role: "status" }), error = h("p", { className: "form-error", role: "alert" });
+  const go = (place: Source) => { dismiss(); if (place.bot) selectBot(place.bot); else if (place.path) select(place.path); };
+  const link = (place: Source) => h("button", { type: "button", className: "link", onclick: () => go(place) }, place.name);
+  const links = (places: Source[]) => places.slice(0, 5).flatMap((p, i) => [i ? ", " : "", link(p)]).concat(places.length > 5 ? [` and ${places.length - 5} more`] : []);
+  const update = (path: string, sent: unknown) => () => void attempt(async () => { now = await api<Checkup>(path, sent); render(); });
+  const made = new Map<string, string>();
+  const nameRow = ({ name, count, places, excerpt }: Checkup["names"][number]) => {
+    const type = h("select", { ariaLabel: `Type of ${name}` }, ...SECTIONS.map((s) => h("option", { value: s.dir }, `${s.icon} ${typeName(s.tag)}`)));
+    return h("div", { className: "trashed" },
+      h("div", {}, name, h("small", {}, `${count} times, in `, ...links(places)), h("small", {}, excerpt)),
+      type, h("button", { type: "button", ariaLabel: `Create a card for ${name}`, onclick: () => void attempt(async () => {
+        const { path } = await api<{ path: string }>("create", { name, to: type.value } satisfies NewCard);
+        made.set(name, path);
+        now = await api<Checkup>("checkup", {});
+        await refresh();
+        render();
+      }) }, "Create a card"),
+      h("button", { type: "button", ariaLabel: `Hide ${name}`, title: "It does not come back", onclick: update("checkup/hide", { kind: "names", name }) }, "Hide"));
+  };
+  const compare = async () => {
+    const mine = running = new AbortController();
+    let found = 0;
+    error.textContent = status.textContent = "";
+    unproven = 0;
+    render();
+    try {
+      for (let i = 0; i < plan!.requests; i++) {
+        status.textContent = `Comparing the cards…${plan!.requests > 1 ? ` Part ${i + 1} of ${plan!.requests}.` : ""}`;
+        const result = await api<{ found: number; unproven: number; cut: boolean }>("checkup/conflicts", { request: i }, mine.signal);
+        found += result.found;
+        unproven += result.unproven;
+        if (result.found) { now = await api<Checkup>("checkup", {}); render(); }
+      }
+      status.textContent = `${found ? `${countOf(found, "new contradiction")}.` : "No new contradiction was found. AI can miss some."}${unproven ? ` ${countOf(unproven, "answer")} left out: the AI quoted something that is not in the cards.` : ""}`;
+    } catch (e) {
+      status.textContent = mine.signal.aborted ? "Stopped. What was found is kept." : "";
+      if (!mine.signal.aborted) error.textContent = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message;
+    }
+    running = undefined;
+    render();
+  };
+  const render = () => {
+    const never = now.cards.filter((c) => c.never), rare = now.cards.filter((c) => !c.never), { hidden } = now;
+    const cardRow = (c: Checkup["cards"][number]) => h("div", { className: "trashed" }, h("div", {}, link(c), h("small", {}, c.why)),
+      h("button", { type: "button", ariaLabel: `Hide ${c.name}`, title: "It does not come back", onclick: update("checkup/hide", { kind: "cards", name: c.name }) }, "Hide"));
+    body.replaceChildren(...[
+      h("h3", {}, "Names without a card"),
+      now.script === "no capitals" ? h("p", { className: "hint" }, "Names are found by their capital, which the language of this world does not have.")
+        : now.script && h("p", { className: "hint" }, "The language of this world gives a capital to many words, so only names of several words are shown."),
+      now.names.length ? h("div", {}, ...now.names.map(nameRow)) : now.script !== "no capitals" && h("p", { className: "empty" }, "Every name that comes back in the texts has a card."),
+      made.size > 0 && h("p", {}, "Created, still empty: ", ...links([...made].map(([name, path]) => ({ name, path })))),
+      h("h3", {}, "Cards that are hard to trigger"),
+      never.length > 0 && h("div", {}, h("p", { className: "warning" }, "⚠ These never come up:"), ...never.map(cardRow)),
+      rare.length > 0 && h("div", {}, h("p", { className: "hint" }, "Only a hint: this is fine if you expect to say one of these words yourself."), ...rare.map(cardRow)),
+      !now.cards.length && h("p", { className: "empty" }, "Every card has a key that something else in the world says."),
+      h("h3", {}, "Contradictions"),
+      ...now.conflicts.map((c) => h("section", { className: "proposal" }, h("p", {}, c.why || "These two passages do not agree."),
+        h("div", { className: "versions" }, ...c.sides.map((s) => h("div", { className: "version" }, link(s), h("blockquote", {}, s.quote)))),
+        h("div", { className: "actions" }, h("button", { type: "button", onclick: update("checkup/settle", { id: c.id }) }, "Not a contradiction")))),
+      h("p", { className: "hint" }, `AI compares the texts of your cards and bots, and shows the passages that do not agree. ${plan ? `About ${about(plan.tokens)} tokens will go to ${plan.host}, in ${countOf(plan.requests, "request")}, for the model ${plan.model}. Its answers are added to that.` : ""}`),
+      planError && h("p", { className: "form-error" }, planError),
+      h("div", {}, running ? h("button", { type: "button", onclick: () => running?.abort() }, "Stop")
+        : h("button", { type: "button", className: state.ai.ready ? "" : "dimmed", onclick: () => void attempt(async () => { if (await hasAi("World check-up", "AI looks for the cards that contradict each other.")) await compare(); }) }, "Look for contradictions")),
+      status, error,
+      (hidden.names.length > 0 || hidden.cards.length > 0) && h("details", {}, h("summary", {}, `Hidden: ${hidden.names.length + hidden.cards.length}`),
+        ...(["names", "cards"] as const).flatMap((kind) => hidden[kind].map((name) => h("div", { className: "trashed" }, h("div", {}, name, h("small", {}, kind === "names" ? "a name without a card" : "a card that is hard to trigger")),
+          h("button", { type: "button", ariaLabel: `Show ${name} again`, onclick: update("checkup/hide", { kind, name, show: true }) }, "Show again"))))),
+    ].filter((c): c is HTMLElement => c instanceof HTMLElement));
+  };
+  render();
+  const closed = choose("World check-up", [{ label: "Close", value: true }], h("p", { className: "hint" }, "This changes nothing in your cards. What is not saved yet is not checked."), body);
+  const dialog = $<HTMLDialogElement>("dialog");
+  dialog.classList.add("wide");
+  await closed;
+  running?.abort();
+  dialog.classList.remove("wide");
 }
 
 const listed = (names: string[], and = "and") => names.length < 2 ? names.join() : `${names.slice(0, -1).join(", ")} ${and} ${names.at(-1)}`;

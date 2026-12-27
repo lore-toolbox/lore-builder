@@ -32,8 +32,13 @@ export interface Proposals { open: ProposalView[]; refused: { id: string; name: 
 
 /** Up to where a chat was read. `mark` recognizes the place by its last messages, also in a copy or a branch of the chat. */
 interface ReadChat { key: string; upTo: number; mark: string }
-interface Known { chats: ReadChat[]; open: Proposal[]; refused: Proposal[] }
+/** Two passages that cannot both be true, found by AI in the check-up of the world, see checkup.ts. */
+export interface Conflict { id: string; why: string; sides: [ConflictSide, ConflictSide] }
+interface ConflictSide { path?: string; bot?: string; name: string; quote: string }
+/** `settled` are the conflicts that the user does not see as such. */
+interface Known { chats: ReadChat[]; open: Proposal[]; refused: Proposal[]; conflicts: Conflict[]; settled: Conflict[] }
 
+/** What AI found about each world, and what the user said of it. */
 export class LearnStore {
   constructor(private readonly folder = join(settingsFolder(), "learned")) {}
   private file(root: string) { return join(this.folder, `${hash(root)}.json`); }
@@ -42,7 +47,7 @@ export class LearnStore {
     let data: Partial<Known> | undefined;
     try { data = JSON.parse(readFileSync(this.file(root), "utf8")); } catch { /* missing or damaged: nothing was read */ }
     const list = <T>(v: T[] | undefined) => (Array.isArray(v) ? v : []);
-    return { chats: list(data?.chats), open: list(data?.open), refused: list(data?.refused) };
+    return { chats: list(data?.chats), open: list(data?.open), refused: list(data?.refused), conflicts: list(data?.conflicts), settled: list(data?.settled) };
   }
   write(root: string, known: Known) {
     mkdirSync(this.folder, { recursive: true, mode: 0o700 });

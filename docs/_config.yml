@@ -14,6 +14,7 @@ menu:
   - { url: /sillytavern.html, title: Use it in SillyTavern }
   - { url: /ai.html, title: Write with AI }
   - { url: /chats.html, title: Learn from a chat }
+  - { url: /checkup.html, title: Check a whole world }
   - { url: /share.html, title: Share or get a world }
   - { url: /library.html, title: Worlds inside an image }
   - { url: /devices.html, title: Open it on your phone }

@@ -1,0 +1,32 @@
+---
+title: Check a whole world
+description: Find the names without a card, the cards that never come up, and the contradictions
+since: "0.6"
+---
+
+# Check a whole world
+
+The **Checks** on the right look at each card on its own. The check-up looks at how they fit together, when you ask for it: in the menu under the name of the world, choose **World check-up…**
+
+It only reports. Nothing in your cards changes.
+
+## Names without a card
+
+A name that comes back in your texts, and that no card is about. Click **Create a card** to make an empty one, or **Hide** if it does not need one.
+
+Names are found by their capital letter. In a language that gives a capital to every noun, such as German, only names of several words are shown. In a language without capitals, such as Japanese, this part does not work.
+
+## Cards that are hard to trigger
+
+- **These never come up**: for example, a card with the key *bell night* and the exclusion *bell*. Its own key always blocks it.
+- **The others are only a hint.** No other card and no bot says one of their keys, so they wait for you to say it. That is fine for a secret, and less so for the main street.
+
+## Contradictions
+
+Two ages, two owners, someone dead who still works. This part uses AI: set it up first, as for [Write with AI](ai.md#what-you-need).
+
+The window says how many tokens will be sent, and where. Click **Look for contradictions**, and you get the two passages, side by side. Click the name of a card to open it. Once you corrected one of the two, the contradiction leaves the list.
+
+**Not a contradiction** removes it for good.
+
+AI misses some, above all in a large world: it is read in parts, and each card is compared with those that name it. The drafts are not compared.
