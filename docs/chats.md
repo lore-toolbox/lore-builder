@@ -24,6 +24,8 @@ Next time, export the same chat again: only the new messages are read. To read a
 
 ## Answer the proposals
 
+![A new card and a change, each with the passage of the chat it comes from](images/proposals.png)
+
 Each proposal is a new card, or a fact to add to a card that you have. When a fact replaces a sentence that is no longer true, you see both. Under it is the passage of the chat that it comes from.
 
 - **Change the text** if you want, then click **Accept**. It is written at once.

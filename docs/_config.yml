@@ -15,6 +15,7 @@ menu:
   - { url: /ai.html, title: Write with AI }
   - { url: /chats.html, title: Learn from a chat }
   - { url: /checkup.html, title: Check a whole world }
+  - { url: /try.html, title: Try a bot }
   - { url: /share.html, title: Share or get a world }
   - { url: /library.html, title: Worlds inside an image }
   - { url: /devices.html, title: Open it on your phone }

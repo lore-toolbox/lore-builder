@@ -21,6 +21,7 @@ import type { LearnView, Proposals, ProposalView } from "../core/learn.js";
 import { LANGUAGES } from "../core/languages.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
+import type { TryAnswer, TryCard, TryMessage, TryView } from "../core/try-bot.js";
 import type { Trashed } from "../core/trash.js";
 import { ancestorsOf, DRAFTS, folderOf, INBOX, insideOf, isCardPath, isInside, parentOf, placeOf, topOf, WORLD_CARD } from "../core/tree.js";
 import type { WorldInfoView } from "../core/world-info.js";
@@ -107,7 +108,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -1322,6 +1323,7 @@ function renderBotEditor() {
     h("div", { className: "card-tools" },
       own ? h("button", { onclick: () => select(own.path) }, "Open its card")
         : h("button", { onclick: () => void attempt(() => makeCharacter(botAt(file) ?? bot)) }, "Make a character from this bot…"),
+      h("button", { className: state.ai.ready ? "" : "dimmed", onclick: () => void attempt(() => tryIt(botAt(file) ?? bot)) }, "Try it…"),
       h("button", { onclick: () => void attempt(() => exportBot(botAt(file) ?? bot)) }, "Export bot…"),
       h("button", { onclick: () => void attempt(() => saveToLibrary(botAt(file) ?? bot)) }, "Save to library"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
@@ -2967,6 +2969,115 @@ function proposalForm(p: ProposalView, typed: string | undefined, done: (next: P
       !q.isExact && h("span", { className: "warning" }, "⚠ The AI quoted words that are not in the chat. This is the start of the message it named: check that the fact is true."))),
     !p.passages.length && h("p", { className: "warning" }, "⚠ The AI gave no passage of the chat for this. Check that it is true."),
     error, h("div", { className: "actions" }, ...buttons));
+}
+
+// --- Try a bot ---
+
+/** A message of the trial. `cards` are those that this message of the user brought. `before` are the answers that it replaced. */
+interface Said extends TryMessage { cards?: TryCard[]; before?: string[]; cut?: boolean }
+interface Trial { said: Said[]; you: string; persona: string; depth: number; chain: boolean; greeting: number; used: number; prompt: string }
+/** The chats with the bots, until the page is closed: one can change a card, and come back to compare. */
+const trials = new Map<string, Trial>();
+
+/** The *actions* of a message in italics. */
+const withActions = (text: string) => text.split(/(\*[^*\n]+\*)/).map((part) => (/^\*[^*\n]+\*$/.test(part) ? h("em", {}, part.slice(1, -1)) : part));
+
+async function tryIt(bot: Bot) {
+  const title = `Try ${botName(bot)}`;
+  if (!await hasAi(title, "Chat with this bot for a moment, and see which cards each message brings.")) return;
+  const { file } = bot, greetings = [bot.fields.first_mes, ...((bot.fields[GREETINGS] as unknown[] | null | undefined) ?? [])].map((t) => String(t ?? "").trim()).filter(Boolean);
+  const greet = (n: number): Said[] => (greetings[n] ? [{ isUser: false, text: greetings[n] }] : []);
+  const fresh = (old?: Trial): Trial => ({ you: old?.you ?? "User", persona: old?.persona ?? "", depth: old?.depth ?? 2, chain: old?.chain ?? false, greeting: old?.greeting ?? 0, used: 0, prompt: "", said: greet(old?.greeting ?? 0) });
+  let trial = trials.get(file) ?? fresh(), running: AbortController | undefined;
+  // Before the first message, the greeting is the one of now.
+  if (!trial.said.some((m) => m.isUser)) trial = fresh(trial);
+  trials.set(file, trial);
+  const request = (said: Said[]) => ({ file, messages: said.map(({ isUser, text }) => ({ isUser, text })), you: trial.you, persona: trial.persona, depth: trial.depth, chain: trial.chain });
+  const look = await api<TryView>("try/look", request(trial.said));
+
+  const log = h("div", { className: "trial", role: "log" }), error = h("p", { className: "form-error", role: "alert" }), size = h("p", { className: "hint" }), sent = h("pre"), seen = h("details", {}, h("summary", {}, "See what was sent last"), sent);
+  const box = h("textarea", { rows: 2, autofocus: true, placeholder: "Your message", ariaLabel: "Your message" });
+  const send = h("button", { type: "button", className: "primary" }, "Send"), again = h("button", { type: "button", title: "Sends the same message again, with the cards and the bot as they are now" }, "Another answer"), restart = h("button", { type: "button" }, "Start again"), stop = h("button", { type: "button" }, "Stop");
+  const filled = (text: string) => text.replace(/\{\{\s*char\s*\}\}/gi, () => botName(bot)).replace(/\{\{\s*user\s*\}\}/gi, () => trial.you || "User");
+  const cardsOf = (cards: TryCard[]) => {
+    const [here, blocked] = [cards.filter((c) => !c.isBlocked), cards.filter((c) => c.isBlocked)];
+    const names = (list: TryCard[]) => list.flatMap((c, i) => [i ? ", " : "", h("button", { type: "button", className: "link", title: `Open this card. Called by: ${c.by}`, onclick: () => { dismiss(); select(c.path); } }, c.name), ` (${c.by})`]);
+    return h("small", {}, here.length ? `Cards, ~${here.reduce((sum, c) => sum + c.tokens, 0)} tokens: ` : "No card came up.", ...names(here), ...(blocked.length ? [". Blocked by their secondary keys: ", ...names(blocked)] : []));
+  };
+  const render = () => {
+    const busy = running !== undefined;
+    log.replaceChildren(...trial.said.map((m) => h("div", { className: m.isUser ? "said you" : "said" }, h("strong", {}, m.isUser ? trial.you || "User" : botName(bot)),
+      h("div", { className: "words" }, ...withActions(filled(m.text))), m.cut && h("small", { className: "warning" }, "⚠ This answer was cut before its end."), m.cards && cardsOf(m.cards),
+      m.before && h("details", {}, h("summary", {}, `Earlier answers: ${m.before.length}`), ...m.before.map((t) => h("div", { className: "words" }, ...withActions(filled(t))))))),
+      ...(busy ? [h("p", { className: "hint", role: "status" }, `${botName(bot)} is writing…`)] : []));
+    log.scrollTop = log.scrollHeight;
+    for (const el of [box, send, restart, ...settings.querySelectorAll<HTMLInputElement>("input, textarea, select, button")]) el.disabled = busy;
+    again.disabled = busy;
+    again.hidden = !trial.said.some((m) => m.isUser);
+    again.textContent = trial.said.at(-1)?.isUser ? "Ask again" : "Another answer";
+    stop.hidden = !busy;
+    seen.hidden = !trial.prompt;
+    sent.textContent = trial.prompt;
+    size.textContent = `Goes to ${look.host}, for the model ${look.model}. ${trial.used ? `This chat used about ${about(trial.used)} tokens so far.` : `The first message sends about ${about(look.tokens)} tokens, and each one sends the whole chat again.`}`;
+  };
+  /** Asks for the next message of the bot, in the place of the last one if there is one. */
+  const answer = async () => {
+    const mine = running = new AbortController(), was = trial, last = was.said.at(-1)!, old = last.isUser ? undefined : last, said = old ? was.said.slice(0, -1) : was.said;
+    error.textContent = "";
+    render();
+    try {
+      const got = await api<TryAnswer>("try/send", request(said), mine.signal);
+      said.at(-1)!.cards = got.cards;
+      was.used += got.tokens + got.answered;
+      was.prompt = got.prompt;
+      was.said = [...said, { isUser: false, text: got.text, cut: got.cut, ...(old && { before: [...(old.before ?? []), old.text] }) }];
+    } catch (e) {
+      if (!mine.signal.aborted) error.textContent = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message;
+    }
+    running = undefined;
+    render();
+    box.focus();
+  };
+  send.onclick = () => {
+    const text = box.value.trim();
+    if (running || !text) return;
+    trial.said = [...trial.said, { isUser: true, text }];
+    box.value = "";
+    void answer();
+  };
+  box.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send.click(); } };
+  again.onclick = () => void answer();
+  stop.onclick = () => running?.abort();
+  restart.onclick = () => { trials.set(file, trial = fresh(trial)); error.textContent = ""; render(); box.focus(); };
+
+  const you = h("input", { value: trial.you }), persona = h("textarea", { rows: 3, value: trial.persona }), depth = h("input", { type: "number", min: "0", max: "50", value: String(trial.depth) }), chain = h("input", { type: "checkbox", checked: trial.chain });
+  you.oninput = () => { trial.you = you.value; };
+  you.onchange = render;
+  persona.oninput = () => { trial.persona = persona.value; };
+  depth.oninput = () => { if (depth.checkValidity() && depth.value) trial.depth = depth.valueAsNumber; };
+  chain.onchange = () => { trial.chain = chain.checked; };
+  const suggested = filledPersona(String(bot.fields[PERSONA] ?? ""));
+  const greeting = h("select", {}, ...greetings.map((g, i) => h("option", { value: String(i) }, `${i + 1}. ${filled(g).replace(/\s+/g, " ").slice(0, 60)}`)));
+  greeting.value = String(trial.greeting);
+  greeting.onchange = () => { trial.greeting = Number(greeting.value); restart.click(); };
+  const settings = h("details", {}, h("summary", {}, "Who you play, and how the cards come up"),
+    field("Your name", you), field("What the bot knows about you", persona),
+    suggested && h("div", {}, h("button", { type: "button", onclick: () => { persona.value = trial.persona = suggested; } }, "Use the recommended persona")),
+    greetings.length > 1 && field("First message. Another one starts the chat again", greeting),
+    field("How many of the last messages are searched for keys. SillyTavern starts with 2", depth),
+    h("label", { className: "checkbox" }, chain, "The text of a card can trigger other cards"));
+  const unsaved = botDrafts.has(file) || drafts.size > 0;
+  const closed = choose(title, [{ label: "Close", value: true }],
+    h("p", { className: "hint" }, "An approximation: the prompt is built like the one of SillyTavern with its default settings. Your preset there, or JanitorAI, gives other answers."),
+    unsaved && h("p", { className: "warning" }, "⚠ Some changes are not saved yet: this chat does not use them."),
+    log, box, h("div", { className: "actions" }, send, again, stop, restart), error, settings, seen, size,
+    h("p", { className: "hint" }, "This chat is not saved. You can close this window, change a card, save it, and come back for another answer. It is gone once you close or reload the page."));
+  const dialog = $<HTMLDialogElement>("dialog");
+  dialog.classList.add("wide");
+  render();
+  await closed;
+  running?.abort();
+  dialog.classList.remove("wide");
 }
 
 // --- Check-up ---

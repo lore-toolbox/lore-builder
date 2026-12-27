@@ -74,7 +74,7 @@ function checkUrl(url: string): string {
   return parsed.href.replace(/\/+$/, "").replace(/\/chat\/completions$/, "");
 }
 
-export interface Message { role: "system" | "user"; content: string }
+export interface Message { role: "system" | "user" | "assistant"; content: string }
 
 const TIMEOUT_MS = 180_000;
 

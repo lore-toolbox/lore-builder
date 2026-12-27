@@ -26,6 +26,7 @@ import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } 
 import { acceptGone, idProblems } from "./core/ids.js";
 import { checkUp, findConflicts, hideFinding, planConflicts, settleConflict } from "./core/checkup.js";
 import { acceptProposal, LearnStore, lookAtChat, proposals, readPart, refuseProposal } from "./core/learn.js";
+import { lookAtTry, tryBot } from "./core/try-bot.js";
 import { importJson } from "./core/import.js";
 import { lint } from "./core/lint.js";
 import { simulate } from "./core/sim.js";
@@ -308,6 +309,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/checkup/plan": (u) => planConflicts(u, learnt, ai.read()),
     "/api/checkup/conflicts": (u, b, signal) => findConflicts(u, learnt, ai.read(), Number(b.request), signal),
     "/api/checkup/settle": (u, b) => { settleConflict(u, learnt, String(b.id)); return checkUp(u, learnt); },
+    "/api/try/look": (u, b) => lookAtTry(u, ai.read(), b),
+    "/api/try/send": (u, b, signal) => tryBot(u, ai.read(), b, signal),
     "/api/preview": preview,
     "/api/save": (u, b) => saveCard(u, b.path, b.hash, b.edit),
     "/api/move": (u, b) => moveCard(u, b.path, b.hash, b.to),

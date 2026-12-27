@@ -10,6 +10,8 @@ The **Checks** on the right look at each card on its own. The check-up looks at 
 
 It only reports. Nothing in your cards changes.
 
+![The check-up: a name without a card, cards that are hard to trigger, and a contradiction](images/checkup.png)
+
 ## Names without a card
 
 A name that comes back in your texts, and that no card is about. Click **Create a card** to make an empty one, or **Hide** if it does not need one.
