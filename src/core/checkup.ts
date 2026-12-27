@@ -278,7 +278,7 @@ export async function findConflicts(universe: Universe, store: LearnStore, setti
 }
 
 /** The contradictions that are still there: one of the two passages was not changed yet. */
-function conflictsNow(universe: Universe, store: LearnStore): ConflictView[] {
+export function conflictsNow(universe: Universe, store: LearnStore): ConflictView[] {
   const { conflicts } = store.read(universe.root), texts = conflicts.length ? textsOf(universe) : [];
   return conflicts.flatMap(({ id, why, sides }) => {
     const now = sides.map((s) => {

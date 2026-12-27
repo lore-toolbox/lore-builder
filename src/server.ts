@@ -24,7 +24,7 @@ import { cardFromBot } from "./core/bot-cards.js";
 import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "./core/world-info.js";
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
 import { acceptGone, idProblems } from "./core/ids.js";
-import { checkUp, findConflicts, hideFinding, planConflicts, settleConflict } from "./core/checkup.js";
+import { checkUp, conflictsNow, findConflicts, hideFinding, planConflicts, settleConflict } from "./core/checkup.js";
 import { acceptProposal, exportLearning, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal, resetLearning } from "./core/learn.js";
 import { lookAtTry, tryBot } from "./core/try-bot.js";
 import { importJson } from "./core/import.js";
@@ -79,7 +79,7 @@ function state(universe: Universe): Omit<State, "ai" | "git" | "debug" | "hasExa
 }
 
 /** Checks and simulation, as if the open card's draft were saved. */
-function preview(universe: Universe, { text, path, edit }: PreviewRequest): Preview {
+function preview(universe: Universe, learnt: LearnStore, { text, path, edit }: PreviewRequest): Preview {
   const { cards, invalid } = universe.load();
   const i = cards.findIndex((c) => c.rel === path);
   let open: Card | undefined = cards[i];
@@ -93,6 +93,7 @@ function preview(universe: Universe, { text, path, edit }: PreviewRequest): Prev
       ...invalid.map((p) => ({ level: "error" as const, ...p })),
       ...changed, ...gone, ...lint(cards, universe.config()),
     ].sort((a, b) => Number(b.level === "error") - Number(a.level === "error")),
+    conflicts: conflictsNow(universe, learnt),
     ...(text.trim() ? simulate(text, cards) : { hits: [], total: 0 }),
     ...(open && { open: { rendered: render(open, cards), tokens: tokens(render(open, cards)) } }),
   };
@@ -326,7 +327,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/checkup/settle": (u, b) => { settleConflict(u, learnt, String(b.id)); return checkUp(u, learnt); },
     "/api/try/look": (u, b) => lookAtTry(u, ai.read(), b),
     "/api/try/send": (u, b, signal) => tryBot(u, ai.read(), b, signal),
-    "/api/preview": preview,
+    "/api/preview": (u, b) => preview(u, learnt, b),
     "/api/save": (u, b) => saveCard(u, b.path, b.hash, b.edit),
     "/api/move": (u, b) => moveCard(u, b.path, b.hash, b.to),
     "/api/remove": (u, b) => removeCard(u, b.path, b.hash, b.insideTo),

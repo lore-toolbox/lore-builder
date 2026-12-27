@@ -42,7 +42,7 @@ const LOGIC_LABELS: Record<string, string> = {
 const worldRoot = new URLSearchParams(location.search).get("world") ?? "";
 
 let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], deleted: [], deletedImages: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "" }, hasExampleChat: false, debug: false };
-let preview: Preview = { problems: [], hits: [], total: 0, entries: 0, tokens: 0 };
+let preview: Preview = { problems: [], conflicts: [], hits: [], total: 0, entries: 0, tokens: 0 };
 let openPath: string | undefined;
 /** Whether the trash can is shown instead of a card. */
 let trashOpen = false;
@@ -1482,14 +1482,19 @@ function renderPanel() {
       hit.scripted && h("small", {}, "its script is not simulated"),
       !hit.triggered && h("small", {}, `secondary keys found: ${hit.secondary.join(", ") || "none"}`))),
     ...(typed ? [h("div", { className: "total" }, preview.hits.length ? `~${preview.total} tokens injected` : "No entry triggers.")] : []));
-  $("problem-count").textContent = preview.problems.length ? `(${preview.problems.length})` : "";
+  const count = preview.problems.length + preview.conflicts.length;
+  $("problem-count").textContent = count ? `(${count})` : "";
   $("problems").replaceChildren(...problemList(),
     h("p", { className: "hint" }, `${countOf(state.cards.length, "card")}, ${preview.entries} exported as entries, ~${preview.tokens} tokens in total.`));
 }
 
 /** The problems, each with a link to its card. */
 function problemList(): HTMLElement[] {
-  if (!preview.problems.length) return [h("p", { className: "empty" }, "Nothing to report.")];
+  if (!preview.problems.length && !preview.conflicts.length) return [h("p", { className: "empty" }, "Nothing to report.")];
+  const conflicts = preview.conflicts.map(({ id, why, sides }) => h("div", { className: "problem warning" },
+    h("span", { className: "level" }, "Contradiction: "), why || "two passages do not agree.",
+    h("small", {}, ...sides.flatMap((s, i) => [i ? " and " : "", h("button", { type: "button", className: "link", onclick: () => goTo(s) }, placeLabel(s))])),
+    h("small", {}, h("button", { type: "button", className: "link", onclick: () => void attempt(() => worldCheckup(id)) }, "See the two passages"))));
   return preview.problems.map((p) => {
     const card = cardAt(p.path);
     return h("div", { className: `problem ${p.level}` },
@@ -1497,7 +1502,7 @@ function problemList(): HTMLElement[] {
       p.path !== undefined && h("small", {}, card
         ? h("button", { type: "button", className: "link", onclick: () => select(card.path) }, nameOf(card)) : p.path),
       p.goneId !== undefined && goneButtons(p.goneId));
-  });
+  }).concat(conflicts);
 }
 
 /** What to do about a card that is gone: it was meant, or put it back if it is in the trash can. */
@@ -2439,7 +2444,7 @@ function renderWorldMenu() {
   publish.classList.toggle("dimmed", !state.git.repo || !state.ai.canSetUp);
   const learn = menuItem("Learn from a chat…", () => learnFromChat());
   learn.classList.toggle("dimmed", !state.ai.ready);
-  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", worldCheckup), learn, publish,
+  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", () => worldCheckup()), learn, publish,
     ...submenu("Backup", menuItem("Save backup", backUpWorld), menuItem("Load backup…", restoreWorld)));
 }
 
@@ -3171,13 +3176,16 @@ async function tryIt(bot: Bot) {
 
 // --- Check-up ---
 
-/** What is missing or no longer fits together in the whole world. It only reports. */
-async function worldCheckup() {
+const goTo = (place: Source) => { if (place.bot) selectBot(place.bot); else if (place.path) select(place.path); };
+const placeLabel = (place: Source) => place.bot ? `${place.name} (bot)` : place.name;
+
+/** What is missing or no longer fits together in the whole world. It only reports. `conflict` is the contradiction to show first. */
+async function worldCheckup(conflict?: string) {
   let now = await api<Checkup>("checkup", {}), plan: ConflictPlan | undefined, running: AbortController | undefined, unproven = 0, planError = "";
   if (state.ai.ready) try { plan = await api<ConflictPlan>("checkup/plan", {}); } catch (e) { planError = (e as Error).message; }
   const body = h("div", { className: "checkup" }), status = h("p", { role: "status" }), error = h("p", { className: "form-error", role: "alert" });
-  const go = (place: Source) => { dismiss(); if (place.bot) selectBot(place.bot); else if (place.path) select(place.path); };
-  const link = (place: Source) => h("button", { type: "button", className: "link", onclick: () => go(place) }, place.bot ? `${place.name} (bot)` : place.name);
+  const go = (place: Source) => { dismiss(); goTo(place); };
+  const link = (place: Source) => h("button", { type: "button", className: "link", onclick: () => go(place) }, placeLabel(place));
   const links = (places: Source[]) => places.slice(0, 5).flatMap((p, i) => [i ? ", " : "", link(p)]).concat(places.length > 5 ? [` and ${places.length - 5} more`] : []);
   const update = (path: string, sent: unknown) => () => void attempt(async () => { now = await api<Checkup>(path, sent); render(); });
   const made = new Map<string, string>();
@@ -3235,7 +3243,7 @@ async function worldCheckup() {
       rare.length > 0 && h("div", {}, h("p", { className: "hint" }, "Only a hint: this is fine if you expect to say one of these words yourself."), ...rare.map(cardRow)),
       !now.cards.length && h("p", { className: "empty" }, "Every card has a key that something else in the world says."),
       h("h3", {}, "Contradictions"),
-      ...now.conflicts.map((c) => h("section", { className: "proposal" }, h("p", {}, c.why || "These two passages do not agree."),
+      ...now.conflicts.map((c) => h("section", { className: "proposal", id: `conflict-${c.id}` }, h("p", {}, c.why || "These two passages do not agree."),
         h("div", { className: "versions" }, ...c.sides.map((s) => h("div", { className: "version" }, link(s), h("blockquote", {}, s.quote)))),
         h("div", { className: "actions" }, h("button", { type: "button", onclick: update("checkup/settle", { id: c.id }) }, "Not a contradiction")))),
       h("p", { className: "hint" }, `AI compares the texts of your cards and bots, and shows the passages that do not agree. ${plan ? `About ${about(plan.tokens)} tokens will go to ${plan.host}, in ${countOf(plan.requests, "request")}, for the model ${plan.model}. Its answers are added to that.` : ""}`),
@@ -3252,8 +3260,10 @@ async function worldCheckup() {
   const closed = choose("World check-up", [{ label: "Close", value: true }], h("p", { className: "hint" }, "This changes nothing in your cards. What is not saved yet is not checked."), body);
   const dialog = $<HTMLDialogElement>("dialog");
   dialog.classList.add("wide");
+  if (conflict) document.getElementById(`conflict-${conflict}`)?.scrollIntoView({ block: "center" });
   await closed;
   running?.abort();
+  schedulePreview(); // the checks on the right show the contradictions too
   dialog.classList.remove("wide");
 }
 

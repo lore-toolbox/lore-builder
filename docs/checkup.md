@@ -29,6 +29,8 @@ Two ages, two owners, someone dead who still works. This part uses AI: set it up
 
 The window says how many tokens will be sent, and where. Click **Look for contradictions**, and you get the two passages, side by side. Click the name of a card to open it. Once you corrected one of the two, the contradiction leaves the list.
 
+Until then, it also shows in the **Checks** on the right, as a reminder. It never stops an export, and AI is only asked when you click **Look for contradictions**.
+
 **Not a contradiction** removes it for good.
 
 AI misses some, above all in a large world: it is read in parts, and each card is compared with those that name it. The drafts are not compared.

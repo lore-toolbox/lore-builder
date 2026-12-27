@@ -1,4 +1,5 @@
 /** The JSON exchanged between the server and the web page. */
+import type { ConflictView } from "./core/checkup.js";
 import type { AiView } from "./core/ai.js";
 import type { LibraryImage } from "./core/library.js";
 import type { StoredImage, TrashedImage } from "./core/library-folder.js";
@@ -122,6 +123,8 @@ export interface PreviewRequest { text: string; path?: string; edit?: Edit }
 
 export interface Preview {
   problems: Problem[];
+  /** The contradictions that the check-up found, as long as both passages are there. Nothing is asked to AI for them. */
+  conflicts: ConflictView[];
   hits: SimHit[];
   total: number;
   /** Size of the whole lorebook. */

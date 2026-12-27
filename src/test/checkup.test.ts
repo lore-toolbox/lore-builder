@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { AiSettings } from "../core/ai.js";
 import { Card } from "../core/card.js";
-import { checkUp, findConflicts, hideFinding, planConflicts, settleConflict } from "../core/checkup.js";
+import { checkUp, conflictsNow, findConflicts, hideFinding, planConflicts, settleConflict } from "../core/checkup.js";
 import { LearnStore } from "../core/learn.js";
 import { Universe } from "../core/universe.js";
 
@@ -106,8 +106,11 @@ test("a contradiction shows two passages that are really there, and goes away on
   const card = universe.loadAll().find((c) => c.name === "Almanac")!;
   universe.save(new Card(card.rel, card.meta, "Bram Tillery is 34."));
   assert.equal(checkUp(universe, store).conflicts.length, 0);
+  assert.equal(conflictsNow(universe, store).length, 0);
   universe.save(card);
+  assert.deepEqual(conflictsNow(universe, store).map((c) => c.id), [found!.id]);
   settleConflict(universe, store, found!.id);
+  assert.deepEqual(conflictsNow(universe, store), []);
   assert.equal((await findConflicts(universe, store, settings, 0)).found, 0);
   assert.match(got.at(-1)!, /not contradictions:\n- "Bram Tillery, 34" and "Bram Tillery is 52"/);
   answer = "All good!";
