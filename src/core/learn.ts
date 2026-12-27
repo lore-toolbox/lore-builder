@@ -4,7 +4,7 @@
  */
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { type AiSettings, complete, excerpt, isReady, type Message, suggestedKeys } from "./ai.js";
+import { type AiCall, type AiSettings, complete, excerpt, isReady, type Message, suggestedKeys } from "./ai.js";
 import { type Bot, listBots, saveBot } from "./bots.js";
 import { Card, LoreError, tokens } from "./card.js";
 import { type Chat, type ChatMessage, type Fact, findPassage, placeFact } from "./chat.js";
@@ -37,6 +37,8 @@ export interface ProposalView extends Proposal { kind: "card" | "bot" | "new"; /
 export interface Proposals { open: ProposalView[]; refused: { id: string; name: string; text: string }[]; stories: { key: string; name: string; text: string }[];
   /** The chats that the proposals and the stories come from. `upTo`: the last message that was read. */
   chats: { name: string; upTo?: number }[];
+  /** Whether there is something to export or to reset. */
+  hasLog: boolean;
 }
 
 /** Up to where a chat was read. `mark` recognizes the place by its last messages, also in a copy or a branch of the chat. */
@@ -44,8 +46,12 @@ interface ReadChat { key: string; name?: string; upTo: number; mark: string }
 /** Two passages that cannot both be true, found by AI in the check-up of the world, see checkup.ts. */
 export interface Conflict { id: string; why: string; sides: [ConflictSide, ConflictSide] }
 interface ConflictSide { path?: string; bot?: string; name: string; quote: string }
+/** One request to read a part, as it went. `prompt` tells two versions of the instructions apart. */
+interface Reading { at: string; chat: string; messages: number; from: number; to: number; replace: boolean; host: string; model: string; language?: string; prompt: string; calls: AiCall[]; error?: string }
+/** A proposal that was accepted: `text` is what was written, `proposed` what the AI gave. */
+interface AcceptedProposal extends Proposal { proposed: string }
 /** `settled` are the conflicts that the user does not see as such. */
-interface Known { chats: ReadChat[]; stories: Story[]; open: Proposal[]; refused: Proposal[]; conflicts: Conflict[]; settled: Conflict[] }
+interface Known { chats: ReadChat[]; stories: Story[]; log: Reading[]; accepted: AcceptedProposal[]; open: Proposal[]; refused: Proposal[]; conflicts: Conflict[]; settled: Conflict[] }
 
 /** What AI found about each world, and what the user said of it. */
 export class LearnStore {
@@ -56,7 +62,7 @@ export class LearnStore {
     let data: Partial<Known> | undefined;
     try { data = JSON.parse(readFileSync(this.file(root), "utf8")); } catch { /* missing or damaged: nothing was read */ }
     const list = <T>(v: T[] | undefined) => (Array.isArray(v) ? v : []);
-    return { chats: list(data?.chats), stories: list(data?.stories), open: list(data?.open), refused: list(data?.refused), conflicts: list(data?.conflicts), settled: list(data?.settled) };
+    return { chats: list(data?.chats), stories: list(data?.stories), log: list(data?.log), accepted: list(data?.accepted), open: list(data?.open), refused: list(data?.refused), conflicts: list(data?.conflicts), settled: list(data?.settled) };
   }
   write(root: string, known: Known) {
     mkdirSync(this.folder, { recursive: true, mode: 0o700 });
@@ -68,7 +74,7 @@ export class LearnStore {
 /** How much of a chat goes in one request, in tokens, and how many messages before it go along to understand it. */
 // Small enough that a model does not skip what is said in passing.
 const PART = 5000, BEFORE = 2;
-const MENTIONED = 20, REMEMBERED = 60, MAX_REFUSED = 500, MAX_MESSAGES = 200_000;
+const MENTIONED = 20, REMEMBERED = 60, MAX_REFUSED = 500, MAX_LOG = 40, MAX_ACCEPTED = 200, MAX_MESSAGES = 200_000;
 
 /** What the page sends: a chat that it read, and from which message on. The first one is 1. */
 export interface LearnRequest {
@@ -341,10 +347,21 @@ export async function readPart(universe: Universe, store: LearnStore, settings: 
     if (request.replace) forgetFrom(known, chat, part.from);
     return known;
   };
-  const { text, cut } = await complete(settings, requestFor(scene, read(), chat, part, languageOf(scene, request.language)), "low", signal);
-  if (!/<fact>[\s\S]*<\/fact>|<story>|<none\s*\/?>/i.test(text)) throw new LoreError("The model did not answer in the form it was asked for, so this part was not read. Try again, or choose another model.");
+  const language = languageOf(scene, request.language), calls: AiCall[] = [];
+  const entry: Reading = { at: new Date().toISOString(), chat: chat.name, messages: chat.messages.length, ...part, replace: request.replace === true, host: new URL(settings.url).host, model: settings.model,
+    ...(language && { language }), prompt: hash(instructions(language)).slice(0, 8), calls };
+  const logged = (known: Known) => { known.log = [...known.log, entry].slice(-MAX_LOG); return known; };
+  let text: string, cut: boolean;
+  try {
+    ({ text, cut } = await complete(settings, requestFor(scene, read(), chat, part, language), "low", signal, (c) => calls.push(c)));
+    if (!/<fact>[\s\S]*<\/fact>|<story>|<none\s*\/?>/i.test(text)) throw new LoreError("The model did not answer in the form it was asked for, so this part was not read. Try again, or choose another model.");
+  } catch (e) {
+    entry.error = (e as Error).message;
+    store.write(universe.root, logged(store.read(universe.root)));
+    throw e;
+  }
   // The user may have answered some proposals in another window meanwhile.
-  const known = read(), now = sceneOf(universe, chat), count = addFacts(text, now, known, chat, part);
+  const known = logged(read()), now = sceneOf(universe, chat), count = addFacts(text, now, known, chat, part);
   const happened = withoutYou(/<story>([\s\S]*?)(?:<\/story>|$)/i.exec(text)?.[1]?.trim() ?? "", now.you, [...now.others, ...now.cards.map((c) => c.name)]).slice(0, 4000);
   const story = known.stories.find((s) => s.key === keyOf(chat)) ?? { key: keyOf(chat), name: chat.name, parts: [] };
   const before = story.parts.filter((p) => (request.replace ? p.from < part.from : p.to < part.from || p.from > part.to));
@@ -358,7 +375,7 @@ export async function readPart(universe: Universe, store: LearnStore, settings: 
 
 /** Shows each proposal next to what is there now. A card that moved is found by its name, and one that is gone is a new card. */
 export function proposals(universe: Universe, store: LearnStore): Proposals {
-  const { open, refused, stories, chats } = store.read(universe.root), names = new Set([...open.flatMap((p) => p.passages.map((q) => q.chat)), ...stories.map((s) => s.name)]), { cards } = universe.load(), { bots } = listBots(universe);
+  const { open, refused, stories, chats, log, accepted } = store.read(universe.root), names = new Set([...open.flatMap((p) => p.passages.map((q) => q.chat)), ...stories.map((s) => s.name)]), { cards } = universe.load(), { bots } = listBots(universe);
   return {
     open: open.map((p): ProposalView => {
       const { path: _, bot: __, ...rest } = p, bot = p.bot && bots.find((b) => b.file === p.bot);
@@ -370,6 +387,7 @@ export function proposals(universe: Universe, store: LearnStore): Proposals {
     refused: refused.map(({ id, name, text }) => ({ id, name, text })).reverse(),
     stories: stories.map((s) => ({ key: s.key, name: s.name, text: textOf(s) })).reverse(),
     chats: [...names].map((name) => ({ name, upTo: chats.findLast((c) => c.name === name)?.upTo })),
+    hasLog: log.length > 0 || accepted.length > 0,
   };
 }
 
@@ -394,7 +412,8 @@ export function acceptProposal(universe: Universe, store: LearnStore, accepted: 
     else result.path = saveCard(universe, p.path!, p.hash!, { fields: {}, body }).path;
   }
   const known = store.read(universe.root);
-  store.write(universe.root, { ...known, open: known.open.filter((o) => o.id !== p.id) });
+  const written = known.open.filter((o) => o.id === p.id).map((o) => ({ ...o, text, proposed: o.text }));
+  store.write(universe.root, { ...known, open: known.open.filter((o) => o.id !== p.id), accepted: [...known.accepted, ...written].slice(-MAX_ACCEPTED) });
   return result;
 }
 
@@ -415,5 +434,22 @@ export function forgetStory(universe: Universe, store: LearnStore, key: string) 
 
 /** Forgets all that was read, proposed, refused and told. What the check-up knows stays. */
 export function resetLearning(universe: Universe, store: LearnStore) {
-  store.write(universe.root, { ...store.read(universe.root), chats: [], open: [], refused: [], stories: [] });
+  store.write(universe.root, { ...store.read(universe.root), chats: [], open: [], refused: [], stories: [], log: [], accepted: [] });
+}
+
+/** All that helps to find why the proposals are good or bad. No key, no folder, and of the chat only what was quoted. */
+export function exportLearning(universe: Universe, store: LearnStore) {
+  const { open, refused, accepted, stories, log } = store.read(universe.root);
+  const view = (p: Proposal) => ({
+    name: p.name, kind: p.bot ? "bot" : p.path ? "card" : "new card", ...(!p.bot && !p.path && { type: p.type, keys: p.keys, summary: p.summary }),
+    text: p.text, replaces: p.replaces, section: p.section, isAnswer: p.isAnswer, passages: p.passages,
+  });
+  const small = open.filter((p) => p.isSmall), main = open.filter((p) => !p.isSmall);
+  return {
+    proposals: {
+      shown: main.filter((p) => !p.isYou).map(view), aboutYou: main.filter((p) => p.isYou).map(view), small: small.map(view), refused: refused.map(view),
+      accepted: accepted.map((p) => ({ ...view(p), ...(p.proposed !== p.text && { proposed: p.proposed }) })),
+    },
+    stories: stories.map((s) => ({ chat: s.name, parts: s.parts })), readings: log,
+  };
 }

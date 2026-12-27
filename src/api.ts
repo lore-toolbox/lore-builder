@@ -71,6 +71,8 @@ export interface State {
   ai: { ready: boolean; canSetUp: boolean };
   /** Where the world is published: its own repo, or else the one of the settings. Both are empty when there is none. */
   git: { repo: string; ownRepo: string };
+  /** Whether to show the tools that help to find a problem. */
+  debug: boolean;
 }
 
 /** After a bot was saved: what became of its image in the library, or why it could not be made. */
@@ -95,6 +97,8 @@ export interface LibraryGit extends LibraryState { others: { id: string; images:
 export interface ToolSettings {
   ai: AiView;
   cards: { maxTokens: number };
+  /** `isForced`: on until the program ends, because it was started with --dev. */
+  debug: { isOn: boolean; isForced: boolean };
   /** `fallback`: the name and email of git. */
   git: { repo: string; library: string; signer: Signer; fallback: Signer };
   network: {

@@ -56,4 +56,4 @@ You can play the same world with another persona, so your name stays out: the te
 
 ## What is kept
 
-Your chat is not copied. Lore Builder remembers how far it read, the proposals with their short passages, and the few sentences on the story, in its own folder on your computer. They are never in a backup, an export or a world that you share.
+Your chat is not copied. Lore Builder remembers how far it read, the proposals with their short passages, the few sentences on the story, and the last answers of the AI, in its own folder on your computer. They are never in a backup, an export or a world that you share.

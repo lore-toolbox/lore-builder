@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { AiSettings } from "../core/ai.js";
 import { listBots } from "../core/bots.js";
 import { placeFact, readChat } from "../core/chat.js";
-import { acceptProposal, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal, resetLearning } from "../core/learn.js";
+import { acceptProposal, exportLearning, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal, resetLearning } from "../core/learn.js";
 import { Universe } from "../core/universe.js";
 
 const dir = mkdtempSync(join(tmpdir(), "lore-learn-")), demo = fileURLToPath(new URL("../../demo", import.meta.url));
@@ -227,7 +227,7 @@ test("a reset forgets the chats, and changes no card", async () => {
   assert.deepEqual(proposals(universe, store).chats, [{ name: "Odile - evening", upTo: 4 }]);
   refuseProposal(universe, store, proposals(universe, store).open[0]!.id);
   resetLearning(universe, store);
-  assert.deepEqual(proposals(universe, store), { open: [], refused: [], stories: [], chats: [] });
+  assert.deepEqual(proposals(universe, store), { open: [], refused: [], stories: [], chats: [], hasLog: false });
   assert.equal(lookAtChat(universe, store, settings, { chat: chat() }).readUpTo, 0);
   assert.deepEqual(universe.paths(), paths);
   assert.equal((await read()).added, 1);
@@ -246,4 +246,21 @@ test("reading a whole chat again also forgets what was refused from it", async (
   assert.deepEqual(refused(), ["Harbor", "Tobias Wren"]);
   assert.equal((await readPart(universe, store, settings, { chat: chat(), from: 1, to: 4, replace: true })).added, 1);
   assert.deepEqual(refused(), ["Harbor"]);
+});
+
+test("the export has what helps to find a problem, and nothing private but quotes", async () => {
+  const { universe, store } = fresh(), secret = { ...settings, key: "sk-secret" };
+  answers = [`${NEW}${fact({ entry: "Harbor", weight: 1, text: "A hook hangs near the door.", message: 1 })}`, "Once upon a time…"];
+  await readPart(universe, store, secret, { chat: chat(), from: 1, to: 4, language: "French" });
+  await assert.rejects(readPart(universe, store, secret, { chat: chat(), from: 1, to: 4 }));
+  const [wren] = proposals(universe, store).open;
+  acceptProposal(universe, store, { id: wren!.id, text: "He tunes them." });
+  const file = exportLearning(universe, store), [good, bad] = file.readings, text = JSON.stringify(file);
+  assert.deepEqual([file.proposals.shown.length, file.proposals.small.length, file.proposals.accepted[0]!.text], [0, 1, "He tunes them."]);
+  assert.match(file.proposals.accepted[0]!.proposed!, /lost an ear/);
+  assert.deepEqual([good!.model, good!.language, good!.from, good!.to, good!.error, good!.calls.length], ["m", "French", 1, 4, undefined, 1]);
+  assert.match(good!.calls[0]!.answer!, /<fact>/);
+  assert.deepEqual([bad!.calls[0]!.answer, /not read/.test(bad!.error!)], ["Once upon a time…", true]);
+  // Neither the key, nor a folder, nor what nobody quoted.
+  for (const no of ["sk-secret", dir, "I am Nell"]) assert.ok(!text.includes(no), no);
 });

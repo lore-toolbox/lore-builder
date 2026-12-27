@@ -129,10 +129,10 @@ The first worlds used to have areas (`areas/<name>/_index.md`) with places (`poi
 
 They are in the folder `.lore-builder` of your home folder, which is hidden on most systems. **Open folder** in the settings shows it.
 
-- `config.yaml`: the limit of tokens, the network, the git repo of the worlds (`git_repo`) and of the library (`library_repo`), and who signs what is published (`git_name`, `git_email`). You can edit it by hand, and start Lore Builder again.
+- `config.yaml`: the limit of tokens, the network, the git repo of the worlds (`git_repo`) and of the library (`library_repo`), and who signs what is published (`git_name`, `git_email`), and the debugging tools (`debug`). You can edit it by hand, and start Lore Builder again.
 - `ai.json`: the provider, the model and the API key, readable. Keep it to yourself.
 - `recent.json`, `git.json`, `library.json` and `repos/`: the worlds opened lately, what was published where, and the image of each bot in the library.
-- `learned/`: for each world, what AI said of it. How far each chat was read, the proposals with the passages of the chat they come from, and the contradictions it found.
+- `learned/`: for each world, what AI said of it. How far each chat was read, the proposals with the passages of the chat they come from, its last 40 answers, and the contradictions it found.
 
 Until version 0.2, `config.yaml` was next to the start script. If you changed it, copy it next to the new one before you start it: Lore Builder brings it over, once.
 
@@ -154,6 +154,7 @@ Through a tunnel such as Cloudflare Tunnel, every visitor looks like the compute
 The same tool, without the page. `<world>` is the folder that contains `world.yaml`.
 
     npx lore start  [<world>] [--port 4545] [--no-open]   # opens the editor
+    npx lore start  --dev                         # the same, with the debugging tools
     npx lore check  <world>                       # consistency checks
     npx lore build  <world>                       # cards -> dist/lorebook.json
     npx lore build  <world> --for sillytavern     # cards -> dist/sillytavern/

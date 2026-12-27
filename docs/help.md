@@ -55,6 +55,22 @@ You took the file for JanitorAI. See [Use it in SillyTavern](sillytavern.md#the-
 
 [Write with AI](ai.md) explains how to set it up.
 
+## Learn from a chat proposes the wrong things
+
+Small models miss more, and propose more trivia. Try another one first, then **Read it all again**.
+
+If it stays bad, help us to improve it:
+
+1. In **File**, **Settings…**, **Debugging**, tick **Show debugging tools**, and save.
+2. In the menu under the name of the world, choose **Learn from a chat…**, then **Export as JSON…** at the top. There is no need to read the chat again.
+3. Attach the file to [an issue](https://github.com/vmorsiani/lore-builder/issues), and say what you expected.
+
+- **It has** the proposals, the answers of the AI, the model, and the version of Lore Builder.
+- **It does not have** your key, the folders of your computer, or the whole chat.
+- **It quotes your chat**, and everyone can read an issue. If the chat is private, do not attach the file: describe the problem instead.
+
+The chat itself helps even more, but only add it if you are happy to share it.
+
 ## Where are my worlds?
 
 In a folder of your computer, normally `world-builder` in your home folder. The start screen shows the folder of each one. They are not in the folder of Lore Builder, so you can delete that one when you update.

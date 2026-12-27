@@ -41,7 +41,7 @@ const LOGIC_LABELS: Record<string, string> = {
 /** Folder of the open world, from the address of the page. Empty on the start screen. */
 const worldRoot = new URLSearchParams(location.search).get("world") ?? "";
 
-let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], deleted: [], deletedImages: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "" } };
+let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], deleted: [], deletedImages: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "" }, debug: false };
 let preview: Preview = { problems: [], hits: [], total: 0, entries: 0, tokens: 0 };
 let openPath: string | undefined;
 /** Whether the trash can is shown instead of a card. */
@@ -2780,7 +2780,7 @@ async function learnFromChat(file?: File, isNew = false) {
   if (!worldOpen()) throw new Error("This is a chat. Open the world it takes place in first, then drop it again.");
   if (!file && !isNew) {
     const waiting = await api<Proposals>("learn/proposals", {});
-    if (waiting.open.length || waiting.stories.length || waiting.refused.length) return showProposals(waiting);
+    if (waiting.open.length || waiting.stories.length || waiting.refused.length || waiting.hasLog) return showProposals(waiting);
   }
   if (!await hasAi("Learn from a chat", "AI reads a chat of SillyTavern, and proposes what your world should remember of it: new people and places, promises, what changed.")) return;
   if (!file) return chooseChat();
@@ -2943,11 +2943,21 @@ async function showProposals(given?: Proposals, reading?: Reading) {
   const leaveTo = (then: () => Promise<void>) => { next = then; dismiss(); };
   const last = lastChat?.root === state.root ? lastChat.chat : undefined;
   const bar = h("div", { className: "learn-bar" });
+  const hasAny = () => now.open.length > 0 || now.refused.length > 0 || now.stories.length > 0 || now.hasLog;
+  const sharing = (): HTMLElement[] => [
+    h("p", {}, "This file helps to find out why the proposals are not good. It has all of them, the answers of the AI and the model you use. It has no key and no folder of your computer."),
+    h("p", { className: "warning" }, "⚠ It quotes your chat. If the chat is private, do not post this file in public."),
+    h("div", { className: "actions" }, h("button", { type: "button", className: "primary", onclick: () => void attempt(async () => {
+      downloadFile(`proposals-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await api<object>("learn/export", {}), null, 2));
+      bar.replaceChildren(...usual());
+    }) }, "Download"), h("button", { type: "button", onclick: () => bar.replaceChildren(...usual()) }, "Cancel")),
+  ];
   const usual = (): HTMLElement[] => [
     h("p", { hidden: !now.chats.length }, `From ${now.chats.map((c) => `${c.name}${c.upTo ? `, read up to message ${c.upTo}` : ""}`).join("; ")}.`),
     h("div", { className: "actions" }, h("button", { type: "button", onclick: () => leaveTo(() => learnFromChat(undefined, true)) }, "Read a chat…"),
       last && h("button", { type: "button", title: last.name, onclick: () => leaveTo(() => readWithAi(last)) }, "Read the same chat again…"),
-      (now.open.length > 0 || now.refused.length > 0 || now.stories.length > 0) && h("button", { type: "button", disabled: reading?.isDone() === false, onclick: () => bar.replaceChildren(...asking()) }, "Reset…")),
+      state.debug && hasAny() && h("button", { type: "button", onclick: () => bar.replaceChildren(...sharing()) }, "Export as JSON…"),
+      hasAny() && h("button", { type: "button", disabled: reading?.isDone() === false, onclick: () => bar.replaceChildren(...asking()) }, "Reset…")),
   ];
   const asking = (): HTMLElement[] => [
     h("p", {}, "Forget everything about the chats of this world: the proposals that wait, the refused ones, the stories, and up to where each chat was read? Your cards and bots do not change, nor what you accepted."),
@@ -3243,7 +3253,7 @@ const listed = (names: string[], and = "and") => names.length < 2 ? names.join()
 // --- Settings of the tool ---
 
 /** The sections of the page, in order. To add one, add its name here with what it shows. */
-const SETTINGS: Record<string, (settings: ToolSettings) => Child[]> = { AI: aiSettings, Cards: cardSettings, Git: gitSettings, Network: networkSettings };
+const SETTINGS: Record<string, (settings: ToolSettings) => Child[]> = { AI: aiSettings, Cards: cardSettings, Git: gitSettings, Network: networkSettings, Debugging: debugSettings };
 
 async function openSettings(section = Object.keys(SETTINGS)[0]!) {
   let settings: ToolSettings;
@@ -3359,6 +3369,19 @@ function cardSettings(settings: ToolSettings): Child[] {
   ], async () => {
     Object.assign(settings, await api<ToolSettings>("tool/cards", { maxTokens: limit.valueAsNumber }));
     return state.ownMaxTokens === undefined ? "Saved." : `Saved. ${state.name} keeps its own limit of ${state.ownMaxTokens}.`;
+  }).form];
+}
+
+function debugSettings(settings: ToolSettings): Child[] {
+  const { isOn, isForced } = settings.debug, box = h("input", { type: "checkbox", checked: isOn });
+  return [settingsForm([
+    h("label", { className: "checkbox" }, box, "Show debugging tools"),
+    h("p", { className: "hint" }, "Only useful when someone who helps you asks for it. In Learn from a chat…, it adds Export as JSON…, a file with the proposals and the answers of the AI."),
+    isForced && h("p", { className: "hint" }, "They are shown now in any case: Lore Builder was started with --dev."),
+  ], async () => {
+    Object.assign(settings, await api<ToolSettings>("tool/debug", { isOn: box.checked }));
+    state.debug = settings.debug.isOn || isForced;
+    return "Saved.";
   }).form];
 }
 

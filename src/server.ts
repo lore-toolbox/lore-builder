@@ -25,7 +25,7 @@ import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
 import { acceptGone, idProblems } from "./core/ids.js";
 import { checkUp, findConflicts, hideFinding, planConflicts, settleConflict } from "./core/checkup.js";
-import { acceptProposal, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal, resetLearning } from "./core/learn.js";
+import { acceptProposal, exportLearning, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal, resetLearning } from "./core/learn.js";
 import { lookAtTry, tryBot } from "./core/try-bot.js";
 import { importJson } from "./core/import.js";
 import { lint } from "./core/lint.js";
@@ -61,7 +61,7 @@ const BUILD = (() => {
 const MAX_BODY = 20_000_000;
 const POLL_MS = 1000;
 
-function state(universe: Universe): Omit<State, "ai" | "git" | "deleted" | "deletedImages"> {
+function state(universe: Universe): Omit<State, "ai" | "git" | "debug" | "deleted" | "deletedImages"> {
   const cards: CardView[] = [], invalid: State["invalid"] = [];
   for (const path of universe.paths()) {
     const text = universe.read(path);
@@ -153,9 +153,9 @@ function refuse(req: IncomingMessage, res: ServerResponse, message: string) {
 }
 
 /** Where the settings of the tool are. */
-export interface Files { configFile: string; ai?: AiStore; publisher?: Publisher; folder?: LibraryFolder; learnt?: LearnStore; /** Ends the program, when another copy takes its place. */ quit?: () => void }
+export interface Files { configFile: string; ai?: AiStore; publisher?: Publisher; folder?: LibraryFolder; learnt?: LearnStore; /** Shows the debugging tools, whatever the settings say. */ dev?: boolean; /** Ends the program, when another copy takes its place. */ quit?: () => void }
 
-export function createLoreServer(recent = new RecentWorlds(), startConfig: Config = DEFAULTS, { configFile, ai = new AiStore(), publisher = new Publisher(), folder = new LibraryFolder(), learnt = new LearnStore(), quit }: Files = { configFile: "config.yaml" }) {
+export function createLoreServer(recent = new RecentWorlds(), startConfig: Config = DEFAULTS, { configFile, ai = new AiStore(), publisher = new Publisher(), folder = new LibraryFolder(), learnt = new LearnStore(), dev = false, quit }: Files = { configFile: "config.yaml" }) {
   const config = { ...startConfig };
   Universe.defaultMaxTokens = config.max_tokens;
   const useSigner = () => { publisher.signer = { name: config.git_name, email: config.git_email }; };
@@ -181,7 +181,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       network.saved = existsSync(configFile) ? parseConfig(readFileSync(configFile, "utf8")).config : config;
       network.needsRestart = !sameValue(network.saved, config);
     } catch (e) { network.error = (e as Error).message; }
-    return { ai: ai.view(), cards: { maxTokens: config.max_tokens }, git: { repo: config.git_repo, library: config.library_repo, signer: publisher.signer, fallback: await publisher.gitSigner() }, network };
+    return { ai: ai.view(), cards: { maxTokens: config.max_tokens }, debug: { isOn: config.debug, isForced: dev }, git: { repo: config.git_repo, library: config.library_repo, signer: publisher.signer, fallback: await publisher.gitSigner() }, network };
   };
   /** Only from this computer: another device must not read or change the settings of the tool, nor choose where the key goes. */
   const ownActions: Record<string, (b: any, signal: AbortSignal) => unknown> = {
@@ -200,6 +200,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       Universe.defaultMaxTokens = config.max_tokens = saveConfig(configFile, { max_tokens: maxTokens }).max_tokens;
       return settings();
     },
+    "/api/tool/debug": ({ isOn }) => { config.debug = saveConfig(configFile, { debug: isOn }).debug; return settings(); },
     // What is not given stays as it is.
     "/api/tool/git": ({ repo, library, name, email }) => {
       const { git_repo, library_repo, git_name, git_email } = saveConfig(configFile, { git_repo: repo, library_repo: library, git_name: name, git_email: email });
@@ -309,6 +310,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       const { path, bot } = acceptProposal(u, learnt, b), library = bot && keepInLibrary(u, bot);
       return { path, bot, ...(library && { library }), ...proposals(u, learnt) };
     },
+    "/api/learn/export": (u) => ({ tool: "lore-builder", version, build: BUILD, ...exportLearning(u, learnt) }),
     "/api/learn/reset": (u) => { resetLearning(u, learnt); return proposals(u, learnt); },
     "/api/learn/forget": (u, b) => { forgetStory(u, learnt, String(b.key)); return proposals(u, learnt); },
     "/api/learn/refuse": (u, b) => { refuseProposal(u, learnt, String(b.id), b.undo === true); return proposals(u, learnt); },
@@ -406,7 +408,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
         addMissingLists(universe);
         recent.add(universe.root);
       }
-      const result: State = { ...state(universe), deleted: listDeleted(recent), deletedImages: folder.trash(), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe) };
+      const result: State = { ...state(universe), deleted: listDeleted(recent), deletedImages: folder.trash(), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe), debug: dev || config.debug };
       return send(res, 200, backup ? { ...result, backup } : result);
     }
     if (path === "/api/library/image") {

@@ -113,23 +113,28 @@ async function call(settings: AiSettings, path: string, body: unknown, signal?: 
   throw new (code === 400 || code === 422 ? RejectedError : LoreError)(`${host} ${reason}${said ? ` It says: ${said}` : ""}`);
 }
 
+/** What happened in one request, for someone who looks for a problem. */
+export interface AiCall { thinking?: Effort; seconds: number; sent?: number; answered?: number; thought?: number; finish?: string; answer?: string; error?: string }
+
 const ROOM = 8000, MORE_ROOM = 24_000;
 
 /**
  * Sends messages to the model. `cut` tells that the answer reached the limit before its end.
- * Without an answer, it asks once more, with no thinking and more room.
+ * Without an answer, it asks once more, with no thinking and more room. `onCall` gets each request, also those that fail.
  */
-export async function complete(settings: AiSettings, messages: Message[], effort: Effort, signal?: AbortSignal): Promise<{ text: string; cut: boolean }> {
+export async function complete(settings: AiSettings, messages: Message[], effort: Effort, signal?: AbortSignal, onCall?: (done: AiCall) => void): Promise<{ text: string; cut: boolean }> {
   if (!isReady(settings)) throw new LoreError("AI is not set up yet: give a provider, a key and a model in Settings.");
   const isOpenRouter = settings.provider === "openrouter";
   const ask = async (thinking: Effort | undefined, room: number) => {
-    const { choices } = await call(settings, "chat/completions", {
+    const start = performance.now(), told = (more: Partial<AiCall>) => onCall?.({ ...(thinking && { thinking }), seconds: Math.round((performance.now() - start) / 100) / 10, ...more });
+    const { choices, usage } = await call(settings, "chat/completions", {
       model: settings.model, messages,
       // Without a limit, OpenRouter asks for enough credit for the longest answer the model could give.
       ...(isOpenRouter && { max_tokens: room }),
       ...(thinking && (isOpenRouter ? { reasoning: { effort: thinking } } : { reasoning_effort: thinking })),
-    }, signal);
+    }, signal).catch((e: Error) => { told({ error: e.message }); throw e; });
     const content = choices?.[0]?.message?.content;
+    told({ sent: usage?.prompt_tokens, answered: usage?.completion_tokens, thought: usage?.completion_tokens_details?.reasoning_tokens, finish: choices?.[0]?.finish_reason, answer: typeof content === "string" ? content : "" });
     // A thought that was cut has no end.
     return { text: (typeof content === "string" ? content : "").replace(/^\s*<think>[\s\S]*?(<\/think>|$)/, "").trim(), cut: choices?.[0]?.finish_reason === "length" };
   };
