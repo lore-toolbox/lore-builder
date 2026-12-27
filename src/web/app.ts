@@ -1370,7 +1370,7 @@ function renderBotActions() {
 // --- Trash can ---
 
 const trashCount = () => state.trash.length + state.deleted.length + state.deletedImages.length;
-const removalDate = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const dateAndTime = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function showTrash() {
   openPath = openBot = undefined;
@@ -1395,17 +1395,17 @@ function renderTrash() {
       h("button", { className: "remove", disabled: !trashCount(), onclick: () => void attempt(async () => { if (await emptyTrash(state.deleted, state.deletedImages)) await refresh(); }) }, "Empty trash can")),
     h("p", { className: "hint" }, "What is in the trash can is never exported."),
     h("div", {}, ...state.deleted.map(trashedWorld), ...state.deletedImages.map(trashedImage), ...state.trash.map((t) => h("div", { className: "trashed" },
-      h("div", {}, t.name, h("small", {}, `${origin(t)}${t.inside ? `, with ${countOf(t.inside, "card")} inside` : ""}, removed ${removalDate(t.removedAt)}`)),
+      h("div", {}, t.name, h("small", {}, `${origin(t)}${t.inside ? `, with ${countOf(t.inside, "card")} inside` : ""}, removed ${dateAndTime(t.removedAt)}`)),
       t.kind !== "text" && h("button", { ariaLabel: `Restore ${t.name}`, onclick: () => void attempt(() => restore(t)) }, "Restore"))),
       !trashCount() && h("p", { className: "empty" }, "The trash can is empty."))));
 }
 
 const trashedWorld = ({ name, folder, removedAt }: TrashedWorld) => h("div", { className: "trashed" },
-  h("div", { title: folder }, name, h("small", {}, `world, removed ${removalDate(removedAt)}`)),
+  h("div", { title: folder }, name, h("small", {}, `world, removed ${dateAndTime(removedAt)}`)),
   h("button", { type: "button", ariaLabel: `Restore ${name}`, onclick: () => void attempt(async () => openInPage((await api<{ root: string }>("world/restore", { folder })).root)) }, "Restore"));
 
 const trashedImage = ({ name, item, removedAt }: TrashedImage) => h("div", { className: "trashed" },
-  h("div", {}, name, h("small", {}, `image of the library, removed ${removalDate(removedAt)}`)),
+  h("div", {}, name, h("small", {}, `image of the library, removed ${dateAndTime(removedAt)}`)),
   h("button", { type: "button", ariaLabel: `Restore the image ${name}`, onclick: () => void attempt(async () => {
     dismiss();
     await api("library/restore", { item });
@@ -2041,7 +2041,6 @@ function libraryPicker() {
 }
 
 let abouts = 0;
-const shortDate = (time: number) => new Date(time).toLocaleDateString(undefined, { dateStyle: "medium" });
 
 function renderLibrary() {
   if (!shelf || !libraryOpen) return;
@@ -2129,14 +2128,14 @@ function renderShelf({ images, others, trashed, repo, isHere, folder, libraries 
     ...images.map((image) => {
       const there = git?.images[image.path], name = fileTitle(image.path);
       const { origin } = image, from = origin && (libraries.find((l) => l.link === origin.link)?.name ?? origin.link.replace("https://github.com/", "")), news = shelfNews[image.path];
-      return imageTile(image, { picture: pictureAt(storedUrl(image)), status: `Last updated on ${shortDate(image.updatedAt)}`, note: from === undefined ? "" : `From ${from}`, look: () => lookInside(storedUrl(image)) },
+      return imageTile(image, { picture: pictureAt(storedUrl(image)), status: `Last updated on ${dateAndTime(image.updatedAt)}`, note: from === undefined ? "" : `From ${from}`, look: () => lookInside(storedUrl(image)) },
         news && tool("↑ New version", `${name}: its library has a new version. The one here goes to the trash can`, () => downloadImage(news.link, news.id, news.path, true), "changed"),
         git && (!there ? image.isOurs ? tool("+ Publish", `${name}: not on git. Publish it`, () => publishImage(image)) : !news && tool("Publish…", `${name}: it does not come from your worlds. Publish it anyway`, () => publishImage(image), "quiet")
           : there.isSame ? tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
           : tool("↑ Update", `${name}: the one on git is not up to date. Publish it again`, () => publishImage(image), "changed")),
         tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
     }),
-    ...away.map((image) => imageTile(image, { picture: pictureAt(remoteUrl(git!.others.id, image)), isAway: true, note: "Only on git", status: image.publishedAt === undefined ? "" : `Published on ${shortDate(image.publishedAt)}`, look: () => lookInside(remoteUrl(git!.others.id, image)) },
+    ...away.map((image) => imageTile(image, { picture: pictureAt(remoteUrl(git!.others.id, image)), isAway: true, note: "Only on git", status: image.publishedAt === undefined ? "" : `Published on ${dateAndTime(image.publishedAt)}`, look: () => lookInside(remoteUrl(git!.others.id, image)) },
       tool("↓ Copy here", `${image.path}: only on git. Copy it to this computer`, () => copyHere([image])),
       tool(trashIcon(), `Take ${image.path} off git`, () => takeOffGit(image, image)))),
   ];
