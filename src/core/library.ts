@@ -1,5 +1,5 @@
-/** A library: a repo with images of characters, each with its world inside. The latest one that was opened stays in memory, for the page. */
-import { randomUUID } from "node:crypto";
+/** Images of characters, each with its world inside: what they hold, and the ones of a repo that is open in the page. */
+import { createHash, randomUUID } from "node:crypto";
 import { type Character, readCharacter } from "./character-file.js";
 import { compare, LoreError } from "./card.js";
 import { characterIn } from "./png.js";
@@ -9,7 +9,16 @@ const MAX_IMAGES = 500;
 
 export interface LibraryImage { path: string; name: string; creator: string; /** The world, or the lorebook, inside. */ world: string; cards: number; hasTree: boolean }
 export interface LibraryView { id: string; images: LibraryImage[] }
-type Images = [path: string, file: Buffer][];
+export type Images = [path: string, file: Buffer][];
+
+/** An image of a library, on this computer or on git. */
+export interface Identified {
+  path: string;
+  /** Of its content, the same as in git. */
+  id: string;
+  /** The same for all the versions of a bot of a world. */
+  key: string;
+}
 
 /** The images that have a character, among the files of a repo. The others are only pictures. */
 export function imagesIn(files: Iterable<readonly [path: string, file: Buffer]>): Images {
@@ -22,23 +31,50 @@ export function imagesIn(files: Iterable<readonly [path: string, file: Buffer]>)
   return found.sort(([a], [b]) => compare(a, b));
 }
 
-/** Whether two images have the same bot of the same world, maybe at different times. */
-export function isSameBot(one: Buffer, other: Buffer): boolean {
-  const keyOf = (file: Buffer) => { const shared = readCharacter(file).world?.shared; return shared?.id && shared.bot.file && `${shared.id}/${shared.bot.file}`; };
-  try { const key = keyOf(one); return Boolean(key) && key === keyOf(other); } catch { return false; }
+/** The name that git gives to this content. */
+export const contentId = (file: Buffer) => createHash("sha1").update(`blob ${file.length}\0`).update(file).digest("hex");
+
+/** What an image holds. Undefined if there is no character that can be read. */
+export function describe(path: string, file: Buffer): { image: LibraryImage; key: string } | undefined {
+  if (file.length > MAX_IMAGE) return undefined;
+  let found: Character;
+  try { found = readCharacter(file); } catch (e) { if (e instanceof LoreError) return undefined; throw e; }
+  const { fields, world, flat, bookName } = found, name = String(fields.name), creator = String(fields.creator ?? ""), shared = world?.shared;
+  return {
+    image: { path, name, creator, world: world?.name ?? bookName, cards: (world?.cards ?? flat).length, hasTree: world !== undefined },
+    key: shared?.id && shared.bot.file ? `${shared.id}/${shared.bot.file}` : `~${name}\n${creator}`,
+  };
 }
 
+const fileOf = (path: string) => path.slice(path.lastIndexOf("/") + 1).normalize("NFC").toLowerCase();
+
+/** Which image of the repo each one of this computer is a version of. Two of them never share one, unless they are the same file. */
+export function matchImages(local: Identified[], remote: Identified[]): Map<string, Identified> {
+  const found = new Map<string, Identified>(), taken = new Set<string>();
+  const pass = (isSame: (mine: Identified, theirs: Identified) => boolean, canShare = false) => {
+    for (const mine of local) {
+      if (found.has(mine.path)) continue;
+      const theirs = remote.find((r) => (canShare || !taken.has(r.path)) && isSame(mine, r));
+      if (theirs) { found.set(mine.path, theirs); taken.add(theirs.path); }
+    }
+  };
+  const isSameFile = (a: Identified, b: Identified) => fileOf(a.path) === fileOf(b.path);
+  pass((a, b) => a.id === b.id && isSameFile(a, b), true);
+  pass((a, b) => a.id === b.id, true);
+  pass((a, b) => a.key === b.key && isSameFile(a, b));
+  // Without a world inside, two characters of the same name can be unrelated.
+  pass((a, b) => a.key === b.key && !a.key.startsWith("~"));
+  return found;
+}
+
+/** The images of the repo that the page looks at. Only the latest one stays in memory. */
 export class Library {
   private id = "";
   private images = new Map<string, Buffer>();
 
-  open(images: Images): LibraryView {
-    const shown = images.flatMap(([path, file]): LibraryImage[] => {
-      let found: Character;
-      try { found = readCharacter(file); } catch (e) { if (e instanceof LoreError) return []; throw e; }
-      return [{ path, name: String(found.fields.name), creator: String(found.fields.creator ?? ""), world: found.world?.name ?? found.bookName, cards: (found.world?.cards ?? found.flat).length, hasTree: found.world !== undefined }];
-    });
-    if (!shown.length) throw new LoreError("There is no image with a character in this library yet.");
+  open(images: Images, canBeEmpty = false): LibraryView {
+    const shown = images.flatMap(([path, file]) => describe(path, file)?.image ?? []);
+    if (!shown.length && !canBeEmpty) throw new LoreError("There is no image with a character in this library yet.");
     this.id = randomUUID();
     this.images = new Map(images);
     return { id: this.id, images: shown };

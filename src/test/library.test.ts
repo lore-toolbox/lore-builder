@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { createBot, listBots, saveBot, setBotImage } from "../core/bots.js";
 import { readCharacter } from "../core/character-file.js";
 import { downloadWorld } from "../core/download.js";
-import { Library } from "../core/library.js";
+import { Library, matchImages } from "../core/library.js";
+import { LibraryFolder } from "../core/library-folder.js";
 import { libraryFile } from "../core/names.js";
 import { type LibraryFile, Publisher } from "../core/publish.js";
 import { exportBot } from "../core/sillytavern.js";
@@ -32,47 +33,130 @@ function newWorld() {
   setBotImage(u, ODILE, PIXEL);
   return u;
 }
+const folderOf = () => new LibraryFolder(join(dir, `library-${++made}`), join(dir, `saved-${made}`));
 const imageOf = (u: Universe, bot = ODILE): LibraryFile => ({ bot, name: libraryFile(u.name, String(listBots(u).bots.find((b) => b.file === bot)!.name)), image: Buffer.from(exportBot(u, bot, true).png!.data, "base64") });
-async function publish(p: Publisher, u: Universe, bot = ODILE) {
-  const plan = await p.libraryPlan(u, repo, imageOf(u, bot));
-  await p.publishImage(u, repo, imageOf(u, bot), plan.id);
+const edit = (u: Universe, text: string) => writeFileSync(u.file("locations/harbor.md"), `${u.read("locations/harbor.md")}\n${text}\n`);
+async function publish(p: Publisher, folder: LibraryFolder, file: string, to = repo) {
+  const image = { name: file, image: folder.read(file) }, local = folder.list().identified, plan = await p.libraryPlan(to, image, local);
+  await p.publishImage(to, image, local, plan.id);
   return plan;
 }
+const stateOf = async (p: Publisher, folder: LibraryFolder) => {
+  const { state, others } = await p.libraryState(repo, folder.list().identified);
+  return { images: Object.fromEntries(Object.entries(state.images).map(([file, i]) => [file, `${i.isSame ? "same" : "changed"} ${i.path}`])), others: others.map(([path]) => path) };
+};
 
-test("a bot goes to the library, then its new versions take its place", async () => {
-  const u = newWorld(), p = computer();
-  const plan = await p.libraryPlan(u, repo, imageOf(u));
+test("a bot is saved to the library, then its new version takes its place", () => {
+  const u = newWorld(), folder = folderOf();
+  assert.deepEqual([folder.list().images, folder.trash(), folder.count()], [[], [], 0]);
+  assert.deepEqual(folder.saveBot(u, imageOf(u)), { file: PATH, kind: "added" });
+  assert.equal(folder.saveBot(u, imageOf(u)).kind, "same");
+  const { id, ...image } = folder.list().images[0]!;
+  assert.deepEqual(image, { path: PATH, name: "Odile Marsh", creator: "", world: "Saltmere", cards: 13, hasTree: true, isOurs: true });
+  edit(u, "It smells of tar.");
+  assert.equal(folder.saveBot(u, imageOf(u)).kind, "changed");
+  assert.notEqual(folder.list().images[0]!.id, id);
+  // Another name: the former file goes away.
+  saveBot(u, ODILE, listBots(u).bots[0]!.hash, { name: "Odile" });
+  assert.equal(folder.saveBot(u, imageOf(u)).file, "Saltmere - Odile.png");
+  assert.deepEqual([folder.count(), folder.trash()], [1, []]);
+  // Renamed by hand, it keeps its name.
+  renameSync(join(folder.root, "Saltmere - Odile.png"), join(folder.root, "My Odile.png"));
+  edit(u, "Gulls everywhere.");
+  assert.deepEqual(folder.saveBot(u, imageOf(u)), { file: "My Odile.png", kind: "changed" });
+  // Another world with the same names is another image.
+  const other = newWorld();
+  writeFileSync(join(folder.root, PATH), folder.read("My Odile.png"));
+  assert.equal(folder.saveBot(other, imageOf(other)).file, "Saltmere - Odile Marsh 2.png");
+});
+
+test("images are dropped in, removed and restored, and what a friend sent is never lost", () => {
+  const u = newWorld(), folder = folderOf(), first = imageOf(u).image;
+  folder.saveBot(u, imageOf(u));
+  assert.deepEqual(folder.add("copy.png", first), { file: PATH, isNew: false });
+  assert.throws(() => folder.add("x.png", Buffer.from(PIXEL, "base64")), /no character/);
+  edit(u, "Changed by a friend.");
+  const theirs = imageOf(u).image;
+  assert.deepEqual(folder.add("../../From: a friend.png", theirs), { file: "From a friend.png", isNew: true });
+  assert.deepEqual(folder.list().images.map((i) => i.isOurs), [false, true]);
+  // Their version, put by hand in place of ours, goes to the trash can and not away.
+  writeFileSync(join(folder.root, PATH), theirs);
+  edit(u, "Changed here.");
+  folder.saveBot(u, imageOf(u));
+  assert.deepEqual(folder.trash().map((t) => t.name), [PATH.replace(".png", "")]);
+  assert.deepEqual(folder.restore(folder.trash()[0]!.item), { file: "Saltmere - Odile Marsh 2.png" });
+  assert.ok(folder.read("Saltmere - Odile Marsh 2.png").equals(theirs));
+
+  writeFileSync(join(folder.root, "plain.png"), Buffer.from(PIXEL, "base64"));
+  assert.deepEqual(folder.list().others, ["plain.png"]);
+  folder.remove(PATH);
+  folder.remove("From a friend.png");
+  assert.equal(folder.trash().length, 2);
+  for (const wrong of ["../saved.png", ".trash", "", undefined]) assert.throws(() => folder.remove(wrong), /no longer in the library/);
+  assert.throws(() => folder.restore("../x.png"), /no longer in the trash/);
+  folder.emptyTrash();
+  assert.deepEqual([folder.trash(), folder.count()], [[], 2]);
+});
+
+test("each image is published on its own, and its state is known", async () => {
+  const u = newWorld(), folder = folderOf(), p = computer(), wren = createBot(u, "Wren / Ashby");
+  setBotImage(u, wren, PIXEL);
+  folder.saveBot(u, imageOf(u));
+  folder.saveBot(u, imageOf(u, wren));
+  const image = { name: PATH, image: folder.read(PATH) }, plan = await p.libraryPlan(repo, image, folder.list().identified);
   assert.deepEqual([plan.path, plan.kind, plan.visibility], [PATH, "added", "private"]);
   assert.throws(() => filesIn()); // a plan sends nothing
-  await publish(p, u);
-  assert.deepEqual(filesIn(), [PATH]);
-  assert.equal((await p.libraryPlan(u, repo, imageOf(u))).kind, "same");
+  assert.deepEqual(await stateOf(p, folder), { images: {}, others: [] });
+  await publish(p, folder, PATH);
+  assert.deepEqual(filesIn(), [PATH]); // the other one stays here
+  assert.deepEqual((await stateOf(p, folder)).images, { [PATH]: `same ${PATH}` });
+  assert.equal(folder.list().images[0]!.id, git("rev-parse", `main:${PATH}`));
 
-  writeFileSync(u.file("locations/harbor.md"), u.read("locations/harbor.md") + "\nIt smells of tar.\n");
-  await assert.rejects(p.publishImage(u, repo, imageOf(u), plan.id), /changed in the meantime/);
-  assert.equal((await publish(p, u)).kind, "changed");
-  // From another computer, the same bot of the same world is recognized.
-  assert.equal((await computer().libraryPlan(u, repo, imageOf(u))).kind, "same");
-
-  // Another name: the former file goes away.
-  const [bot] = listBots(u).bots;
-  saveBot(u, ODILE, bot!.hash, { name: "Odile" });
-  assert.equal((await publish(p, u)).was, PATH);
+  edit(u, "It smells of tar.");
+  folder.saveBot(u, imageOf(u));
+  assert.deepEqual((await stateOf(p, folder)).images, { [PATH]: `changed ${PATH}` });
+  await assert.rejects(p.publishImage(repo, image, folder.list().identified, plan.id), /changed in the meantime/);
+  assert.equal((await publish(p, folder, PATH)).kind, "changed");
+  saveBot(u, ODILE, listBots(u).bots.find((b) => b.file === ODILE)!.hash, { name: "Odile" });
+  folder.saveBot(u, imageOf(u));
+  assert.equal((await publish(p, folder, "Saltmere - Odile.png")).was, PATH);
   assert.deepEqual(filesIn(), ["Saltmere - Odile.png"]);
-  saveBot(u, ODILE, listBots(u).bots[0]!.hash, { name: "Odile Marsh" });
-  await publish(p, u);
+  saveBot(u, ODILE, listBots(u).bots.find((b) => b.file === ODILE)!.hash, { name: "Odile Marsh" });
+  folder.saveBot(u, imageOf(u));
+  await publish(p, folder, PATH);
 });
 
 test("another world with the same names never takes the place of the first", async () => {
-  const other = newWorld(), p = computer(), before = git("rev-parse", `main:${PATH}`);
-  assert.equal((await publish(p, other)).path, "Saltmere - Odile Marsh 2.png");
+  const other = newWorld(), folder = folderOf(), before = git("rev-parse", `main:${PATH}`), wren = createBot(other, "Wren / Ashby");
+  folder.saveBot(other, imageOf(other));
+  assert.equal((await publish(computer(), folder, PATH)).path, "Saltmere - Odile Marsh 2.png");
   assert.equal(git("rev-parse", `main:${PATH}`), before);
-  const wren = createBot(other, "Wren / Ashby");
   setBotImage(other, wren, PIXEL);
-  assert.equal((await publish(p, other, wren)).path, "Saltmere - Wren Ashby.png");
+  folder.saveBot(other, imageOf(other, wren));
+  assert.equal((await publish(computer(), folder, "Saltmere - Wren Ashby.png")).path, "Saltmere - Wren Ashby.png");
 });
 
-test("a library is read with git, and opened from a link, without the other files", async () => {
+test("what is only on git is shown, copied here, and taken off", async () => {
+  const folder = folderOf(), p = computer(), all = ["Saltmere - Odile Marsh 2.png", PATH, "Saltmere - Wren Ashby.png"];
+  assert.deepEqual(await stateOf(p, folder), { images: {}, others: all }); // an empty library, after version 0.4
+  const { others, ids } = await p.libraryState(repo, []);
+  for (const [path, file] of others) folder.add(path, file);
+  assert.deepEqual(await stateOf(p, folder), { images: Object.fromEntries(all.map((f) => [f, `same ${f}`])), others: [] });
+  await assert.rejects(p.removeImage(repo, PATH, "0".repeat(40)), /changed on git/);
+  await p.removeImage(repo, PATH, ids[PATH]!);
+  assert.deepEqual(filesIn(), all.filter((f) => f !== PATH));
+  assert.equal(folder.count(), 3); // still here
+  await p.removeImage(repo, PATH, ids[PATH]!); // already done
+  assert.equal((await publish(p, folder, PATH)).kind, "added");
+});
+
+test("a version from a friend does not take the place of the one that is on git", () => {
+  const at = (path: string, id: string, key = "w/odile") => ({ path, id, key });
+  const found = matchImages([at("A friend.png", "2"), at("Odile.png", "3"), at("Twin.png", "9", "~Bram\n")], [at("cards/Odile.png", "1"), at("Bram.png", "8", "~Bram\n")]);
+  assert.deepEqual([...found].map(([file, r]) => [file, r.path]), [["Odile.png", "cards/Odile.png"]]);
+});
+
+test("a library is opened from a link, without the other files", async () => {
   const work = join(dir, "work");
   execFileSync("git", ["clone", "-q", repo, work]);
   writeFileSync(join(work, "plain.png"), Buffer.from(PIXEL, "base64"));
@@ -82,7 +166,7 @@ test("a library is read with git, and opened from a link, without the other file
   execFileSync("git", ["-C", work, "commit", "-q", "-m", "More"]);
   execFileSync("git", ["-C", work, "push", "-q", "origin", "main"]);
 
-  const library = new Library(), view = library.open(await computer().libraryImages(repo));
+  const library = new Library(), view = library.open((await computer().libraryState(repo, [])).others);
   assert.deepEqual(view.images.map((i) => i.path), ["Saltmere - Odile Marsh 2.png", PATH, "Saltmere - Wren Ashby.png"]);
   assert.deepEqual(view.images[1], { path: PATH, name: "Odile Marsh", creator: "", world: "Saltmere", cards: 13, hasTree: true });
   assert.equal(readCharacter(library.image(view.id, PATH)!).world!.name, "Saltmere");
@@ -102,8 +186,8 @@ test("a library is read with git, and opened from a link, without the other file
 test("an empty library says so", async () => {
   const empty = join(dir, "empty.git");
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", empty]);
-  const images = await computer().libraryImages(empty);
-  assert.throws(() => new Library().open(images), /no image with a character/);
-  await assert.rejects(computer().libraryImages(""), /Choose a git repo/);
+  const { others } = await computer().libraryState(empty, []);
+  assert.throws(() => new Library().open(others), /no image with a character/);
+  await assert.rejects(computer().libraryState("", []), /Choose a git repo/);
   assert.ok(!readFileSync(join(DEMO, "world.yaml"), "utf8").includes("share_id"));
 });

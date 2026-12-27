@@ -1,4 +1,4 @@
-import type { CardView, Home, Preview, State, ToolSettings } from "../api.js";
+import type { CardView, Home, LibraryGit, LibraryPage, Preview, State, ToolSettings } from "../api.js";
 import type { AiContext, Suggestion } from "../core/ai.js";
 import type { Meta } from "../core/card.js";
 import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA } from "../core/bot-fields.js";
@@ -8,6 +8,7 @@ import { diffWords, type Piece } from "../core/diff.js";
 import type { TrashedWorld } from "../core/deleted.js";
 import type { InsideTo, Moved, NewCard, Placed } from "../core/edit.js";
 import type { BuildResult } from "../core/export.js";
+import type { TrashedImage } from "../core/library-folder.js";
 import type { LibraryImage, LibraryView } from "../core/library.js";
 import type { Change, LibraryPlan, PublishOptions, PublishPlan, PublishResult, Signer } from "../core/publish.js";
 import type { BotExport, SillyTavernResult } from "../core/sillytavern.js";
@@ -34,7 +35,7 @@ const LOGIC_LABELS: Record<string, string> = {
 /** Folder of the open world, from the address of the page. Empty on the start screen. */
 const worldRoot = new URLSearchParams(location.search).get("world") ?? "";
 
-let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], deleted: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "", library: "" } };
+let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], deleted: [], deletedImages: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "" } };
 let preview: Preview = { problems: [], hits: [], total: 0, entries: 0, tokens: 0 };
 let openPath: string | undefined;
 /** Whether the trash can is shown instead of a card. */
@@ -101,7 +102,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Publish to library", "library.html#publish-to-a-library"], ["Library", "library.html#open-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -344,6 +345,11 @@ function placeInAddress(): Place {
 }
 
 function placeShown(): Place {
+  const place = openPlace();
+  return libraryOpen ? { ...place, view: "library" } : place;
+}
+
+function openPlace(): Place {
   if (trashOpen) return { view: "trash" };
   if (tab === "bots") return botAt(openBot) ? { bot: openBot } : { view: "bots" };
   return cardAt(openPath) ? { card: openPath } : {};
@@ -354,9 +360,9 @@ function updateAddress() {
   const before = placeInAddress(), now = placeShown();
   if (before.card === now.card && before.bot === now.bot && before.view === now.view) return;
   const gone = (before.card !== undefined && !cardAt(before.card)) || (before.bot !== undefined && !botAt(before.bot));
-  const address = Object.entries({ world: worldRoot, ...now }).filter(([, v]) => v !== undefined)
+  const address = Object.entries({ world: worldRoot || undefined, ...now }).filter(([, v]) => v !== undefined)
     .map(([name, v]) => `${name}=${encodeURIComponent(v!).replaceAll("%2F", "/")}`).join("&");
-  history[gone ? "replaceState" : "pushState"](null, "", `/?${address}`);
+  history[gone ? "replaceState" : "pushState"](null, "", address ? `/?${address}` : "/");
 }
 
 /** Shows what the address says, or the world alone if it is no longer there. */
@@ -386,7 +392,7 @@ async function refresh(rebuild = true) {
   const after = cardAt(openPath);
   $("world-name").textContent = state.name;
   $("world").title = state.root;
-  document.title = `${state.name} · Lore Builder`;
+  if (!libraryOpen) document.title = `${state.name} · Lore Builder`;
   renderTree();
   renderBots();
   if (tab === "bots") {
@@ -1300,7 +1306,7 @@ function renderBotEditor() {
       own ? h("button", { onclick: () => select(own.path) }, "Open its card")
         : h("button", { onclick: () => void attempt(() => makeCharacter(botAt(file) ?? bot)) }, "Make a character from this bot…"),
       h("button", { onclick: () => void attempt(() => exportBot(botAt(file) ?? bot)) }, "Export bot…"),
-      h("button", { onclick: () => void attempt(() => publishToLibrary(botAt(file) ?? bot)) }, "Publish to library…"),
+      h("button", { onclick: () => void attempt(() => saveToLibrary(botAt(file) ?? bot)) }, "Save to library"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
     h("div", { className: "title" }, field("Name", name)),
     imageField(file),
@@ -1340,7 +1346,7 @@ function renderBotActions() {
 
 // --- Trash can ---
 
-const trashCount = () => state.trash.length + state.deleted.length;
+const trashCount = () => state.trash.length + state.deleted.length + state.deletedImages.length;
 const removalDate = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function showTrash() {
@@ -1363,9 +1369,9 @@ function renderTrash() {
   };
   $("editor").replaceChildren(h("div", { className: "form" },
     h("div", { className: "trash-head" }, h("h2", {}, "Trash can"),
-      h("button", { className: "remove", disabled: !trashCount(), onclick: () => void attempt(async () => { if (await emptyTrash(state.deleted)) await refresh(); }) }, "Empty trash can")),
+      h("button", { className: "remove", disabled: !trashCount(), onclick: () => void attempt(async () => { if (await emptyTrash(state.deleted, state.deletedImages)) await refresh(); }) }, "Empty trash can")),
     h("p", { className: "hint" }, "What is in the trash can is never exported."),
-    h("div", {}, ...state.deleted.map(trashedWorld), ...state.trash.map((t) => h("div", { className: "trashed" },
+    h("div", {}, ...state.deleted.map(trashedWorld), ...state.deletedImages.map(trashedImage), ...state.trash.map((t) => h("div", { className: "trashed" },
       h("div", {}, t.name, h("small", {}, `${origin(t)}${t.inside ? `, with ${countOf(t.inside, "card")} inside` : ""}, removed ${removalDate(t.removedAt)}`)),
       t.kind !== "text" && h("button", { ariaLabel: `Restore ${t.name}`, onclick: () => void attempt(() => restore(t)) }, "Restore"))),
       !trashCount() && h("p", { className: "empty" }, "The trash can is empty."))));
@@ -1374,6 +1380,17 @@ function renderTrash() {
 const trashedWorld = ({ name, folder, removedAt }: TrashedWorld) => h("div", { className: "trashed" },
   h("div", { title: folder }, name, h("small", {}, `world, removed ${removalDate(removedAt)}`)),
   h("button", { type: "button", ariaLabel: `Restore ${name}`, onclick: () => void attempt(async () => openInPage((await api<{ root: string }>("world/restore", { folder })).root)) }, "Restore"));
+
+const trashedImage = ({ name, item, removedAt }: TrashedImage) => h("div", { className: "trashed" },
+  h("div", {}, name, h("small", {}, `image of the library, removed ${removalDate(removedAt)}`)),
+  h("button", { type: "button", ariaLabel: `Restore the image ${name}`, onclick: () => void attempt(async () => {
+    dismiss();
+    await api("library/restore", { item });
+    if (libraryOpen) await loadLibrary();
+    else if (worldOpen()) await refresh();
+    else await showHome();
+    toast(`${name} is back in your library`);
+  }) }, "Restore"));
 
 async function restore(item: Trashed) {
   if (item.kind === "bot") {
@@ -1388,15 +1405,16 @@ async function restore(item: Trashed) {
     : `${item.name} is in ${isDraft(path) ? "the drafts" : "the inbox"}: ${parentOf(item.path) && !cardAt(parentOf(item.path)) ? "the card that contained it is gone" : "its place is taken"}`);
 }
 
-/** Erases what the trash can shows: the deleted worlds and, when a world is open, what was removed from it. False if the user cancels. */
-async function emptyTrash(worlds: TrashedWorld[]): Promise<boolean> {
+/** Erases what the trash can shows: the deleted worlds, the images removed from the library and, when a world is open, what was removed from it. False if the user cancels. */
+async function emptyTrash(worlds: TrashedWorld[], images: TrashedImage[]): Promise<boolean> {
   const count = (kind: Trashed["kind"], word: string) => { const n = state.trash.filter((t) => t.kind === kind).length; return n ? [countOf(n, word)] : []; };
-  const all = [...(worlds.length ? [countOf(worlds.length, "world")] : []), ...count("card", "card"), ...count("bot", "bot"), ...count("text", "text")];
+  const all = [...(worlds.length ? [countOf(worlds.length, "world")] : []), ...count("card", "card"), ...count("bot", "bot"), ...count("text", "text"), ...(images.length ? [countOf(images.length, "image")] : [])];
   if (!await choose("Empty the trash can?", [{ label: "Delete for good", value: true, className: "remove" }],
     h("p", {}, `${listed(all)} will be erased from your computer. This cannot be undone.`),
     worlds.length > 0 && h("p", {}, "A world goes with its cards, its bots and its backups:"), worlds.length > 0 && messageList(worlds.map((w) => w.name)),
     h("p", { className: "hint" }, "JanitorAI and SillyTavern do not change."))) return false;
   if (worlds.length) await api("world/erase", { folders: worlds.map((w) => w.folder) });
+  if (images.length) await api("library/empty-trash", {});
   if (state.trash.length) await api("empty-trash", {});
   toast("The trash can is empty");
   return true;
@@ -1785,14 +1803,7 @@ async function getOne(link: string, folder: string) {
   if ("root" in got) openInPage(got.root);
 }
 
-async function openLibrary() {
-  toast("Opening your library…");
-  const library = await api<LibraryView>("tool/library", {});
-  toast("");
-  await showLibrary(library);
-}
-
-/** The images of a library. A click shows what is inside, like a file dropped on the page. */
+/** The images in the library of someone else. A click shows what is inside, like a file dropped on the page. */
 async function showLibrary({ id, images }: LibraryView, worlds: { folder: string; name: string }[] = [], getFolder = async (_: string) => {}) {
   const url = (image: LibraryImage) => `/api/library/image?${new URLSearchParams({ id, path: image.path })}`;
   const search = h("input", { type: "search", placeholder: "Find a character, a world or an author", ariaLabel: "Find a character, a world or an author" });
@@ -1827,30 +1838,244 @@ async function showLibrary({ id, images }: LibraryView, worlds: { folder: string
   }
 }
 
-/** Sends the image of a bot, with its world inside, to the library. */
-async function publishToLibrary(bot: Bot) {
-  const title = `Publish to library: ${botName(bot)}`, { file } = bot;
-  if (!state.ai.canSetUp) return void await ask(title, "OK", h("p", {}, "A bot can only be published from the computer that runs Lore Builder."));
-  if (bot.image === undefined) return void await ask(title, "OK", h("p", {}, "Give this bot an image first: in a library, the image holds everything. Drop one on the form of the bot."));
-  if (!state.git.library) {
-    if (await choose(title, [{ label: "Choose a repo", value: true }, { label: "Not now", value: false }],
-      h("p", {}, "A library is a git repo with images. Each one has a bot and its whole world inside, and Lore Builder shows them all in a grid."),
-      h("p", {}, "This is for those who know git a little: it must be installed on this computer, and you create the repo yourself."))) await openSettings("Git");
-    return;
+// --- The library of this computer ---
+
+/** Whether the library is shown instead of the world, or of the start screen. The world stays open behind it. */
+let libraryOpen = false;
+let shelf: LibraryPage | undefined;
+/** What is on git. Undefined until it is known. */
+let shelfGit: LibraryGit | undefined;
+let shelfError = "", shelfSearch = "", shelfLoads = 0;
+
+type Stored = LibraryPage["images"][number];
+type Remote = LibraryGit["others"]["images"][number];
+const storedUrl = (image: Stored) => `/api/library/file?${new URLSearchParams({ file: image.path, id: image.id })}`;
+const remoteUrl = (id: string, image: { path: string }) => `/api/library/image?${new URLSearchParams({ id, path: image.path })}`;
+const fileTitle = (path: string) => path.replace(/^.*\//, "").replace(/\.png$/i, "");
+
+async function openLibrary() {
+  if (document.body.classList.contains("in-settings")) closeSettings();
+  libraryOpen = true;
+  updateAddress();
+  await showLibraryPage();
+}
+
+/** Back to what was open before. */
+function closeLibrary() {
+  if (!libraryOpen) return;
+  hideLibrary();
+  updateAddress();
+}
+
+function hideLibrary() {
+  libraryOpen = false;
+  shelfLoads++; // an answer that is still to come is for nobody
+  document.body.classList.remove("in-library");
+  $("library").hidden = true;
+  $("library").replaceChildren();
+  document.title = worldOpen() ? `${state.name} · Lore Builder` : "Lore Builder";
+  void attempt(async () => { if (worldOpen()) await refresh(); else await showHome(); }); // the trash can may have changed
+}
+
+function showLibraryFromAddress() {
+  if (placeInAddress().view === "library") {
+    libraryOpen = true;
+    void attempt(showLibraryPage);
+  } else if (libraryOpen) hideLibrary();
+}
+
+async function showLibraryPage() {
+  document.body.classList.add("in-library");
+  $("library").hidden = false;
+  document.title = "My library · Lore Builder";
+  $("library-back").textContent = worldOpen() ? `← Back to ${state.name}` : "← Back to the start screen";
+  $("library-back").onclick = closeLibrary;
+  await loadLibrary();
+}
+
+/** Reads the folder, then asks git, which can take a while. */
+async function loadLibrary() {
+  const turn = ++shelfLoads;
+  const next = await api<LibraryPage>("library");
+  if (turn !== shelfLoads) return;
+  if (next.repo !== shelf?.repo) shelfGit = undefined;
+  shelf = next;
+  shelfError = "";
+  renderLibrary();
+  if (!shelf.repo || !shelf.isHere) return;
+  try {
+    const git = await api<LibraryGit>("library/git", {});
+    if (turn !== shelfLoads) return;
+    shelfGit = git;
+  } catch (e) {
+    if (turn !== shelfLoads) return;
+    shelfGit = undefined;
+    shelfError = (e as Error).message;
   }
-  if (!await settleUnsaved("Go on without them", "Only what is saved is published. These changes are not:")) return;
-  const card = ownCardOf(bot), off = state.cards.filter((c) => isOff(c) || isDraft(c.path)).length;
+  renderLibrary();
+}
+
+function renderLibrary() {
+  if (!shelf || !libraryOpen) return;
+  const { images, others, trashed, repo, isHere, folder } = shelf, git = repo ? shelfGit : undefined, page = $("library"), top = page.scrollTop;
+  const away = git?.others.images ?? [], wasSearching = document.activeElement?.id === "library-search";
+  const none = h("p", { className: "hint", hidden: true }, "Nothing has this name.");
+  const search = h("input", { id: "library-search", type: "search", value: shelfSearch, placeholder: "Find a character, a world or an author", ariaLabel: "Find a character, a world or an author" });
+  const tile = (image: LibraryImage, url: string, isAway: boolean, ...tools: Child[]) => ({
+    words: `${image.name} ${image.world} ${image.creator} ${image.path}`.toLowerCase(),
+    element: h("div", { className: `stored${isAway ? " elsewhere" : ""}` },
+      h("button", { className: "library-image", title: `${image.path}: see what is inside`, onclick: () => void attempt(() => lookInside(url)) },
+        h("img", { src: url, alt: "", loading: "lazy" }), h("strong", {}, image.name),
+        h("small", {}, image.world ? `${image.world}, ${countOf(image.cards, "card")}${image.hasTree ? "" : ", no tree"}` : "No lorebook"),
+        image.creator && h("small", {}, `By ${image.creator}`), isAway && h("small", {}, "Only on git")),
+      h("div", { className: "stored-tools" }, ...tools)),
+  });
+  const tool = (label: Child, title: string, action: () => Promise<void>, className = "") => h("button", { title, ariaLabel: title, className, onclick: () => void attempt(action) }, label);
+  const tiles = [
+    ...images.map((image) => {
+      const there = git?.images[image.path], name = fileTitle(image.path);
+      return tile(image, storedUrl(image), false,
+        git && (!there ? tool("+ Publish", `${name}: not on git. Publish it`, () => publishImage(image))
+          : there.isSame ? tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
+          : tool("↑ Update", `${name}: changed since it was sent. Publish it again`, () => publishImage(image), "changed")),
+        tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
+    }),
+    ...away.map((image) => tile(image, remoteUrl(git!.others.id, image), true,
+      tool("↓ Copy here", `${image.path}: only on git. Copy it to this computer`, () => copyHere([image])),
+      tool(trashIcon(), `Take ${image.path} off git`, () => takeOffGit(image, image)))),
+  ];
+  const filter = () => {
+    shelfSearch = search.value;
+    for (const { words, element } of tiles) element.hidden = !words.includes(shelfSearch.trim().toLowerCase());
+    none.hidden = !tiles.length || tiles.some((b) => !b.element.hidden);
+  };
+  search.oninput = filter;
+  filter();
+  const fresh = images.filter((i) => git && !git.images[i.path]).length, changed = Object.values(git?.images ?? {}).filter((i) => !i.isSame).length;
+  const parts: Child[] = [
+    h("div", { className: "library-tools" }, h("h2", {}, `My library: ${countOf(images.length, "image")}`),
+      images.length + away.length > 8 || shelfSearch ? search : undefined,
+      isHere && h("button", { onclick: () => void attempt(() => api("tool/folder", { of: "library" })) }, "Open the folder"),
+      trashed > 0 && h("button", { onclick: () => {
+        if (!worldOpen()) return void attempt(worldTrash);
+        hideLibrary();
+        showTrash();
+      } }, `Trash can (${trashed})`)),
+    h("p", { className: "hint" }, "Each image holds a character, often with its whole world. They stay on this computer. Drop here the PNG that someone sent you, or put it in the folder."),
+    ...(!isHere ? [] : !repo ? [h("p", { className: "hint" }, "Do you know git? ", h("button", { className: "link", onclick: () => void attempt(() => openSettings("Git")) }, h("u", {}, "Choose a repo")), " to publish some of these images.")]
+      : shelfError ? [h("div", { className: "banner" }, h("p", {}, `Your images are here, but the repo cannot be read. ${shelfError}`), h("button", { onclick: () => void attempt(loadLibrary) }, "Try again"), h("button", { onclick: () => void attempt(() => openSettings("Git")) }, "Settings"))]
+      : !git ? [h("p", { role: "status" }, "Looking at what is on git…")]
+      : [h("p", {}, h("strong", {}, visibilityLabel(git.visibility)), ` · ${git.repo} `, git.web !== undefined && h("a", { href: git.web, target: "_blank", rel: "noreferrer" }, "Open"),
+        ` · ${[fresh && `${fresh} not on git`, changed && `${changed} changed since`, away.length && `${away.length} only on git`].filter(Boolean).join(", ") || "all of them are there"}`),
+      ...(away.length > 1 ? [h("div", {}, h("button", { onclick: () => void attempt(() => copyHere(away)) }, `Copy the ${away.length} that are only on git here`))] : [])]),
+    tiles.length ? h("div", { className: "library" }, ...tiles.map((b) => b.element)) : h("p", { className: "empty" }, "No image yet. In the Bots tab of a world, open a bot that has an image, and click Save to library."),
+    none,
+    others.length > 0 && h("details", {}, h("summary", {}, `${countOf(others.length, "other image")} in the folder, without a character that can be read`), messageList(others)),
+    h("div", { className: "path" }, folder),
+  ];
+  page.replaceChildren(...parts.filter((c) => c !== false && c !== undefined));
+  page.scrollTop = top;
+  if (wasSearching) search.focus();
+}
+
+const visibilityLabel = (visibility: LibraryPlan["visibility"]) => visibility === "public" ? "🌍 Public" : visibility === "private" ? "🔒 Private" : "❔ Public or private: check it on its site";
+
+/** Like a file dropped on the page. */
+async function lookInside(url: string) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error((await res.json()).error);
+  await importCharacter(await res.blob());
+}
+
+async function addToLibrary(files: File[]) {
+  let added = 0, name = "";
+  try {
+    for (const file of files) {
+      if (file.size > MAX_FILE) throw new Error(`${file.name} is too large, the limit is 14 MB.`);
+      const done = await api<{ file: string; isNew: boolean }>("library/add", { name: file.name, data: await base64Of(file) });
+      name = fileTitle(done.file);
+      if (done.isNew) added++;
+    }
+  } finally { await loadLibrary(); }
+  toast(added === 1 ? "The image was added to your library" : added ? `${added} images were added to your library` : files.length === 1 ? `Already there, as ${name}` : "They are already there");
+}
+
+async function copyHere(images: Remote[]) {
+  const { id } = shelfGit!.others;
+  try { for (const { path } of images) await api("library/copy", { id, path }); }
+  finally { await loadLibrary(); }
+  toast(images.length === 1 ? `${fileTitle(images[0]!.path)} is on this computer too` : `${images.length} images are on this computer too`);
+}
+
+/** Puts the image of a bot, with its world inside, in the library. Nothing is sent. */
+async function saveToLibrary(bot: Bot) {
+  const title = `Save to library: ${botName(bot)}`;
+  if (bot.image === undefined) return void await ask(title, "OK", h("p", {}, "Give this bot an image first: in a library, the image holds everything. Drop one on the form of the bot."));
+  if (!await settleUnsaved("Go on without them", "Only what is saved goes to the library. These changes do not:")) return;
+  const card = ownCardOf(bot), off = state.cards.filter((c) => isOff(c) || isDraft(c.path)).length, withOff = h("input", { type: "checkbox" });
   const own = card && withoutEmptyHeadings(card.body).trim() ? card.path : undefined;
-  let withOff = false, message = "", isSigning = false;
+  if (off && !await ask(title, "Save", h("p", {}, "The image gets the bot and its world."), h("label", { className: "checkbox" }, withOff, `Include the drafts and the cards that are off (${off})`))) return;
+  const { file, kind } = await api<{ file: string; kind: "added" | "changed" | "same" }>("library/save", { file: bot.file, withOff: withOff.checked, ...(own && { ownCard: own }) });
+  toast(kind === "same" ? `Your library already has ${fileTitle(file)}, as it is now` : kind === "added" ? `${fileTitle(file)} is in your library` : `${fileTitle(file)} is up to date in your library`);
+}
+
+const historyNote = (visibility: LibraryPlan["visibility"]) => h("p", { className: "hint" }, `The repo keeps it in its history${visibility === "private" ? "" : ", where others can still find it"}.`);
+
+/** Runs a change of the repo, after the name and email of who signs it if git does not know them. Undefined if the user cancels. */
+async function signed<T>(title: string, signer: Signer | undefined, run: () => Promise<T>): Promise<T | undefined> {
+  let message = "", isSigning = !signer;
   for (;;) {
-    toast("Looking at the library…");
-    const body = { file, withOff, ...(own && { ownCard: own }) };
+    if (isSigning) {
+      const fields = signerFields(signer ?? { name: "", email: "" });
+      if (!await ask(title, "Sign with these", h("p", {}, "Who signs the changes? The readers of the repo see it."), message !== "" && h("p", { className: "form-error", role: "alert" }, message), ...fields.content)) return undefined;
+      try { await api("tool/git", fields.values()); } catch (e) { message = (e as Error).message; continue; }
+    }
+    try { return await run(); }
+    catch (e) {
+      if (!(e instanceof ApiError && e.reason === "email")) throw e;
+      message = e.message;
+      isSigning = true;
+    } finally { toast(""); }
+  }
+}
+
+async function takeOffGit(image: LibraryImage, { path, id }: { path: string; id: string }) {
+  const { visibility, signer } = shelfGit!, title = `Take off git: ${fileTitle(path)}`, isHere = shelf!.images.some((i) => i === image);
+  if (!await choose(title, [{ label: "Take off git", value: true, className: "remove" }],
+    h("p", {}, isHere ? "The image leaves the repo. It stays in your library, on this computer." : "The image leaves the repo. It is not on this computer: copy it here first if you want to keep it."),
+    historyNote(visibility))) return;
+  const done = await signed(title, signer, async () => { toast("Taking it off git…"); await api("library/take-off", { path, id }); return true; });
+  if (!done) return;
+  await loadLibrary();
+  toast(`${fileTitle(path)} is no longer on git`);
+}
+
+async function removeImage(image: Stored) {
+  const there = shelfGit?.images[image.path], name = fileTitle(image.path), title = `Remove image: ${name}`, alsoGit = h("input", { type: "checkbox" });
+  if (!await choose(title, [{ label: "Remove", value: true, className: "remove" }],
+    h("p", {}, "It goes to the trash can, where you can restore it. Your worlds do not change."),
+    there && h("label", { className: "checkbox" }, alsoGit, "Also take it off git"), there && historyNote(shelfGit!.visibility),
+    Boolean(shelf!.repo) && !shelfGit && h("p", { className: "hint" }, "What is on git is not known now, so it does not change there."))) return;
+  if (there && alsoGit.checked) {
+    const done = await signed(title, shelfGit!.signer, async () => { toast("Taking it off git…"); await api("library/take-off", there); return true; });
+    if (!done) return;
+  }
+  await api("library/remove", { file: image.path });
+  await loadLibrary();
+  toast(`${name} is in the trash can${there && alsoGit.checked ? ", and no longer on git" : ""}`);
+}
+
+/** Shows what goes out, then sends an image of the library to its repo. */
+async function publishImage(image: Stored) {
+  const title = `Publish image: ${fileTitle(image.path)}`, { path: file } = image;
+  let message = "", isSigning = false;
+  for (;;) {
+    toast("Looking at what goes out…");
     let plan: LibraryPlan & { inside: CharacterView };
-    try { plan = await api("library/plan", body); } finally { toast(""); }
+    try { plan = await api("library/plan", { file }); } finally { toast(""); }
     const { visibility, kind, path, was, signer, inside, web, repo, size } = plan;
     let again = false;
     const reload = () => { again = true; dismiss(); };
-    const drafts = h("input", { type: "checkbox", checked: withOff, onchange: () => { withOff = drafts.checked; reload(); } });
     const fields = signerFields(signer ?? { name: "", email: "" }), why = h("p", { className: "form-error", role: "alert" });
     const saveSigner = () => void (async () => {
       try { await api("tool/git", fields.values()); } catch (e) { why.textContent = (e as Error).message; return; }
@@ -1859,29 +2084,33 @@ async function publishToLibrary(bot: Bot) {
       reload();
     })();
     const isDone = kind === "same" && !was, canSend = !isDone && !(isSigning || !signer);
-    const answer = await choose(title, canSend ? [{ label: "Publish", value: true }] : [{ label: "Close", value: false }],
+    const there = shelfGit?.images[file];
+    const answer = await choose<boolean | "off">(title, canSend ? [{ label: "Publish", value: true }, ...(there ? [{ label: "Take off git…", value: "off" as const }] : [])] : [{ label: "Close", value: false }],
       message !== "" && h("p", { className: "form-error", role: "alert" }, message),
-      h("p", {}, h("strong", {}, visibility === "public" ? "🌍 Public" : visibility === "private" ? "🔒 Private" : "❔ Public or private: check it on its site"), ` · ${repo} `, web !== undefined && h("a", { href: web, target: "_blank", rel: "noreferrer" }, "Open")),
+      h("p", {}, h("strong", {}, visibilityLabel(visibility)), ` · ${repo} `, web !== undefined && h("a", { href: web, target: "_blank", rel: "noreferrer" }, "Open")),
       visibility !== "private" && h("p", { className: "banner" }, `${visibility === "public" ? "Anyone" : "If this repo is public, anyone"} can take this image and read everything inside. It stays in the history of the repo, even if you remove it later. Only publish an image that you have the right to share.`),
-      h("div", { className: "found" }, h("img", { src: imageUrl(bot), alt: `Image of ${botName(bot)}` }), h("div", {},
+      !image.isOurs && h("p", { className: "banner" }, "This file was not saved from one of your worlds on this computer. If it comes from someone else, ask them before you publish it."),
+      h("div", { className: "found" }, h("img", { src: storedUrl(image), alt: `Image of ${image.name}` }), h("div", {},
         h("p", {}, h("strong", {}, path)),
-        h("p", {}, isDone ? "The library already has this image, as it is now." : kind === "added" ? "New in the library." : "Replaces the version of this bot that is there."),
+        h("p", {}, isDone ? "It is already on git, as it is now." : kind === "added" ? "New on git." : kind === "same" ? "The same image, with a new name." : "Replaces the version that is on git."),
         was !== undefined && h("p", {}, `It was named ${was}.`),
         h("p", { className: "hint" }, `${Math.max(1, Math.round(size / 1000))} kB`))),
-      h("p", {}, `Inside: the bot, and the world ${inside.world ?? state.name} with ${countOf(inside.cards.length, "card")}. Your other bots stay here.`),
-      h("details", {}, h("summary", {}, "See the cards"), messageList(inside.cards.map((c) => c.name + (c.isOff ? " (draft or off)" : "")))),
-      inside.persona !== "" && h("details", { open: true }, h("summary", {}, "Your recommended persona is inside too"), h("pre", {}, inside.persona)),
+      h("p", {}, inside.world !== undefined ? `Inside: the bot, and the world ${inside.world} with ${countOf(inside.cards.length, "card")}.`
+        : inside.cards.length ? `Inside: the character, and a lorebook of ${countOf(inside.cards.length, "card")}.` : "Inside: the character, without a lorebook."),
+      inside.cards.length > 0 && h("details", {}, h("summary", {}, "See the cards"), messageList(inside.cards.map((c) => c.name + (c.isOff ? " (draft or off)" : "")))),
+      inside.persona !== "" && h("details", { open: true }, h("summary", {}, "The recommended persona is inside too"), h("pre", {}, inside.persona)),
       inside.notes !== "" && h("details", {}, h("summary", {}, "Creator’s notes"), h("pre", {}, inside.notes)),
-      off > 0 && h("label", { className: "checkbox" }, drafts, `Include the drafts and the cards that are off (${off})`),
       !isDone && (canSend
         ? h("p", {}, "Signed ", h("strong", {}, `${signer!.name} <${signer!.email}>`), " ", h("button", { type: "button", onclick: () => { isSigning = true; reload(); } }, "Change…"))
         : h("fieldset", {}, h("legend", {}, "Who signs the changes"), why, ...fields.content, h("button", { type: "button", onclick: saveSigner }, "Sign with these"))));
     if (again) continue;
-    if (!answer) return;
+    if (answer === "off") return takeOffGit(image, there!);
+    if (!answer) return isDone ? loadLibrary() : undefined;
     toast("Publishing…");
     try {
-      await api("library/publish", { ...body, id: plan.id });
-      return toast(`${botName(bot)} is in the library`);
+      await api("library/publish", { file, id: plan.id });
+      await loadLibrary();
+      return toast(`${fileTitle(path)} is on git`);
     } catch (e) {
       toast("");
       message = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message;
@@ -1928,6 +2157,7 @@ async function importCharacter(file: Blob): Promise<boolean> {
   const places = [
     ...(!worldOpen() ? [] : [place(`${state.name}, the open world`, here ? differ(here) : cards.length ? "The bot and, if you want, its cards. Nothing that is there changes." : "The bot is added. Nothing that is there changes.", async () => {
       const added = await addTo(state.root, lore.checked);
+      closeLibrary();
       await refresh();
       selectBot(added.file);
       toast(`${name} was added${added.cards ? `, with ${countOf(added.cards, "card")}` : ""}.`);
@@ -2072,14 +2302,16 @@ async function deleteWorld() {
   }, "remove");
 }
 
-/** The trash can when no world is open: only the worlds are in it. */
+/** The trash can when no world is open: only the worlds and the images of the library are in it. */
 async function worldTrash() {
-  const { deleted } = await api<Home>("home");
-  const wantsEmpty = await choose("Trash can", [{ label: "Close", value: false }, ...(deleted.length ? [{ label: "Empty trash can", value: true, className: "remove" }] : [])],
-    !deleted.length && h("p", {}, "The trash can is empty."),
-    deleted.length > 0 && h("p", { className: "hint" }, "The cards and bots that you removed are in the trash can of their world: open it to see them."),
-    ...deleted.map(trashedWorld));
-  if (wantsEmpty && await emptyTrash(deleted)) await showHome();
+  const { deleted, deletedImages } = await api<Home>("home"), hasSome = deleted.length + deletedImages.length > 0;
+  const wantsEmpty = await choose("Trash can", [{ label: "Close", value: false }, ...(hasSome ? [{ label: "Empty trash can", value: true, className: "remove" }] : [])],
+    !hasSome && h("p", {}, "The trash can is empty."),
+    hasSome && h("p", { className: "hint" }, "The cards and bots that you removed are in the trash can of their world: open it to see them."),
+    ...deleted.map(trashedWorld), ...deletedImages.map(trashedImage));
+  if (!wantsEmpty || !await emptyTrash(deleted, deletedImages)) return;
+  if (libraryOpen) await loadLibrary();
+  else await showHome();
 }
 
 const countOf = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -2107,7 +2339,8 @@ function submenu(label: string, ...items: HTMLElement[]): HTMLElement[] {
   return [button, content];
 }
 
-function renderFileMenu({ recent, deleted }: Pick<Home, "recent" | "deleted">) {
+function renderFileMenu({ recent, deleted, deletedImages }: Pick<Home, "recent" | "deleted" | "deletedImages">) {
+  const removed = deleted.length + deletedImages.length;
   const others = recent.filter((w) => w.root !== state.root);
   $("file-menu").replaceChildren(
     menuItem("New world…", newWorld), menuItem("Open world…", openWorld),
@@ -2115,14 +2348,12 @@ function renderFileMenu({ recent, deleted }: Pick<Home, "recent" | "deleted">) {
     menuItem("Explore the demo world", openDemo),
     ...(worldOpen() ? [menuItem("Close current world", closeWorld)] : []),
     h("hr"),
-    ...(worldOpen() ? [] : [menuItem(`Trash can${deleted.length ? ` (${deleted.length})` : ""}`, worldTrash)]),
+    ...(worldOpen() ? [] : [menuItem(`Trash can${removed ? ` (${removed})` : ""}`, worldTrash)]),
     menuItem("Settings…", () => openSettings()));
 }
 
-function renderLibraryMenu(library: string) {
-  const mine = menuItem("My library…", library ? openLibrary : () => openSettings("Git"), library ? "" : "To set up in Settings, Git");
-  mine.classList.toggle("dimmed", !library);
-  $("library-menu").replaceChildren(mine, menuItem("Get a world from a link…", getWorld), menuItem("Import from an image…", importImage));
+function renderLibraryMenu() {
+  $("library-menu").replaceChildren(menuItem("My library…", openLibrary), menuItem("Get a world from a link…", getWorld), menuItem("Import from an image…", importImage));
 }
 
 function renderWorldMenu() {
@@ -2133,9 +2364,9 @@ function renderWorldMenu() {
 }
 
 /** What the menus show, as of the last time one was opened. */
-let lastHome: Pick<Home, "recent" | "deleted" | "library"> = { recent: [], deleted: [], library: "" };
+let lastHome: Pick<Home, "recent" | "deleted" | "deletedImages"> = { recent: [], deleted: [], deletedImages: [] };
 const MENU_CONTENT: Record<string, () => void> = {
-  "file-menu": () => renderFileMenu(lastHome), "library-menu": () => renderLibraryMenu(lastHome.library), "world-menu": renderWorldMenu,
+  "file-menu": () => renderFileMenu(lastHome), "library-menu": renderLibraryMenu, "world-menu": renderWorldMenu,
 };
 
 for (const menu of document.querySelectorAll<HTMLElement>(".menu")) {
@@ -2183,7 +2414,7 @@ const worldOpen = () => state.root !== "";
 async function showHome() {
   document.body.classList.add("no-world");
   document.title = "Lore Builder";
-  const { recent, deleted, library } = await api<Home>("home");
+  const { recent, deleted, deletedImages, images } = await api<Home>("home");
   $("home").replaceChildren(
     h("h2", {}, "Lore Builder"),
     h("p", {}, "Write your lorebook card by card, for JanitorAI or SillyTavern. Your worlds stay in folders on your computer."),
@@ -2193,14 +2424,14 @@ async function showHome() {
       h("small", {}, "One that someone published on GitHub.")),
     h("button", { className: "big", onclick: () => void attempt(importImage) }, "Import from an image",
       h("small", {}, "The PNG of a character, with its world or its lorebook inside.")),
-    ...(library ? [h("button", { className: "big", onclick: () => void attempt(openLibrary) }, "Open my library",
-      h("small", {}, "The images that you published, each with its world inside."))] : []),
+    ...(images ? [h("button", { className: "big", onclick: () => void attempt(openLibrary) }, "Open my library",
+      h("small", {}, `${countOf(images, "image")} on this computer, each with what it holds.`))] : []),
     h("button", { className: "big", onclick: () => void attempt(openDemo) }, "Explore the demo world",
       h("small", {}, "A small finished world. You get your own copy, so try anything.")),
     ...(recent.length ? [h("h3", {}, "Recent worlds")] : []),
     ...recent.map((w) => h("button", { className: "recent", onclick: () => openInPage(w.root) }, w.name,
       h("small", {}, `${editedOn(w)} · ${w.root}`))),
-    ...(deleted.length ? [h("button", { onclick: () => void attempt(worldTrash) }, `Trash can (${deleted.length})`)] : []));
+    ...(deleted.length + deletedImages.length ? [h("button", { onclick: () => void attempt(worldTrash) }, `Trash can (${deleted.length + deletedImages.length})`)] : []));
   $("home").hidden = false;
 }
 
@@ -2475,6 +2706,7 @@ function closeSettings() {
   document.body.classList.remove("in-settings");
   $("settings").hidden = true;
   $("settings").replaceChildren();
+  if (libraryOpen) void attempt(loadLibrary); // it may have a repo now
   if (worldOpen()) void attempt(async () => { await refresh(); renderEditor(); }); // AI may be ready now
 }
 
@@ -2587,7 +2819,7 @@ function gitSettings(settings: ToolSettings): Child[] {
     h("div", { className: "field" }, field("Git repo for your worlds", repo),
       h("p", { className: "hint" }, "Each world goes to its own folder in this repo. A repo is public or private as a whole, so a private one is safer here. To share a world, give it its own repo: World settings…, in the menu of the world.")),
     h("div", { className: "field" }, field("Git repo for your library of images", library),
-      h("p", { className: "hint" }, "“Publish to library…”, on a bot, sends its image there, with the whole world inside. It can be another repo than the one above: for example a public library, and private worlds.")),
+      h("p", { className: "hint" }, "With one, My library, in the Library menu, shows which images are on git, and publishes the ones that you choose, each with its whole world inside. It can be another repo than the one above: for example a public library, and private worlds.")),
     h("p", { className: "hint" }, "Create the repo first, on GitHub or any other host. Lore Builder uses the git of this computer and the way it already signs in, with an SSH key or over https. It never sees your password."),
     h("fieldset", {}, h("legend", {}, "Who signs what you publish"),
       h("p", {}, "Leave a field empty to use the one of git, shown in grey."), ...signer.content),
@@ -2645,8 +2877,9 @@ document.addEventListener("dragover", (e) => {
 for (const type of ["dragleave", "drop"] as const) document.addEventListener(type, () => $("editor").classList.remove("dropping"));
 /** On the form of a bot, a file becomes its image. Anywhere else, it is a character to import. */
 document.addEventListener("drop", (e) => {
-  const file = botForm?.file, dropped = e.dataTransfer?.files[0], isForm = worldOpen() && $("editor").contains(e.target as Node) && !document.body.classList.contains("in-settings");
+  const file = botForm?.file, dropped = e.dataTransfer?.files[0], isForm = worldOpen() && $("editor").contains(e.target as Node) && !libraryOpen && !document.body.classList.contains("in-settings");
   if (!dropped) return;
+  if (libraryOpen && !document.body.classList.contains("in-settings") && /\.png$/i.test(dropped.name)) return void attempt(() => addToLibrary([...e.dataTransfer!.files].filter((f) => /\.png$/i.test(f.name))));
   if (isForm && file && tab === "bots" && !trashOpen) void attempt(() => setImage(file, dropped));
   else if (/\.(png|json)$/i.test(dropped.name)) void attempt(async () => { await importCharacter(dropped); });
 });
@@ -2664,14 +2897,15 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void attempt(() => (tab === "bots" ? saveBot() : saveOpen())); }
 });
 window.addEventListener("popstate", () => {
-  if (!worldOpen()) return;
+  if (libraryOpen !== (placeInAddress().view === "library")) dismiss();
   if (document.body.classList.contains("in-settings")) closeSettings();
-  showAddress();
+  showLibraryFromAddress();
+  if (worldOpen()) showAddress();
 });
 window.addEventListener("beforeunload", (e) => { if (drafts.size || botDrafts.size) e.preventDefault(); });
 
 async function openPage() {
-  if (!worldRoot) return showHome();
+  if (!worldRoot) { await showHome(); return showLibraryFromAddress(); }
   let backup: string | undefined;
   try { ({ backup } = await api<State>("state?opening")); }
   catch (e) {
@@ -2680,9 +2914,12 @@ async function openPage() {
     return toast(e.message);
   }
   document.querySelector("main")!.hidden = false;
+  libraryOpen = placeInAddress().view === "library"; // before the address is written again
+  document.body.classList.toggle("in-library", libraryOpen);
   state = await api<State>("state");
   showAddress();
   await refresh();
+  showLibraryFromAddress();
   const events = new EventSource(`/api/events?world=${encodeURIComponent(worldRoot)}`);
   events.onmessage = () => { $("connection").textContent = ""; void attempt(() => refresh()); };
   stopWatching = () => events.close();

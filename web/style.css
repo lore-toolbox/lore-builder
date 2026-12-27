@@ -45,6 +45,10 @@ header { background: var(--panel); border-bottom: 1px solid var(--line); }
 #world-bar h1 { flex: 1; min-width: 0; }
 h1 button { font-weight: 600; border-color: transparent; padding: 4px 8px; margin-left: -8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 body.no-world #world-bar { display: none; }
+#library-bar { display: none; padding: 6px 16px; border-top: 1px solid var(--line); }
+#library-bar button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+body.in-library:not(.in-settings) #library-bar { display: block; }
+body.in-library main, body.in-library #home, body.in-library #world-bar, body.in-settings #library { display: none; }
 
 /* Its place is set when it opens, under its button. */
 .menu { inset: auto; margin: 0; padding: 6px; width: 290px; max-height: 80vh; overflow-y: auto; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
@@ -266,7 +270,7 @@ a.button { color: inherit; text-decoration: none; background: var(--panel); bord
 a.button:hover { border-color: var(--accent); }
 dialog .help { position: absolute; top: 20px; right: 20px; font-size: 13px; color: var(--accent); }
 #home .big { white-space: normal; }
-dialog a, #settings a { color: var(--accent); }
+dialog a, #settings a, #library a { color: var(--accent); }
 
 /* What is inside an image, before the import */
 .found { display: flex; gap: 12px; align-items: flex-start; }
@@ -287,3 +291,23 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .library-image img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; margin-bottom: 6px; background: var(--soft); }
 .library-image strong, .library-image small { padding: 0 8px; }
 .library-image small { color: var(--muted); }
+
+/* The library of this computer, a page of its own */
+#library { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+#library h2 { font-size: 18px; margin: 0; }
+#library p { margin: 0; overflow-wrap: anywhere; }
+#library > * { flex: none; }
+#library .hint { padding: 0; }
+.library-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.library-tools h2 { flex: 1 1 160px; }
+.library-tools input { flex: 0 1 280px; min-width: 0; }
+#library .library { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.stored { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.stored .library-image { flex: 1; border: 0; border-radius: 0; background: none; }
+.stored .library-image:hover strong { text-decoration: underline; }
+.stored.elsewhere img { opacity: .55; }
+.stored-tools { display: flex; align-items: center; gap: 6px; padding: 6px; border-top: 1px solid var(--line); }
+.stored-tools button { padding: 4px 8px; font-size: 13px; }
+.stored-tools button:last-child { margin-left: auto; padding: 5px; }
+.stored-tools .same { color: var(--accent); border-color: transparent; background: none; }
+.stored-tools .changed { color: var(--warning); }

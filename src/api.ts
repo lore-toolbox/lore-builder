@@ -1,6 +1,8 @@
 /** The JSON exchanged between the server and the web page. */
 import type { AiView } from "./core/ai.js";
-import type { Signer } from "./core/publish.js";
+import type { LibraryImage } from "./core/library.js";
+import type { StoredImage, TrashedImage } from "./core/library-folder.js";
+import type { LibraryState, Signer } from "./core/publish.js";
 import type { Bot } from "./core/bots.js";
 import type { Meta } from "./core/card.js";
 import type { Config } from "./core/config.js";
@@ -23,8 +25,10 @@ export interface Home {
   deleted: TrashedWorld[];
   /** Where the folders of new worlds go unless the user chooses another folder. */
   defaultFolder: string;
-  /** The repo of the library. Empty: none. */
-  library: string;
+  /** The images of the library that can be restored, latest first. */
+  deletedImages: TrashedImage[];
+  /** How many files the library has. */
+  images: number;
   separator: string;
 }
 
@@ -56,6 +60,7 @@ export interface State {
   trash: Trashed[];
   /** The other worlds in the trash can, latest first. */
   deleted: TrashedWorld[];
+  deletedImages: TrashedImage[];
   bots: Bot[];
   invalidBots: { file: string; message: string }[];
   /** When the world was just converted to the current layout: the folder of the copy made before. */
@@ -63,8 +68,23 @@ export interface State {
   /** Whether AI is set up, and whether this page may change the settings of the tool: only on the computer that runs it. */
   ai: { ready: boolean; canSetUp: boolean };
   /** Where the world is published: its own repo, or else the one of the settings. Both are empty when there is none. */
-  git: { repo: string; ownRepo: string; library: string };
+  git: { repo: string; ownRepo: string };
 }
+
+/** The library of this computer. */
+export interface LibraryPage {
+  folder: string;
+  images: StoredImage[];
+  /** Files of the folder without a character. */
+  others: string[];
+  trashed: number;
+  /** Its repo. Empty: none. */
+  repo: string;
+  /** Whether the page is on the computer that runs the tool: only there can it publish. */
+  isHere: boolean;
+}
+/** The repo of the library. `others` are the images that are only there; `id` is the one of their content. */
+export interface LibraryGit extends LibraryState { others: { id: string; images: (LibraryImage & { id: string })[] } }
 
 /** The settings of the tool, which are not those of a world. */
 export interface ToolSettings {

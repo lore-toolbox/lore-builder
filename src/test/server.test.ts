@@ -9,6 +9,7 @@ import type { Home, Preview, State } from "../api.js";
 import { Universe } from "../core/universe.js";
 import { RecentWorlds } from "../core/worlds.js";
 import { DEFAULTS } from "../core/config.js";
+import { LibraryFolder } from "../core/library-folder.js";
 import { createLoreServer } from "../server.js";
 
 const dir = mkdtempSync(join(tmpdir(), "lore-server-"));
@@ -89,4 +90,30 @@ test("a listed name works through an https tunnel, and only that one", async () 
   assert.equal(await status("192.168.1.10:4545", "http://192.168.1.10:4545"), 200);
   tunnel.close();
   tunnel.closeAllConnections();
+});
+
+test("the library is shared by all worlds, and only this computer can publish it", async () => {
+  const folder = new LibraryFolder(join(dir, "Library"), dir), config = { ...DEFAULTS, hosts: ["lore.example.com"] };
+  const own = createLoreServer(new RecentWorlds(join(dir, "recent.json")), config, { configFile: join(dir, "config.yaml"), folder });
+  await new Promise<void>((done) => own.listen(0, "127.0.0.1", done));
+  const { port } = own.address() as { port: number };
+  const ask = (method: string, path: string, body?: unknown, host = "localhost") => new Promise<{ status: number; text: Buffer; json: any }>((done) => request({ port, host: "127.0.0.1", method, path,
+    headers: { Host: host, "Content-Type": "application/json", ...world } }, (r) => {
+    const parts: Buffer[] = [];
+    r.on("data", (d) => parts.push(d)).on("end", () => { const text = Buffer.concat(parts); let json; try { json = JSON.parse(text.toString()); } catch { /* an image */ } done({ status: r.statusCode!, text, json }); });
+  }).end(body === undefined ? undefined : JSON.stringify(body)));
+  try {
+    const saved = await ask("POST", "/api/library/save", { file: "odile-marsh.yaml" });
+    assert.deepEqual([saved.status, saved.json.kind], [200, "added"]);
+    const page = (await ask("GET", "/api/library")).json, [image] = page.images;
+    assert.deepEqual([page.images.length, image.name, page.repo, page.isHere], [1, "Odile Marsh", "", true]);
+    assert.ok((await ask("GET", `/api/library/file?file=${encodeURIComponent(image.path)}`)).text.equals(folder.read(image.path)));
+    assert.equal((await ask("GET", "/api/library/file?file=..%2Fworld.yaml")).status, 400);
+    assert.equal((await ask("GET", "/api/library", undefined, "lore.example.com")).json.isHere, false);
+    for (const action of ["git", "plan", "publish", "take-off"]) assert.equal((await ask("POST", `/api/library/${action}`, { file: image.path }, "lore.example.com")).status, 403);
+    assert.match((await ask("POST", "/api/library/git", {})).json.error, /Choose a git repo/);
+    await ask("POST", "/api/library/remove", { file: image.path });
+    const [removed] = (await ask("GET", "/api/home")).json.deletedImages;
+    assert.equal((await ask("POST", "/api/library/restore", { item: removed.item })).json.file, image.path);
+  } finally { own.close(); own.closeAllConnections(); }
 });

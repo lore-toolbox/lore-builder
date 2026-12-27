@@ -12,6 +12,7 @@
 - Export to SillyTavern, as a World Info file.
 - Bots: the characters one chats with, next to the world, with a character file for SillyTavern.
 - Worlds inside the image of a bot, with their tree: import one, publish to a library, and browse one from its link (0.4).
+- A library of images on this computer, with a page that shows and chooses which ones are on git.
 - Open the editor from another device, with a whitelist in `config.yaml`.
 - Sections to fill in for characters and locations.
 - Publish a world to a git repo, and get one from a public repo on GitHub.

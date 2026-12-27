@@ -1,6 +1,6 @@
 ---
 title: Worlds inside an image
-description: Keep and share worlds as images, and open a library of them
+description: Keep and share worlds as images, in a library on your computer
 since: "0.4"
 menus: true
 ---
@@ -34,31 +34,46 @@ The drafts and the cards that are off stay out, unless you tick the box that inc
 
 The character of someone else, made without Lore Builder, works too. Its lorebook has no tree, so its cards arrive in the inbox: drag each one to its section. A JSON file of a character works the same way.
 
-## Open a library
+## Keep a library
 
-A library is a repo on GitHub with such images. To open the one of someone:
+*From version 0.5.* Your library is a folder of images on your computer: **Library**, next to your worlds. You need no account, and nothing is sent.
+
+- **Add a bot**: in the **Bots** tab, open a bot that has an image, and click **Save to library**. Click it again after a change: the new version takes the place of the former one.
+- **Add an image that someone sent you**: open **My library…**, in the **Library** menu, and drop the PNG on the page. You can also put it in the folder yourself.
+- **See what is inside** an image, or import it: click it.
+- **Send one to a friend**: click **Open the folder**, and take the file.
+- **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder.
+
+![My library: each image with its world, and whether it is on git](images/library.png)
+
+A world without a bot has no image: make a bot first, or [publish its folder](share.md#publish-with-git).
+
+## Put it on git
+
+Optional, for people who know **git** a little. [Publish with git](share.md#publish-with-git) explains how to install it, sign in, and choose the name that signs.
+
+Create an empty repo for your library. In Lore Builder, open **File**, **Settings…**, **Git**, and paste its address under **Git repo for your library of images**. It can be private.
+
+**My library…** then shows the state of each image, and you choose which ones go out:
+
+- **+ Publish**: it is not on git. Click to send it. You first see what goes out: the image, the cards, and the recommended persona if there is one.
+- **✓ On git**: it is there, and the same. Click to take it off git, and keep it on your computer.
+- **↑ Update**: it changed since it was sent. Click to send the new version.
+- **↓ Copy here**: it is only on git, for example because you published it with version 0.4 or from another computer. Click to have it in your folder too.
+
+When you remove an image that is on git, a box lets you take it off git too. It is not ticked for you.
+
+> **In a public library, anyone can read everything inside an image**, and it stays in the history of the repo, even after you take it off. Only publish an image that you have the right to share.
+
+**In version 0.4**, there is no folder: **Publish to library…**, on a bot, sends its image straight to the repo, and **My library…** shows what is there.
+
+## Open the library of someone
+
+A library can be a repo on GitHub with such images. To open the one of someone:
 
 1. On the start screen, or in the **Library** menu, choose **Get a world from a link**.
 2. Paste its address, and click **Get it**. You need no account.
 3. Click an image to see what is inside, then import it.
-
-![A library: a grid of characters, each with its world](images/library.png)
-
-## Publish to a library
-
-This part is for people who know **git** a little. [Publish with git](share.md#publish-with-git) explains how to install it, sign in, and choose the name that signs.
-
-1. Create an empty repo for your library. In Lore Builder, open **File**, **Settings…**, **Git**, and paste its address under **Git repo for your library of images**.
-2. In the **Bots** tab, open a bot that has an image, and click **Publish to library…**
-3. Look at what goes out: the image, the cards, and your recommended persona if the bot has one. Then click **Publish**.
-
-Publish the same bot again to put its new version in place of the former one. The bot of another world never takes its place, even with the same name.
-
-**My library…**, in the **Library** menu, shows your own images. It also works when the repo is private.
-
-> **In a public library, anyone can read everything inside an image**, and it stays in the history of the repo. Only publish an image that you have the right to share.
-
-A world without a bot has no image: make a bot first, or [publish its folder](share.md#publish-with-git).
 
 ## You changed it in SillyTavern
 
