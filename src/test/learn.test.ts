@@ -319,3 +319,10 @@ test("only the demo world offers its example chat", () => {
   writeFileSync(universe.settings, `${readFileSync(universe.settings, "utf8")}demo: "x"\n`);
   assert.deepEqual(exampleChat(universe, chats), { name: "A foggy evening.jsonl", path: join(chats, "A foggy evening.jsonl") });
 });
+
+test("the example chat of the demo world can be read", () => {
+  const demoWorld = new Universe(demo), { name, path } = exampleChat(demoWorld)!, read = readChat(readFileSync(path, "utf8"), name)!;
+  const view = lookAtChat(demoWorld, new LearnStore(join(dir, "learned-demo")), settings, { chat: read });
+  assert.deepEqual([view.you, view.others, view.bots], [["Robin"], ["Odile Marsh", "Bram Tillery"], ["Odile Marsh"]]);
+  assert.ok(view.messages > 40 && view.parts.length >= 1);
+});

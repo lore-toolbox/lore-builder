@@ -146,6 +146,8 @@ function partsOf(messages: ChatMessage[], from: number): { from: number; to: num
     parts.at(-1)!.to = n;
     size += more;
   }
+  // A few messages at the end are not worth a request of their own.
+  if (parts.length > 1 && size < PART / 5) { const end = parts.pop()!; parts.at(-1)!.to = end.to; }
   return parts;
 }
 
