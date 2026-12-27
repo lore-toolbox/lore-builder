@@ -1718,6 +1718,14 @@ async function openDemo() {
   openInPage((await api<{ root: string }>("world/demo", {})).root);
 }
 
+/** Back to the start screen. */
+async function closeWorld() {
+  if (!await settleUnsaved("Close without them", "These changes are lost if you close the world now:")) return;
+  drafts.clear();
+  botDrafts.clear();
+  location.assign("/");
+}
+
 async function openWorld() {
   const home = await api<Home>("home");
   const folder = h("input", { required: true, placeholder: "Select a world below, or paste the path of its folder" });
@@ -2095,6 +2103,7 @@ function renderFileMenu({ recent, deleted }: Pick<Home, "recent" | "deleted">) {
     menuItem("New world…", newWorld), menuItem("Open world…", openWorld),
     ...(others.length ? submenu("Recent worlds", ...others.map((w) => menuItem(w.name, () => openInPage(w.root), folderNote(w, recent)))) : []),
     menuItem("Explore the demo world", openDemo),
+    ...(worldOpen() ? [menuItem("Close current world", closeWorld)] : []),
     h("hr"),
     ...(worldOpen() ? [] : [menuItem(`Trash can${deleted.length ? ` (${deleted.length})` : ""}`, worldTrash)]),
     menuItem("Settings…", () => openSettings()));

@@ -140,6 +140,7 @@ test("a bot can be exported without its own card, which stays in the world", () 
 
 test("the character's note is exported where SillyTavern reads it", () => {
   const file = "odile-marsh.yaml", extensions = () => JSON.parse(exportBot(u, file, false).json!).data.extensions;
+  saveBot(u, file, bot(file).hash, { ...bot(file).fields, character_note: "" });
   assert.deepEqual(extensions(), {});
   saveBot(u, file, bot(file).hash, { ...bot(file).fields, character_note: "Slow pace. {{char}} waits for {{obj}}." });
   assert.deepEqual(extensions(), { depth_prompt: { prompt: "Slow pace. {{char}} waits for {{obj}}.", depth: 4, role: "system" } });

@@ -71,6 +71,9 @@ test("the demo opens as a copy, which keeps its changes", () => {
   writeFileSync(card, "changed");
   assert.equal(openDemo(join(dir, "worlds")), root);
   assert.equal(readFileSync(card, "utf8"), "changed");
+  rmSync(u.bots, { recursive: true }); // a copy made before the demo had a bot
+  openDemo(join(dir, "worlds"));
+  assert.deepEqual([readdirSync(u.bots), readFileSync(card, "utf8")], [["odile-marsh.yaml"], "changed"]);
   mkdirSync(join(dir, "other", "Saltmere demo"), { recursive: true });
   assert.throws(() => openDemo(join(dir, "other")), /not a world/);
 });

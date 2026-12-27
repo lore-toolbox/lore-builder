@@ -77,12 +77,16 @@ export function openWorld(path: string, newName?: string): Opened {
 
 const DEMO = fileURLToPath(new URL("../../demo", import.meta.url));
 
-/** Copies the demo world into `folder`, so that the original stays intact. A copy made before is kept as it is. Returns its folder. */
+/** Copies the demo world into `folder`, so that the original stays intact. A copy made before keeps its changes. Returns its folder. */
 export function openDemo(folder = defaultFolder()): string {
   const copy = new Universe(join(folder, "Saltmere demo")), partial = `${copy.root}.partial`;
-  if (copy.exists()) return copy.root;
-  if (existsSync(copy.root)) throw new LoreError(`${copy.root} already exists and is not a world. Rename or remove it to get the demo.`);
   const original = new Universe(DEMO);
+  if (copy.exists()) {
+    // The first versions had a demo without bots.
+    if (!existsSync(copy.bots) && existsSync(original.bots)) cpSync(original.bots, copy.bots, { recursive: true });
+    return copy.root;
+  }
+  if (existsSync(copy.root)) throw new LoreError(`${copy.root} already exists and is not a world. Rename or remove it to get the demo.`);
   if (!original.exists()) throw new LoreError("The demo world is missing from this copy of Lore Builder.");
   rmSync(partial, { recursive: true, force: true });
   cpSync(original.world, join(partial, "world"), { recursive: true });
