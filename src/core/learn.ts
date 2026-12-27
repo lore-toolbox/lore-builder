@@ -11,7 +11,7 @@ import { type Chat, type ChatMessage, type Fact, findPassage, placeFact } from "
 import { ConflictError, createCard, saveCard } from "./edit.js";
 import { languageIn } from "./languages.js";
 import { mentionFinder } from "./mentions.js";
-import { sectionNamed, SECTIONS, typeOf } from "./sections.js";
+import { CHARACTERS, isOfType, sectionNamed, SECTIONS, typeOf } from "./sections.js";
 import { settingsFolder } from "./settings-folder.js";
 import { hash, type Universe, writeAtomic } from "./universe.js";
 
@@ -22,6 +22,8 @@ export interface Proposal extends Fact {
   id: string; name: string; path?: string; bot?: string;
   /** The section of a new card. */
   type: string;
+  /** For a new card: the card that it goes in, such as the place where someone lives. */
+  inside?: string;
   keys: string[]; summary?: string; passages: Passage[];
   /** It says something about the user, who can come back with another persona. */
   isYou: boolean;
@@ -46,8 +48,8 @@ interface ReadChat { key: string; name?: string; upTo: number; mark: string }
 /** Two passages that cannot both be true, found by AI in the check-up of the world, see checkup.ts. */
 export interface Conflict { id: string; why: string; sides: [ConflictSide, ConflictSide] }
 interface ConflictSide { path?: string; bot?: string; name: string; quote: string }
-/** One request to read a part, as it went. `prompt` tells two versions of the instructions apart. */
-interface Reading { at: string; chat: string; messages: number; from: number; to: number; replace: boolean; host: string; model: string; language?: string; prompt: string; calls: AiCall[]; error?: string }
+/** One request to read a part, as it went. `you`: the names of the user, to take them out of an export. `prompt` tells two versions of the instructions apart. */
+interface Reading { at: string; chat: string; messages: number; from: number; to: number; replace: boolean; you?: string[]; host: string; model: string; language?: string; prompt: string; calls: AiCall[]; error?: string }
 /** A proposal that was accepted: `text` is what was written, `proposed` what the AI gave. */
 interface AcceptedProposal extends Proposal { proposed: string }
 /** `settled` are the conflicts that the user does not see as such. */
@@ -190,18 +192,20 @@ const instructions = (language: string | undefined) => `You read a roleplay chat
 
 So ask first, for everything you read: was it already true before message 1?
 
-YES, the chat only reveals it: someone's past, a habit, how a place works, a person who lives there. It can be a note, <fact>.
-NO, it happens in the chat: a promise, a debt, a gift, a repair, a meeting, a plan, what someone feels now, what they learn about {{user}}. It is never a note. It goes in <story>.
+YES, the chat only reveals it: someone's past, a habit, how a place works, a person who lives there, something that was prepared or decided earlier. It can be a note, <fact>.
+NO, it happens in the chat: a promise, a debt, a gift, a repair, a meeting, a plan made there, what someone feels now, what they learn about {{user}}. It is never a note. It goes in <story>.
 
 For example, in a chat where a miller tells that her brother left for the sea years ago, then promises {{user}} a sack of flour: the brother is a note, the flour is story.
 
 NOTES
 Keep only what matters: in another chat, weeks later, would the player notice that the characters do not know it, or say something else?
-- Good: a person or a place that no entry has, even when it is named only once; the past that explains someone; what they always do, never do or dream of; what a place offers, and when it is open.
+- Good: a person or a place that no entry has, even when it is named only once; the past that explains someone; what they always do, never do or dream of; what a place offers, and when it is open; what someone has prepared for the days to come.
+- A person with a name, and a home, a job or a habit, who has no entry: always a new entry of the type character, never a sentence in the entry of their village. Give the place where they live or work in <inside>.
 - Leave out: tools, decoration, the weather, jokes, things said to be polite, where a shop is, and what an entry already says in other words.
-- Nothing about {{user}}, who can come back as someone else: not their name, work, house, past or tastes. All of this is story.
-- Give each note a weight. 5: it changes how one plays. 4: one would notice. 3: nice to know. 2 or 1: a small detail. Be strict. A few notes of weight 4 or 5 are enough, and at most three small ones.
+- Nothing about {{user}}, who can come back as someone else: not their name, work, past or tastes, nor their house and what they do or repair there. All of this is story. Of a house that {{user}} moved into, keep only what was true before they came.
+- Give each note a weight. 5: it changes how one plays. 4: one would notice. 3: nice to know. 2 or 1: a small detail, such as what is in a drawer. Who someone is counts at least 4: their past, what they refuse, what they dream of, and any new person. Be strict with the rest. A few notes of weight 4 or 5 are enough, and at most three small ones.
 - One note for each entry, with its facts together in one to three plain sentences, in the present tense, with names instead of pronouns. Leave the small details out of it.
+- Each fact needs its own <quote>: no quote, no fact. Say no more than the quote does. "I never work on Sundays" tells when this person works, not when the shop is closed.
 - Put a fact in the entry that it is about, not in the one of the person who says it: the opening hours of a shop go to the shop. Of two places, one inside the other, take the smaller one. Use an entry that is there rather than a new one for the same thing.
 - If a sentence of the entry is about the same thing, copy it in <replaces>, and write in <text> the sentence that takes its place, with what is still true of the old one.
 - If someone finds the fact out in this chat, such as the cause of a problem or a secret, add <answer>yes</answer>: a new chat would start with the answer known.
@@ -219,13 +223,14 @@ Reply only in this form, without a comment or a code block:
 <replaces>only if it takes the place of a passage of that entry: this passage, copied word for word</replaces>
 <section>only if that entry has headings: the one it goes under</section>
 <answer>yes, only if it is found out in this chat</answer>
-<message>the number of the message that says it</message>
-<quote>the passage of that message that proves it, copied word for word, at most 30 words</quote>
+<quote message="the number of the message">the passage that proves it, copied word for word, at most 30 words</quote>
+<quote message="its number">the passage for the next fact of <text>, if there are several</quote>
 </fact>
 <story>what happened</story>
 
 For a new entry, also give, inside <fact>:
 <type>one of: ${SECTIONS.map((s) => s.tag).join(", ")}</type>
+<inside>only if it is in a place, or lives or works there: the exact name of the entry of this place</inside>
 <short>what it is, in at most 12 words, without its name</short>
 <keys>up to 4 names or expressions, separated by commas, that someone would write when they talk about it, and about nothing else. Never a common word alone, such as "house" or "key"</keys>
 
@@ -308,8 +313,13 @@ function addFacts(answer: string, scene: Scene, known: Known, chat: Chat, part: 
     if (plain(body).includes(plain(text)) || known.refused.some((p) => alike(p.text, text) || (same(p.name, name) && isIn(text, p.text)))
       || known.open.some((p) => same(p.name, name) && (alike(p.text, text) || isIn(text, p.text)))) continue;
     // Without a weight, it is shown: better too much than lost.
-    const weight = Number(/[1-5]/.exec(get("weight"))?.[0] ?? IMPORTANT), isSmall = weight < IMPORTANT, isYou = /\{\{\s*user\s*\}\}/i.test(text), isAnswer = /^y/i.test(get("answer"));
-    const passage = passageOf(chat, part, get("quote"), Number(/\d+/.exec(get("message"))?.[0])), passages = passage ? [passage] : [];
+    const weight = Number(/[1-5]/.exec(get("weight"))?.[0] ?? IMPORTANT), type = sectionNamed(get("type"))?.dir ?? "lore", isYou = /\{\{\s*user\s*\}\}/i.test(text), isAnswer = /^y/i.test(get("answer"));
+    // Small models find that people matter little: a new one is always shown, and what is learnt of the others nearly always.
+    const isSmall = weight < (bot || (card && isOfType(card.tags, "character")) ? IMPORTANT - 1 : !card && type === CHARACTERS ? 0 : IMPORTANT);
+    const home = !bot && !card ? cards.find((c) => !c.isWorld && same(c.name, get("inside"))) : undefined;
+    const numberIn = (s: string) => Number(/\d+/.exec(s)?.[0]), quotes = [...fact!.matchAll(/<quote([^>]*)>([\s\S]*?)<\/quote>/gi)].map(([, where, quote]) => ({ quote: quote!, number: numberIn(where!) || numberIn(get("message")) }));
+    const found = (quotes.length ? quotes : [{ quote: "", number: numberIn(get("message")) }]).flatMap((q) => passageOf(chat, part, q.quote, q.number) ?? []);
+    const passages = found.filter((q, i) => found.findIndex((o) => o.message === q.message && o.text === q.text) === i);
     const words = bot || card ? [] : suggestedKeys(get("keys"), new Card("_inbox/new.md", { name, keys: [name] }, text), cards, config.genericKeys).filter((k) => !k.warning).map((k) => k.key).filter((k) => !isCommonWord(k) && !you.some((n) => same(n, k)));
     const replaces = get("replaces"), section = get("section"), summary = withoutYou(get("short"), you, others).replace(/\s+/g, " ");
     const old = replaces && findPassage(body, replaces) ? replaces : undefined, isNew = !bot && !card;
@@ -324,11 +334,12 @@ function addFacts(answer: string, scene: Scene, known: Known, chat: Chat, part: 
       if (isAnswer) waiting.isAnswer = true;
       if (waiting.isSmall && !isSmall) delete waiting.isSmall;
       if (old) waiting.replaces = old;
+      if (home) waiting.inside ??= home.rel;
       continue;
     }
     if (isSmall) small++; else added++;
     known.open.push({
-      id: crypto.randomUUID(), name, ...(bot && { bot: bot.file }), ...(card && { path: card.rel }), type: sectionNamed(get("type"))?.dir ?? "lore", text,
+      id: crypto.randomUUID(), name, ...(bot && { bot: bot.file }), ...(card && { path: card.rel }), type, ...(home && { inside: home.rel }), text,
       ...(old && { replaces: old }), ...(section && !isNew && { section }),
       keys: isNew ? [name, ...words] : [], ...(summary && isNew && { summary }), passages, isYou, ...(isSmall && { isSmall }), ...(isAnswer && { isAnswer }),
     });
@@ -348,7 +359,7 @@ export async function readPart(universe: Universe, store: LearnStore, settings: 
     return known;
   };
   const language = languageOf(scene, request.language), calls: AiCall[] = [];
-  const entry: Reading = { at: new Date().toISOString(), chat: chat.name, messages: chat.messages.length, ...part, replace: request.replace === true, host: new URL(settings.url).host, model: settings.model,
+  const entry: Reading = { at: new Date().toISOString(), chat: chat.name, messages: chat.messages.length, you: scene.you, ...part, replace: request.replace === true, host: new URL(settings.url).host, model: settings.model,
     ...(language && { language }), prompt: hash(instructions(language)).slice(0, 8), calls };
   const logged = (known: Known) => { known.log = [...known.log, entry].slice(-MAX_LOG); return known; };
   let text: string, cut: boolean;
@@ -382,7 +393,9 @@ export function proposals(universe: Universe, store: LearnStore): Proposals {
       if (bot) return { ...rest, bot: bot.file, name: bot.name, kind: "bot", before: descriptionOf(bot), hash: bot.hash };
       const card = p.bot ? undefined : cards.find((c) => c.rel === p.path) ?? cards.find((c) => same(c.name, p.name));
       if (card) return { ...rest, path: card.rel, name: card.name, kind: "card", before: card.body, hash: hash(universe.read(card.rel)) };
-      return { ...rest, kind: "new", before: "", keys: p.keys.length ? p.keys : [p.name] };
+      // The card it goes in may have moved since.
+      const { inside, ...others } = rest;
+      return { ...others, ...(inside && cards.some((c) => c.rel === inside) && { inside }), kind: "new", before: "", keys: p.keys.length ? p.keys : [p.name] };
     }),
     refused: refused.map(({ id, name, text }) => ({ id, name, text })).reverse(),
     stories: stories.map((s) => ({ key: s.key, name: s.name, text: textOf(s) })).reverse(),
@@ -392,7 +405,7 @@ export function proposals(universe: Universe, store: LearnStore): Proposals {
 }
 
 /** `text` and the rest are what the user made of the proposal. `hash` is the version of the card or of the bot that was shown. */
-export interface Accepted { id: string; text: string; hash?: string; name?: string; type?: string; keys?: string[]; summary?: string }
+export interface Accepted { id: string; text: string; hash?: string; name?: string; type?: string; /** Empty: directly in the section of its type. */ inside?: string; keys?: string[]; summary?: string }
 
 /** Writes a proposal in its card, in its bot or in a new card. Returns where. */
 export function acceptProposal(universe: Universe, store: LearnStore, accepted: Accepted): { path?: string; bot?: string } {
@@ -403,7 +416,8 @@ export function acceptProposal(universe: Universe, store: LearnStore, accepted: 
   const result: { path?: string; bot?: string } = {};
   if (p.kind === "new") {
     const name = String(accepted.name ?? p.name).trim(), keys = Array.isArray(accepted.keys) ? accepted.keys.map((k) => String(k).trim()).filter(Boolean) : p.keys;
-    const path = createCard(universe, { name, to: sectionNamed(String(accepted.type ?? p.type))?.dir ?? p.type });
+    const type = sectionNamed(String(accepted.type ?? p.type))?.dir ?? p.type, inside = String(accepted.inside ?? p.inside ?? "");
+    const path = createCard(universe, inside ? { name, to: inside, type } : { name, to: type });
     const summary = String(accepted.summary ?? p.summary ?? "").trim();
     result.path = saveCard(universe, path, hash(universe.read(path)), { fields: { keys, ...(summary && { summary }) }, body: text }).path;
   } else {
@@ -437,19 +451,31 @@ export function resetLearning(universe: Universe, store: LearnStore) {
   store.write(universe.root, { ...store.read(universe.root), chats: [], open: [], refused: [], stories: [], log: [], accepted: [] });
 }
 
-/** All that helps to find why the proposals are good or bad. No key, no folder, and of the chat only what was quoted. */
+/** Takes the names of the user out of all the texts of a value. Unlike withoutYou, it prefers to take too much. */
+function anonymous<T>(value: T, you: string[]): T {
+  const names = you.flatMap((n) => [n.trim(), ...n.split(/[\s_]+/).filter((w) => w.length > 1 && !/^\p{Ll}/u.test(w))]).filter(Boolean);
+  if (!names.length) return value;
+  const all = [...new Set(names)].sort((a, b) => b.length - a.length).map((n) => n.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"));
+  // The names of the model and of its provider stay, whatever the user is called.
+  const find = new RegExp(`(?<![\\p{L}\\p{N}{])(?:${all.join("|")})(?![\\p{L}\\p{N}])`, "giu");
+  return JSON.parse(JSON.stringify(value), (key, v) => (typeof v === "string" && !["host", "model", "at"].includes(key) ? v.replace(find, "{{user}}") : v)) as T;
+}
+
+/** All that helps to find why the proposals are good or bad. No key, no folder, no name of the user, and of the chat only what was quoted. */
 export function exportLearning(universe: Universe, store: LearnStore) {
   const { open, refused, accepted, stories, log } = store.read(universe.root);
   const view = (p: Proposal) => ({
-    name: p.name, kind: p.bot ? "bot" : p.path ? "card" : "new card", ...(!p.bot && !p.path && { type: p.type, keys: p.keys, summary: p.summary }),
+    name: p.name, kind: p.bot ? "bot" : p.path ? "card" : "new card", ...(!p.bot && !p.path && { type: p.type, inside: p.inside, keys: p.keys, summary: p.summary }),
     text: p.text, replaces: p.replaces, section: p.section, isAnswer: p.isAnswer, passages: p.passages,
   });
   const small = open.filter((p) => p.isSmall), main = open.filter((p) => !p.isSmall);
-  return {
+  return anonymous({
     proposals: {
       shown: main.filter((p) => !p.isYou).map(view), aboutYou: main.filter((p) => p.isYou).map(view), small: small.map(view), refused: refused.map(view),
       accepted: accepted.map((p) => ({ ...view(p), ...(p.proposed !== p.text && { proposed: p.proposed }) })),
     },
-    stories: stories.map((s) => ({ chat: s.name, parts: s.parts })), readings: log,
-  };
+    stories: stories.map((s) => ({ chat: s.name, parts: s.parts })),
+    // Without the names, they cannot be taken out.
+    readings: log.filter((r) => r.you).map(({ you: _, ...r }) => r),
+  }, log.flatMap((r) => r.you ?? []));
 }

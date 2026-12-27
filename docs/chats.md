@@ -28,7 +28,7 @@ Next time, export the same chat again: only the new messages are read. To read a
 
 AI only proposes what was **already true before the first message**, and that you would miss in another chat. A debt or a promise from this chat stays out: otherwise, every new chat would begin with it. Finding nothing is normal.
 
-Each proposal is a new card, or something to write in a card that you have. When a fact replaces a sentence that is no longer true, you see both. Under it is the passage of the chat that it comes from.
+Each proposal is a new card, or something to write in a card that you have. When a fact replaces a sentence that is no longer true, you see both. Under it are the passages of the chat that it comes from. A new card can go inside the place where the person lives or works: change it under **Inside**.
 
 - **Change the text** if you want, then click **Accept**. It is written at once.
 - **Refuse** it, and it is not proposed again when you read what is new. **Put back**, at the bottom, takes that back.

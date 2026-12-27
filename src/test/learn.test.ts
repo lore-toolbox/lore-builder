@@ -264,3 +264,26 @@ test("the export has what helps to find a problem, and nothing private but quote
   // Neither the key, nor a folder, nor what nobody quoted.
   for (const no of ["sk-secret", dir, "I am Nell"]) assert.ok(!text.includes(no), no);
 });
+
+test("a new person gets a card in the place where they live, and is never a small detail", async () => {
+  const { universe, store } = fresh();
+  answers = [`${fact({ entry: "Tobias Wren", type: "character", inside: "harbor", weight: 2, text: "Tobias Wren tunes the bell buoys. He lost an ear." })
+    .replace("</fact>", '<quote message="4">Tobias Wren tunes the bell buoys.</quote>\n<quote message="4">He lost an ear to one of them.</quote>\n</fact>')}
+    ${fact({ entry: "Odile Marsh", weight: 3, text: "She never sleeps in summer.", message: 1 })}${fact({ entry: "Harbor", weight: 3, text: "A hook hangs near the door.", message: 1 })}`];
+  assert.deepEqual(await readPart(universe, store, settings, { chat: chat(), from: 1, to: 4 }).then(({ added, small }) => [added, small]), [2, 1]);
+  const { open } = proposals(universe, store), wren = open.find((p) => p.name === "Tobias Wren")!, harbor = universe.loadAll().find((c) => c.name === "Harbor")!;
+  assert.deepEqual([wren.kind, wren.inside, wren.passages.map((q) => [q.message, q.isExact])], ["new", harbor.rel, [[4, true], [4, true]]]);
+  const { path } = acceptProposal(universe, store, { id: wren.id, text: wren.text });
+  assert.match(path!, /harbor\/tobias-wren\.md$/);
+  assert.ok(universe.loadAll().find((c) => c.rel === path)!.tags.includes("character"));
+});
+
+test("the export has no name of the user, however it is written", async () => {
+  const { universe, store } = fresh();
+  answers = [`${fact({ entry: "Harbor", text: "The pier is closed.", message: 2, quote: "I am Nell, a painter" })}<story>Nell Ashby, or nell_a, met Odile. ASHBY paints. Nellie waves to {{user}}.</story>`];
+  await readPart(universe, store, settings, { chat: chat(), from: 1, to: 4 });
+  const text = JSON.stringify(exportLearning(universe, store));
+  assert.doesNotMatch(text, /nell(?!ie)|ashby/i);
+  assert.match(text, /Nellie waves to \{\{user\}\}\./);
+  assert.match(text, /I am \{\{user\}\}, a painter/);
+});

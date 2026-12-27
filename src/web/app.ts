@@ -2945,7 +2945,7 @@ async function showProposals(given?: Proposals, reading?: Reading) {
   const bar = h("div", { className: "learn-bar" });
   const hasAny = () => now.open.length > 0 || now.refused.length > 0 || now.stories.length > 0 || now.hasLog;
   const sharing = (): HTMLElement[] => [
-    h("p", {}, "This file helps to find out why the proposals are not good. It has all of them, the answers of the AI and the model you use. It has no key and no folder of your computer."),
+    h("p", {}, "This file helps to find out why the proposals are not good. It has all of them, the answers of the AI and the model you use. Your key and the folders of your computer are not in it, and {{user}} takes the place of your name."),
     h("p", { className: "warning" }, "⚠ It quotes your chat. If the chat is private, do not post this file in public."),
     h("div", { className: "actions" }, h("button", { type: "button", className: "primary", onclick: () => void attempt(async () => {
       downloadFile(`proposals-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await api<object>("learn/export", {}), null, 2));
@@ -3011,6 +3011,9 @@ function proposalForm(p: ProposalView, typed: string | undefined, done: (next: P
   const isNew = p.kind === "new", name = h("input", { value: p.name }), keys = h("input", { value: p.keys.join(", ") }), summary = h("input", { value: p.summary ?? "" });
   const type = h("select", {}, ...SECTIONS.map((s) => h("option", { value: s.dir }, `${s.icon} ${s.tag.charAt(0).toUpperCase()}${s.tag.slice(1)}`)));
   type.value = p.type;
+  const inside = h("select", {}, h("option", { value: "" }, "Nothing: directly in its section"),
+    ...state.cards.filter((c) => c.path === p.inside || (isOfType(tagsOf(c), "location") && !isDraft(c.path))).map((c) => h("option", { value: c.path }, `${iconOf(c)} ${c.name}`)));
+  inside.value = p.inside ?? "";
   const before = h("pre"), next = h("pre"), was = h("div", { className: "version" }, h("span", { className: "name" }, "Now"), before), marked = (pieces: Piece[]) => aroundChanges(pieces).map((x) => (x.changed ? h("mark", {}, x.text) : x.text));
   const compare = () => {
     const [left, right] = diffWords(p.before, placeFact(p.before, { ...(p as Fact), text: text.value }));
@@ -3032,7 +3035,7 @@ function proposalForm(p: ProposalView, typed: string | undefined, done: (next: P
   };
   const accept = act(async () => {
     if (unsaved()) throw new Error(`${p.name} has changes that are not saved. Close this window, save or revert them, and come back.`);
-    const result = await api<Proposals & { library?: BotSaved["library"] }>("learn/accept", { id: p.id, hash: p.hash, text: text.value, ...(isNew && { name: name.value, type: type.value, keys: splitKeys(keys.value), summary: summary.value }) });
+    const result = await api<Proposals & { library?: BotSaved["library"] }>("learn/accept", { id: p.id, hash: p.hash, text: text.value, ...(isNew && { name: name.value, type: type.value, inside: inside.value, keys: splitKeys(keys.value), summary: summary.value }) });
     await refresh();
     const problem = result.library?.problem;
     toast(problem ? `Written. Its image in the library could not be updated: ${problem}` : `Written: ${isNew ? name.value : p.name}`);
@@ -3043,7 +3046,7 @@ function proposalForm(p: ProposalView, typed: string | undefined, done: (next: P
     h("button", { type: "button", ariaLabel: `Refuse the proposal for ${p.name}`, onclick: () => void refuse() }, "Refuse")];
   return h("section", { className: "proposal" },
     h("h3", {}, p.name, h("span", { className: "badge" }, isNew ? "new card" : p.kind === "bot" ? "bot, in its description" : "change")),
-    isNew && h("div", { className: "row" }, field("Name", name), field("Type", type)),
+    isNew && h("div", { className: "row" }, field("Name", name), field("Type", type), field("Inside", inside)),
     text,
     !isNew && h("div", { className: "versions" },
       was, h("div", { className: "version" }, h("span", { className: "name" }, "After"), next)),
