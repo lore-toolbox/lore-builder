@@ -31,6 +31,7 @@ import { lookAtTry, tryBot } from "./core/try-bot.js";
 import { addPicture, pageFile, picturePath, readPage, removePicture, savePage } from "./core/page.js";
 import { importJson } from "./core/import.js";
 import { lint } from "./core/lint.js";
+import { replay } from "./core/replay.js";
 import { simulate } from "./core/sim.js";
 import { emptyTrash, listTrash, restoreCard } from "./core/trash.js";
 import { hash, Universe } from "./core/universe.js";
@@ -321,11 +322,6 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       const { path, bot } = acceptProposal(u, learnt, b), library = bot && keepInLibrary(u, bot);
       return { path, bot, ...(library && { library }), ...proposals(u, learnt) };
     },
-    "/api/learn/example": (u) => {
-      const chat = exampleChat(u);
-      if (!chat) throw new LoreError("This world has no example chat.");
-      return { name: chat.name, text: readFileSync(chat.path, "utf8") };
-    },
     "/api/learn/export": (u) => ({ tool: "lore-builder", version, build: BUILD, ...exportLearning(u, learnt) }),
     "/api/learn/reset": (u) => { resetLearning(u, learnt); return proposals(u, learnt); },
     "/api/learn/forget": (u, b) => { forgetStory(u, learnt, String(b.key)); return proposals(u, learnt); },
@@ -337,6 +333,12 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/checkup/settle": (u, b) => { settleConflict(u, learnt, String(b.id)); return checkUp(u, learnt); },
     "/api/try/look": (u, b) => lookAtTry(u, ai.read(), b),
     "/api/try/send": (u, b, signal) => tryBot(u, ai.read(), b, signal),
+    "/api/replay": (u, b) => replay(u, b),
+    "/api/chat/example": (u) => {
+      const chat = exampleChat(u);
+      if (!chat) throw new LoreError("This world has no example chat.");
+      return { name: chat.name, text: readFileSync(chat.path, "utf8") };
+    },
     "/api/preview": (u, b) => preview(u, learnt, b),
     "/api/save": (u, b) => saveCard(u, b.path, b.hash, b.edit),
     "/api/move": (u, b) => moveCard(u, b.path, b.hash, b.to),

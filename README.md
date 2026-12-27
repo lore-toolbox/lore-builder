@@ -7,7 +7,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
 ![The editor: the tree of cards on the left, the open card in the middle, the simulator and the checks on the right](docs/images/tree.png)
 
 - **A real tree** instead of a flat list: a town contains its harbor, the harbor its inn. Each entry is a readable Markdown file.
-- **A simulator** shows which cards a message triggers, and why. Checks warn about what could go wrong.
+- **A simulator** shows which cards a message triggers, and why. Checks warn about what could go wrong. Replay a real chat to see which cards come up too often, or never.
 - **Back and forth with JanitorAI**: every setting is kept, and if a text changed on both sides, you choose.
 - **SillyTavern too**: bring a World Info lorebook, and send it back with its settings. Your characters go there as PNG cards, with their lorebook inside.
 - **A check-up of the whole world**: names that have no card yet, and cards that never come up.

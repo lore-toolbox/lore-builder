@@ -16,6 +16,7 @@ import type { Change, LibraryPlan, PublishOptions, PublishPlan, PublishResult, S
 import { forReaders, headingsOf, pageBlocks, type PageItem, type PageSource, type Picture, resolve, toHtml, toMarkdown, TO_ADD } from "../core/page-format.js";
 import type { PageView } from "../core/page.js";
 import type { BotExport, SillyTavernResult } from "../core/sillytavern.js";
+import type { ReplayCard, ReplaySummary, ReplayTurn, ReplayView } from "../core/replay.js";
 import type { ImportOptions, ImportResult, Side } from "../core/import.js";
 import { folderName, janitorFile, pageFileName, proposalsFile, sillyTavernFile } from "../core/names.js";
 import type { Added, CharacterView, KnownCopy } from "../core/character-file.js";
@@ -110,7 +111,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -3012,7 +3013,7 @@ async function chooseChat() {
     h("p", { className: "hint" }, "You can also drop the file on this page. Nothing is sent before you see how much."),
     input, h("div", { className: "row" }, h("button", { type: "button", onclick: () => input.click() }, "Choose a file…"),
       state.hasExampleChat && h("button", { type: "button", onclick: () => void attempt(async () => {
-        const { name, text } = await api<{ name: string; text: string }>("learn/example", {});
+        const { name, text } = await api<{ name: string; text: string }>("chat/example", {});
         await learnFromChat(new File([text], name));
       }) }, "Read the example chat…")));
 }
@@ -3382,6 +3383,111 @@ async function tryIt(bot: Bot) {
 }
 
 // --- Check-up ---
+
+// --- Replaying a chat ---
+
+/** The chat that was replayed last, until the page is closed. `before`: how often each card came in then, by path. */
+let lastReplay: { root: string; chat: Chat; depth: number; budget: number; chain: boolean; before?: Map<string, number> } | undefined;
+
+$("replay").onclick = () => void attempt(() => replayChat());
+
+async function replayChat(file?: File) {
+  if (!file) return lastReplay?.root === state.root ? showReplay() : chooseReplay();
+  if (file.size > MAX_FILE) throw new Error("This chat is too large.");
+  const chat = readChat(await file.text(), file.name);
+  if (!chat) throw new Error("This is not a chat of SillyTavern in the JSONL format.");
+  const { depth, budget, chain } = lastReplay ?? { depth: 2, budget: 0, chain: false };
+  lastReplay = { root: state.root, chat, depth, budget, chain };
+  await showReplay();
+}
+
+async function chooseReplay() {
+  const input = h("input", { type: "file", accept: ".jsonl", hidden: true });
+  input.onchange = () => void attempt(async () => { const file = input.files?.[0]; if (file) await replayChat(file); });
+  await ask("Replay a chat", "Close",
+    h("p", {}, "See which cards each reply of a real chat had with it, which ones come up too often, and which ones never do."),
+    h("p", {}, "In SillyTavern, open the menu at the bottom left, then Manage chat files. Next to the chat, click the icon to export it as JSONL."),
+    h("p", { className: "hint" }, "No AI is needed, and the chat stays on your computer."),
+    input, h("div", { className: "row" }, h("button", { type: "button", onclick: () => input.click() }, "Choose a file…"),
+      state.hasExampleChat && h("button", { type: "button", onclick: () => void attempt(async () => {
+        const { name, text } = await api<{ name: string; text: string }>("chat/example", {});
+        await replayChat(new File([text], name));
+      }) }, "Replay the example chat")));
+}
+
+async function showReplay() {
+  if (!await settleUnsaved("Go on without them", "The replay uses what is saved. These changes are not:")) return;
+  const run = lastReplay!, { chat } = run, { messages } = chat;
+  const error = h("p", { className: "form-error", role: "alert" }), body = h("div", { className: "replay", ariaLive: "polite" });
+  const open = (path: string, name: string) => h("button", { type: "button", className: "link", title: "Open this card", onclick: () => { dismiss(); select(path); } }, name);
+  const depth = h("input", { type: "number", min: "0", max: "100", value: String(run.depth) }), budget = h("input", { type: "number", min: "0", step: "100", value: run.budget ? String(run.budget) : "", placeholder: "No limit" }), chain = h("input", { type: "checkbox", checked: run.chain });
+  let looks = 0;
+
+  const show = ({ turns, cards, bot }: ReplayView) => {
+    const count = turns.length, by = (c: ReplaySummary) => c.keys.length ? `called by ${c.keys.slice(0, 4).map(([key, n]) => `${key} (${n})`).join(", ")}${c.keys.length > 4 ? "…" : ""}` : "";
+    const line = (c: ReplaySummary) => {
+      const was = run.before?.get(c.path);
+      return h("div", { className: "replayed" }, open(c.path, c.name),
+        h("small", {}, [`${c.used} of ${count}`, was !== undefined && was !== c.used && `it was ${was}`, `~${c.tokens} tokens`, by(c), c.blocked > 0 && `blocked ${c.blocked} times by its secondary keys`, c.cut > 0 && `left out ${c.cut} times by the limit`,
+          c.isPartial && "it has settings that are not played"].filter(Boolean).join(" · ")));
+    };
+    const always = cards.filter((c) => c.isConstant), others = cards.filter((c) => !c.isConstant), isOften = (c: ReplaySummary) => count >= 4 && c.used * 2 >= count;
+    const often = others.filter(isOften), some = others.filter((c) => c.used > 0 && !isOften(c)), never = others.filter((c) => !c.used);
+    const group = (title: string, of: ReplaySummary[], hint = "", isOpen = true) => of.length > 0 && h("details", { open: isOpen }, h("summary", {}, `${title} (${of.length})`), hint !== "" && h("p", { className: "hint" }, hint), ...of.map(line));
+    const nameIn = (i: number) => messages[i]!.name || (messages[i]!.isUser ? "you" : "the bot");
+    const cause = (call: ReplayCard["calls"][number], at: number) => call.card !== undefined ? `${call.key}, in the text of ${call.card}` : call.isName ? `${call.key}, the name of who speaks` : call.message === at ? call.key : `${call.key}, in message ${call.message! + 1}`;
+    const turn = ({ message, cards: of, tokens }: ReplayTurn) => {
+      const { text } = messages[message]!, start = text.length > 220 ? `${text.slice(0, 220).replace(/\s+\S*$/, "")}…` : text;
+      const names = new Map(cards.map((c) => [c.path, c.name]));
+      const el = h("div", { className: `said${messages[message]!.isUser ? " you" : ""}`, tabIndex: -1 }, h("strong", {}, `${message + 1}. ${nameIn(message)}`), h("div", { className: "words" }, ...withActions(start)),
+        h("small", {}, of.some((c) => !c.out) ? `~${tokens} tokens: ` : "No card came up.", ...of.filter((c) => !c.out).flatMap((c, i) => [i ? "; " : "", open(c.path, names.get(c.path) ?? c.path), ` (${c.calls.map((call) => cause(call, message)).join(", ") || "always there"})`])),
+        ...of.filter((c) => c.out).map((c) => h("small", { className: "warning" }, c.out === "blocked" ? "Blocked by its secondary keys: " : "Left out by the limit: ", open(c.path, names.get(c.path) ?? c.path), ` (${c.calls.map((call) => cause(call, message)).join(", ")})`)));
+      el.dataset.message = String(message);
+      return el;
+    };
+    // A long chat is only drawn when someone asks for it.
+    const all = h("details", {}, h("summary", {}, "Message by message"), h("p", { className: "hint" }, "The last message before each reply, and the cards that went along with that reply."));
+    const draw = () => { if (all.childElementCount === 2) all.append(...turns.map(turn)); };
+    all.ontoggle = () => { if (all.open) draw(); };
+    const goToTurn = (message: number) => { draw(); all.open = true; const el = all.querySelector<HTMLElement>(`[data-message="${message}"]`); el?.scrollIntoView({ block: "center" }); el?.focus({ preventScroll: true }); };
+    const heavy = turns.filter((t) => t.tokens > 0).sort((a, b) => b.tokens - a.tokens).slice(0, 3), total = turns.reduce((sum, t) => sum + t.tokens, 0);
+    body.replaceChildren(
+      h("p", {}, h("strong", {}, chat.name), `: ${countOf(messages.length, "message")}, ${count === 1 ? "1 reply" : `${count} replies`} of the bot.${count ? ` The cards take ~${Math.round(total / count)} tokens on average.` : ""}${bot !== undefined ? ` The own card of ${bot} is left out, as in the export of a bot.` : ""}`),
+      ...[
+        heavy.length > 0 && h("p", {}, "The heaviest: ", ...heavy.flatMap((t, i) => [i ? ", " : "", h("button", { type: "button", className: "link", onclick: () => goToTurn(t.message) }, `message ${t.message + 1}`), ` (~${t.tokens} tokens)`]), "."),
+        group("Come up with at least half of the replies", often, "A common key is often the cause. Give the card more specific keys, or secondary keys, then replay the same chat."),
+        group("Never came up", never, "Maybe this chat never speaks of them. If it does, add the words that it uses to their keys."),
+        group("Come up now and then", some, "", !often.length && !never.length),
+        group("Always there", always, "They have no need of a key.", false),
+        count > 0 && all,
+      ].filter((el) => el !== false));
+  };
+  const look = async (isSame = false) => {
+    const turn = ++looks;
+    error.textContent = "";
+    try {
+      const found = await api<ReplayView>("replay", { messages, depth: run.depth, ...(run.budget && { budget: run.budget }), chain: run.chain });
+      if (turn !== looks) return;
+      // With other options, the numbers cannot be compared.
+      if (!isSame) delete run.before;
+      show(found);
+      run.before = new Map(found.cards.map((c) => [c.path, c.used]));
+    } catch (e) { if (turn === looks) error.textContent = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message; }
+  };
+  const whole = (input: HTMLInputElement, otherwise: number) => { const n = Number(input.value); return input.value.trim() !== "" && Number.isInteger(n) && n >= 0 ? n : otherwise; };
+  const changed = () => { Object.assign(run, { depth: whole(depth, 2), budget: whole(budget, 0), chain: chain.checked }); void look(); };
+  for (const input of [depth, budget, chain]) input.onchange = changed;
+  const dialog = $<HTMLDialogElement>("dialog");
+  void look(true);
+  dialog.classList.add("wide");
+  const again = await choose("Replay a chat", [{ label: "Close", value: false }, { label: "Another chat…", value: true }],
+    h("div", { className: "row" }, field("Messages searched for keys", depth), field("Most tokens for the cards", budget), h("label", { className: "checkbox" }, chain, "The text of a card can call others")),
+    h("p", { className: "hint" }, "As in the World Info settings of SillyTavern: Scan Depth, the budget, and Recursive Scan. JanitorAI does not say how it searches, so this is an approximation. Chances, groups, delays and scripts are not played."),
+    error, body);
+  dialog.classList.remove("wide");
+  looks++;
+  if (again) await chooseReplay();
+}
 
 const goTo = (place: Source) => { if (place.bot) selectBot(place.bot); else if (place.path) select(place.path); };
 const placeLabel = (place: Source) => place.bot ? `${place.name} (bot)` : place.name;

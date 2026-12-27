@@ -16,6 +16,7 @@ menu:
   - { url: /chats.html, title: Learn from a chat }
   - { url: /checkup.html, title: Check a whole world }
   - { url: /try.html, title: Try a bot }
+  - { url: /replay.html, title: Replay a chat }
   - { url: /share.html, title: Share or get a world }
   - { url: /page.html, title: Present your world }
   - { url: /library.html, title: Worlds inside an image }

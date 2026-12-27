@@ -14,26 +14,34 @@ export interface SimHit {
   scripted: boolean;
 }
 
-/** Whether a key of the card comes up in a text. */
-export function matches(key: string, text: string, card: Card): boolean {
+/** Finds a key of the card in a text. */
+export function patternOf(key: string, card: Card): RegExp {
   let pattern = key.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
   if (card.meta.matchWholeWords ?? true) pattern = `(?<![\\p{L}\\p{N}_])${pattern}(?![\\p{L}\\p{N}_])`;
-  return new RegExp(pattern, card.meta.case_sensitive ? "u" : "iu").test(text);
+  return new RegExp(pattern, card.meta.case_sensitive ? "u" : "iu");
+}
+
+/** Whether a key of the card comes up in a text. */
+export const matches = (key: string, text: string, card: Card) => patternOf(key, card).test(text);
+
+/** Which of its keys call a card, given those that come up. Undefined if nothing calls it. `triggered` is false when its secondary keys block it. */
+export function callsOf(card: Card, comesUp: (key: string) => boolean): Pick<SimHit, "keys" | "secondary" | "triggered"> | undefined {
+  const keys = card.keys.filter(comesUp);
+  if (!keys.length && !card.constant) return undefined;
+  const secondary = card.secondary.filter(comesUp);
+  const triggered = card.constant || !card.secondary.length || {
+    and_any: secondary.length > 0, not_any: secondary.length === 0,
+    and_all: secondary.length === card.secondary.length, not_all: secondary.length < card.secondary.length,
+  }[card.logic];
+  return { keys, secondary, triggered };
 }
 
 /** Which entries a message triggers, and why. */
 export function simulate(text: string, cards: Card[]): { hits: SimHit[]; total: number } {
   const hits: SimHit[] = [];
   for (const c of ordered(cards)) {
-    if (!isOn(c, cards)) continue;
-    const keys = c.keys.filter((k) => matches(k, text, c));
-    if (!keys.length && !c.constant) continue;
-    const secondary = c.secondary.filter((k) => matches(k, text, c));
-    const triggered = c.constant || !c.secondary.length || {
-      and_any: secondary.length > 0, not_any: secondary.length === 0,
-      and_all: secondary.length === c.secondary.length, not_all: secondary.length < c.secondary.length,
-    }[c.logic];
-    hits.push({ path: c.rel, name: c.name, tokens: tokens(render(c, cards)), triggered, keys, secondary, constant: c.constant, scripted: c.isScripted });
+    const calls = isOn(c, cards) && callsOf(c, (k) => matches(k, text, c));
+    if (calls) hits.push({ path: c.rel, name: c.name, tokens: tokens(render(c, cards)), ...calls, constant: c.constant, scripted: c.isScripted });
   }
   return { hits, total: hits.reduce((sum, h) => sum + (h.triggered ? h.tokens : 0), 0) };
 }
