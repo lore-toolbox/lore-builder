@@ -7,7 +7,7 @@ import { characterIn } from "./png.js";
 export const MAX_IMAGE = 14_000_000;
 const MAX_IMAGES = 500;
 
-export interface LibraryImage { path: string; name: string; creator: string; /** The world, or the lorebook, inside. */ world: string; cards: number; hasTree: boolean }
+export interface LibraryImage { path: string; name: string; creator: string; /** The world, or the lorebook, inside. */ world: string; cards: number; hasTree: boolean; /** The start of its scenario, on one line. */ scenario: string }
 export interface LibraryView { id: string; images: LibraryImage[] }
 export type Images = [path: string, file: Buffer][];
 
@@ -36,6 +36,12 @@ export function imagesIn(files: Iterable<readonly [path: string, file: Buffer]>)
 /** The name that git gives to this content. */
 export const contentId = (file: Buffer) => createHash("sha1").update(`blob ${file.length}\0`).update(file).digest("hex");
 
+const MAX_START = 280;
+function startOf(text: unknown, name: string): string {
+  const line = String(text ?? "").replace(/\{\{char\}\}/gi, () => name).replace(/\{\{user\}\}/gi, "User").replace(/\s+/g, " ").trim();
+  return line.length > MAX_START ? `${line.slice(0, MAX_START).replace(/\s+\S*$/, "")}…` : line;
+}
+
 /** What an image holds. Undefined if there is no character that can be read. */
 export function describe(path: string, file: Buffer): { image: LibraryImage; key: string } | undefined {
   if (file.length > MAX_IMAGE) return undefined;
@@ -43,7 +49,7 @@ export function describe(path: string, file: Buffer): { image: LibraryImage; key
   try { found = readCharacter(file); } catch (e) { if (e instanceof LoreError) return undefined; throw e; }
   const { fields, world, flat, bookName } = found, name = String(fields.name), creator = String(fields.creator ?? ""), shared = world?.shared;
   return {
-    image: { path, name, creator, world: world?.name ?? bookName, cards: (world?.cards ?? flat).length, hasTree: world !== undefined },
+    image: { path, name, creator, world: world?.name ?? bookName, cards: (world?.cards ?? flat).length, hasTree: world !== undefined, scenario: startOf(fields.scenario, name) },
     key: shared?.id && shared.bot.file ? `${shared.id}/${shared.bot.file}` : `~${name}\n${creator}`,
   };
 }

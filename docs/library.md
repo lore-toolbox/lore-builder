@@ -42,6 +42,7 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 - **The name of a file** is the one of the bot, then the one of its world: `Odile Marsh - Saltmere.png`. If you rename one of them, the file follows.
 - **For a bot that you already have**, open it in the **Bots** tab, and click **Save to library**.
 - **Add an image that someone sent you**: open **My library…**, in the **Library** menu, and drop the PNG on the page. You can also put it in the folder yourself.
+- **Move the mouse over an image** for its world, the start of its scenario, and when it was last updated. On a phone, tap **i**.
 - **See what is inside** an image, or import it: click it.
 - **Send one to a friend**: click **Open the folder**, and take the file.
 - **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder. Saving the bot does not bring it back, but **Save to library** does.

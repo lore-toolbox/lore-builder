@@ -302,10 +302,20 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .library-tools h2 { flex: 1 1 160px; }
 .library-tools input { flex: 0 1 280px; min-width: 0; }
 #library .library { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-.stored { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.stored { position: relative; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .stored .library-image { flex: 1; border: 0; border-radius: 0; background: none; }
 .stored .library-image:hover strong { text-decoration: underline; }
 .stored.elsewhere img { opacity: .55; }
+/* Over the picture, which has the same shape */
+.about { position: absolute; inset: 0 0 auto; aspect-ratio: 2 / 3; padding: 10px; overflow: hidden; display: flex; flex-direction: column; gap: 6px; font-size: 12px; overflow-wrap: anywhere; background: color-mix(in srgb, var(--panel) 93%, transparent); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s; }
+.about > * { flex: none; }
+#library .about p { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.about span, .about small { color: var(--muted); }
+.about small { font-size: 11px; }
+.about.open, .library-image:focus-visible + .about { opacity: 1; visibility: visible; }
+@media (hover: hover) { .library-image:hover + .about { opacity: 1; visibility: visible; } }
+.stored .more { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; border-radius: 50%; font: italic 600 15px Georgia, serif; }
+@media (hover: hover) { .stored .more { display: none; } }
 .stored-tools { display: flex; align-items: center; gap: 6px; padding: 6px; border-top: 1px solid var(--line); }
 .stored-tools button { padding: 4px 8px; font-size: 13px; }
 .stored-tools button:last-child { margin-left: auto; padding: 5px; }

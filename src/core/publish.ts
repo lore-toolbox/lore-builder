@@ -188,14 +188,15 @@ export class Publisher {
   }
 
   /** What is in the repo of the library, compared with the images of this computer. `others` are only in the repo, with their ids. */
-  libraryState(library: string, local: Identified[], signal?: AbortSignal): Promise<{ state: LibraryState; others: Images; ids: Record<string, string> }> {
+  libraryState(library: string, local: Identified[], signal?: AbortSignal): Promise<{ state: LibraryState; others: Images; ids: Record<string, string>; dates: Record<string, number> }> {
     return this.open(library, async (copy) => {
       const [{ tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]);
       const remote = await this.identify(copy, await copy.images(tip)), matches = matchImages(local, remote), web = webAddress(copy.repo)?.replace(/\.git$/, "");
+      const dates = await copy.dates(tip);
       const matched = new Set([...matches.values()].map((m) => m.path)), idOf = new Map(local.map((l) => [l.path, l.id])), others: Images = [], ids: Record<string, string> = {};
       for (const { path, id } of remote) if (!matched.has(path)) { others.push([path, await copy.blob(id)]); ids[path] = id; }
       return {
-        others: imagesIn(others), ids,
+        others: imagesIn(others), ids, dates,
         state: {
           repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }),
           images: Object.fromEntries([...matches].map(([file, { path, id }]) => [file, { path, id, isSame: idOf.get(file) === id }])),
@@ -343,6 +344,19 @@ class Copy {
       const m = /^100\d{3} blob ([0-9a-f]+) +(\d+)\t([\s\S]+\.png)$/i.exec(line);
       return m ? [[m[3]!, { id: m[1]!, size: Number(m[2]) }] as const] : [];
     }));
+  }
+
+  /** When each file last changed, in milliseconds. */
+  async dates(commit: string): Promise<Record<string, number>> {
+    const dates: Record<string, number> = {};
+    if (!commit) return dates;
+    let date = 0;
+    // The latest change comes first. A path has no zero byte, and a date starts with one more.
+    for (const part of (await this.git(["log", "--no-renames", "--name-only", "-z", "--format=%x01%ct", commit])).toString().split(/[\0\n]/)) {
+      if (part.startsWith("\x01")) date = Number(part.slice(1)) * 1000;
+      else if (part && !Object.hasOwn(dates, part)) dates[part] = date;
+    }
+    return dates;
   }
 
   /** Copies files of the world, as they are, and gives the id of their content. */

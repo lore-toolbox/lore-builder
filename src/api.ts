@@ -87,7 +87,7 @@ export interface LibraryPage {
   isHere: boolean;
 }
 /** The repo of the library. `others` are the images that are only there; `id` is the one of their content. */
-export interface LibraryGit extends LibraryState { others: { id: string; images: (LibraryImage & { id: string })[] } }
+export interface LibraryGit extends LibraryState { others: { id: string; images: (LibraryImage & { id: string; publishedAt?: number })[] } }
 
 /** The settings of the tool, which are not those of a world. */
 export interface ToolSettings {

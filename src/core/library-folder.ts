@@ -1,5 +1,5 @@
 /** The library of this computer: a folder of images next to the worlds, which people can open, fill and copy from by hand. */
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import { basename, join } from "node:path";
 import { stamp } from "./backup.js";
 import { compare, LoreError } from "./card.js";
@@ -13,7 +13,7 @@ import { defaultFolder } from "./worlds.js";
 const TRASH = ".trash";
 
 /** `path` is the name of its file. */
-export interface StoredImage extends LibraryImage { id: string; /** Whether it was saved from a world of this computer, or copied from the repo, and not changed since. */ isOurs: boolean }
+export interface StoredImage extends LibraryImage { id: string; /** Whether it was saved from a world of this computer, or copied from the repo, and not changed since. */ isOurs: boolean; /** When its file last changed, in milliseconds. */ updatedAt: number }
 export interface TrashedImage { /** Path in the trash can, which identifies it. */ item: string; name: string; /** In milliseconds. */ removedAt: number }
 interface Saved { file: string; id: string; /** With the drafts and the cards that are off. */ withOff?: boolean }
 /** `saved`: the image of each bot, by folder of its world. `fromGit`: the ids of the images copied from the repo. */
@@ -27,7 +27,7 @@ function libraryRoot(): string {
 const same = (a: string, b: string) => a.normalize("NFC").toLowerCase() === b.normalize("NFC").toLowerCase();
 
 export class LibraryFolder {
-  private readonly seen = new Map<string, { version: string; found?: { image: LibraryImage; key: string; id: string } }>();
+  private readonly seen = new Map<string, { version: string; found?: { image: LibraryImage; key: string; id: string; updatedAt: number } }>();
   constructor(readonly root = libraryRoot(), private readonly home = settingsFolder()) {}
 
   private get file() { return join(this.home, "library.json"); }
@@ -48,7 +48,7 @@ export class LibraryFolder {
     const { mtimeMs, size } = statSync(join(this.root, file)), version = `${mtimeMs}:${size}`, known = this.seen.get(file);
     if (known?.version === version) return known.found;
     const content = size > MAX_IMAGE ? undefined : readFileSync(join(this.root, file)), found = content && describe(file, content);
-    this.seen.set(file, { version, ...(found && { found: { ...found, id: contentId(content!) } }) });
+    this.seen.set(file, { version, ...(found && { found: { ...found, id: contentId(content!), updatedAt: mtimeMs } }) });
     return this.seen.get(file)!.found;
   }
 
@@ -60,7 +60,7 @@ export class LibraryFolder {
       let found: ReturnType<LibraryFolder["look"]>;
       try { found = this.look(file); } catch { /* it went away, or cannot be read */ }
       if (!found) { others.push(file); continue; }
-      images.push({ ...found.image, id: found.id, isOurs: ours.has(found.id) });
+      images.push({ ...found.image, id: found.id, isOurs: ours.has(found.id), updatedAt: found.updatedAt });
       identified.push({ path: file, id: found.id, key: found.key, isOurs: ours.has(found.id) });
     }
     return { images, others, identified };
@@ -108,7 +108,7 @@ export class LibraryFolder {
     const kind = !former ? "added" : former.id === id && former.path === file ? "same" : "changed";
     if (kind !== "same") {
       if (former && former.path !== file) renameSync(join(this.root, former.path), join(this.root, file));
-      writeAtomic(join(this.root, file), image);
+      if (former?.id !== id) writeAtomic(join(this.root, file), image); // the date of the file is the one of its content
     }
     this.write({ ...known, saved: { ...known.saved, [universe.root]: { ...known.saved[universe.root], [bot]: { file, id, ...(withOff && { withOff }) } } } });
     return { file, kind };
@@ -129,10 +129,11 @@ export class LibraryFolder {
     this.write({ ...known, saved: bot === undefined ? others : { ...others, [root]: left } });
   }
 
-  /** Adds an image of the repo, which is then a version of ours. */
-  addFromGit(name: string, image: Buffer) {
+  /** Adds an image of the repo, which is then a version of ours, with the date that it has there. */
+  addFromGit(name: string, image: Buffer, changedAt?: number) {
     const done = this.add(name, image), known = this.known(), id = contentId(image);
     if (!known.fromGit.includes(id)) this.write({ ...known, fromGit: [...known.fromGit, id] });
+    if (done.isNew && changedAt !== undefined) utimesSync(join(this.root, done.file), new Date(), new Date(changedAt));
     return done;
   }
 

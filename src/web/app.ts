@@ -1923,32 +1923,42 @@ async function loadLibrary() {
   renderLibrary();
 }
 
+let abouts = 0;
+const shortDate = (time: number) => new Date(time).toLocaleDateString(undefined, { dateStyle: "medium" });
+
 function renderLibrary() {
   if (!shelf || !libraryOpen) return;
   const { images, others, trashed, repo, isHere, folder } = shelf, git = repo ? shelfGit : undefined, page = $("library"), top = page.scrollTop;
   const away = git?.others.images ?? [], wasSearching = document.activeElement?.id === "library-search";
   const none = h("p", { className: "hint", hidden: true }, "Nothing has this name.");
   const search = h("input", { id: "library-search", type: "search", value: shelfSearch, placeholder: "Find a character, a world or an author", ariaLabel: "Find a character, a world or an author" });
-  const tile = (image: LibraryImage, url: string, isAway: boolean, ...tools: Child[]) => ({
-    words: `${image.name} ${image.world} ${image.creator} ${image.path}`.toLowerCase(),
-    element: h("div", { className: `stored${isAway ? " elsewhere" : ""}` },
-      h("button", { className: "library-image", title: `${image.path}: see what is inside`, onclick: () => void attempt(() => lookInside(url)) },
-        h("img", { src: url, alt: "", loading: "lazy" }), h("strong", {}, image.name),
-        h("small", {}, image.world ? `${image.world}, ${countOf(image.cards, "card")}${image.hasTree ? "" : ", no tree"}` : "No lorebook"),
-        image.creator && h("small", {}, `By ${image.creator}`), isAway && h("small", {}, "Only on git")),
-      h("div", { className: "stored-tools" }, ...tools)),
-  });
+  const tile = (image: LibraryImage, url: string, isAway: boolean, status: string, ...tools: Child[]) => {
+    const about = h("div", { className: "about", id: `about-${++abouts}` },
+      h("strong", {}, image.world || "No lorebook"), h("span", {}, countOf(image.cards, "card")),
+      h("p", {}, image.scenario || "No scenario."), status !== "" && h("span", {}, status), h("small", {}, image.path));
+    const open = h("button", { className: "library-image", ariaLabel: `${image.name}: see what is inside`, onclick: () => void attempt(() => lookInside(url)) },
+      h("img", { src: url, alt: "", loading: "lazy" }), h("strong", {}, image.name),
+      h("small", {}, image.world ? `${image.world}, ${countOf(image.cards, "card")}${image.hasTree ? "" : ", no tree"}` : "No lorebook"),
+      image.creator && h("small", {}, `By ${image.creator}`), isAway && h("small", {}, "Only on git"));
+    open.setAttribute("aria-describedby", about.id);
+    // A finger does not hover.
+    const more = h("button", { className: "more", ariaLabel: `Details of ${image.name}`, ariaExpanded: "false", onclick: () => { more.ariaExpanded = String(about.classList.toggle("open")); } }, "i");
+    return {
+      words: `${image.name} ${image.world} ${image.creator} ${image.path}`.toLowerCase(),
+      element: h("div", { className: `stored${isAway ? " elsewhere" : ""}` }, open, about, more, h("div", { className: "stored-tools" }, ...tools)),
+    };
+  };
   const tool = (label: Child, title: string, action: () => Promise<void>, className = "") => h("button", { title, ariaLabel: title, className, onclick: () => void attempt(action) }, label);
   const tiles = [
     ...images.map((image) => {
       const there = git?.images[image.path], name = fileTitle(image.path);
-      return tile(image, storedUrl(image), false,
+      return tile(image, storedUrl(image), false, `Last updated on ${shortDate(image.updatedAt)}`,
         git && (!there ? tool("+ Publish", `${name}: not on git. Publish it`, () => publishImage(image))
           : there.isSame ? tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
           : tool("↑ Update", `${name}: changed since it was sent. Publish it again`, () => publishImage(image), "changed")),
         tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
     }),
-    ...away.map((image) => tile(image, remoteUrl(git!.others.id, image), true,
+    ...away.map((image) => tile(image, remoteUrl(git!.others.id, image), true, image.publishedAt === undefined ? "" : `Published on ${shortDate(image.publishedAt)}`,
       tool("↓ Copy here", `${image.path}: only on git. Copy it to this computer`, () => copyHere([image])),
       tool(trashIcon(), `Take ${image.path} off git`, () => takeOffGit(image, image)))),
   ];
@@ -1970,7 +1980,7 @@ function renderLibrary() {
         showTrash();
       } }, `Trash can (${trashed})`)),
     h("p", { className: "hint" }, "Each image holds a character, often with its whole world. They stay on this computer. Drop here the PNG that someone sent you, or put it in the folder."),
-    ...(!isHere ? [] : !repo ? [h("p", { className: "hint" }, "Do you know git? ", h("button", { className: "link", onclick: () => void attempt(() => openSettings("Git")) }, h("u", {}, "Choose a repo")), " to publish some of these images.")]
+    ...(!isHere || !repo ? [] // git is an extra: without it, nothing here speaks of it
       : shelfError ? [h("div", { className: "banner" }, h("p", {}, `Your images are here, but the repo cannot be read. ${shelfError}`), h("button", { onclick: () => void attempt(loadLibrary) }, "Try again"), h("button", { onclick: () => void attempt(() => openSettings("Git")) }, "Settings"))]
       : !git ? [h("p", { role: "status" }, "Looking at what is on git…")]
       : [h("p", {}, h("strong", {}, visibilityLabel(git.visibility)), ` · ${git.repo} `, git.web !== undefined && h("a", { href: git.web, target: "_blank", rel: "noreferrer" }, "Open"),

@@ -201,8 +201,9 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   /** The repo of the library can be private: it is read with the sign-in of git. */
   const libraryActions: Record<string, (b: any, signal: AbortSignal) => unknown> = {
     "/api/library/git": async (_, signal): Promise<LibraryGit> => {
-      const { state, others, ids } = await publisher.libraryState(config.library_repo, folder.list().identified, signal), view = onGit.open(others, true);
-      return { ...state, others: { id: view.id, images: view.images.map((i) => ({ ...i, id: ids[i.path]! })) } };
+      const { state, others, ids, dates } = await publisher.libraryState(config.library_repo, folder.list().identified, signal), view = onGit.open(others, true);
+      gitDates = dates;
+      return { ...state, others: { id: view.id, images: view.images.map((i) => ({ ...i, id: ids[i.path]!, ...(dates[i.path] !== undefined && { publishedAt: dates[i.path]! }) })) } };
     },
     "/api/library/plan": async ({ file }, signal) => {
       const image = folder.read(file);
@@ -219,6 +220,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/publish/repo": (u, b) => { publisher.setOwnRepo(u.root, b.repo); return {}; },
   };
   const library = new Library(), onGit = new Library();
+  let gitDates: Record<string, number> = {};
   /** A new world has nothing to do with the one that was in its folder before. */
   const fresh = (root: string) => { publisher.forget(root); folder.forget(root); return { root }; };
   /** The library follows a bot that is saved. The bot itself is saved in any case, so an error is only told. */
@@ -267,7 +269,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/library/copy": ({ id, path }) => {
       const image = onGit.image(String(id), String(path));
       if (!image) throw new LoreError("The library changed in the meantime. Open it again.");
-      return folder.addFromGit(basename(String(path)), image);
+      return folder.addFromGit(basename(String(path)), image, gitDates[String(path)]);
     },
     "/api/library/remove": (b) => { folder.remove(b.file); return {}; },
     "/api/library/restore": (b) => folder.restore(b.item),
