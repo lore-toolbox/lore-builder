@@ -11,7 +11,7 @@ The image of a bot can hold everything: the character, its lorebook, and the wor
 
 ## Make one
 
-1. In the **Bots** tab, open a bot and give it an image.
+1. In the **Bots** tab, open a bot. Give it an image, or it gets a drawing with a question mark (before version 0.5, it needs one).
 2. Click **Export bot…**, choose **Image (PNG)**, keep **Include the lorebook**, and choose **Download**.
 
 SillyTavern reads this file as usual. Lore Builder also finds the world in it, with its tree.
@@ -38,13 +38,18 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 
 *From version 0.5.* Your library is a folder of images on your computer: **Library**, next to your worlds. You need no account, and nothing is sent.
 
-- **Add a bot**: in the **Bots** tab, open a bot that has an image, and click **Save to library**. Click it again after a change: the new version takes the place of the former one.
+- **Your bots go there when you save them.** The new version takes the place of the former one. When you change the cards of the world, the images follow the next time you open the library.
+- **For a bot that you already have**, open it in the **Bots** tab, and click **Save to library**.
 - **Add an image that someone sent you**: open **My library…**, in the **Library** menu, and drop the PNG on the page. You can also put it in the folder yourself.
 - **See what is inside** an image, or import it: click it.
 - **Send one to a friend**: click **Open the folder**, and take the file.
-- **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder.
+- **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder. Saving the bot does not bring it back, but **Save to library** does.
 
 ![My library: each image with its world, and whether it is on git](images/library.png)
+
+A bot without an image gets a drawing with a question mark. It is only there to hold the bot: it does not become its image, here or when someone imports the file.
+
+An image that someone sent you is never replaced, even if it has the same bot.
 
 A world without a bot has no image: make a bot first, or [publish its folder](share.md#publish-with-git).
 
@@ -58,7 +63,7 @@ Create an empty repo for your library. In Lore Builder, open **File**, **Setting
 
 - **+ Publish**: it is not on git. Click to send it. You first see what goes out: the image, the cards, and the recommended persona if there is one.
 - **✓ On git**: it is there, and the same. Click to take it off git, and keep it on your computer.
-- **↑ Update**: it changed since it was sent. Click to send the new version.
+- **↑ Update**: it changed since it was sent. Click to send the new version. Nothing goes to git when you save.
 - **↓ Copy here**: it is only on git, for example because you published it with version 0.4 or from another computer. Click to have it in your folder too.
 
 When you remove an image that is on git, a box lets you take it off git too. It is not ticked for you.

@@ -6,10 +6,13 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { crc32, deflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { createBot, listBots, saveBot, setBotImage } from "../core/bots.js";
 import { readCharacter } from "../core/character-file.js";
 import { downloadWorld } from "../core/download.js";
+import { colorsOf, isNoImage, noImage } from "../core/no-image.js";
+import { chunksOf } from "../core/png.js";
 import { Library, matchImages } from "../core/library.js";
 import { LibraryFolder } from "../core/library-folder.js";
 import { libraryFile } from "../core/names.js";
@@ -79,23 +82,73 @@ test("images are dropped in, removed and restored, and what a friend sent is nev
   const theirs = imageOf(u).image;
   assert.deepEqual(folder.add("../../From: a friend.png", theirs), { file: "From a friend.png", isNew: true });
   assert.deepEqual(folder.list().images.map((i) => i.isOurs), [false, true]);
-  // Their version, put by hand in place of ours, goes to the trash can and not away.
+  // Their version, put by hand in place of ours, stays there: ours goes next to it.
   writeFileSync(join(folder.root, PATH), theirs);
   edit(u, "Changed here.");
-  folder.saveBot(u, imageOf(u));
-  assert.deepEqual(folder.trash().map((t) => t.name), [PATH.replace(".png", "")]);
-  assert.deepEqual(folder.restore(folder.trash()[0]!.item), { file: "Saltmere - Odile Marsh 2.png" });
-  assert.ok(folder.read("Saltmere - Odile Marsh 2.png").equals(theirs));
+  assert.deepEqual(folder.saveBot(u, imageOf(u)), { file: "Saltmere - Odile Marsh 2.png", kind: "added" });
+  assert.ok(folder.read(PATH).equals(theirs));
 
   writeFileSync(join(folder.root, "plain.png"), Buffer.from(PIXEL, "base64"));
   assert.deepEqual(folder.list().others, ["plain.png"]);
   folder.remove(PATH);
   folder.remove("From a friend.png");
   assert.equal(folder.trash().length, 2);
+  assert.deepEqual(folder.restore(folder.trash().find((t) => t.name === "From a friend")!.item), { file: "From a friend.png" });
+  folder.remove("From a friend.png");
   for (const wrong of ["../saved.png", ".trash", "", undefined]) assert.throws(() => folder.remove(wrong), /no longer in the library/);
   assert.throws(() => folder.restore("../x.png"), /no longer in the trash/);
   folder.emptyTrash();
   assert.deepEqual([folder.trash(), folder.count()], [[], 2]);
+});
+
+test("a saved bot follows in the library, unless its image was removed", () => {
+  const u = newWorld(), folder = folderOf(), auto = { isAuto: true };
+  assert.equal(folder.saveBot(u, imageOf(u), auto).kind, "added");
+  edit(u, "It smells of tar.");
+  assert.equal(folder.saveBot(u, imageOf(u), auto).kind, "changed");
+  folder.remove(PATH);
+  assert.deepEqual([folder.saveBot(u, imageOf(u), auto).kind, folder.count()], ["removed", 0]);
+  folder.restore(folder.trash()[0]!.item);
+  edit(u, "Gulls everywhere.");
+  assert.deepEqual(folder.saveBot(u, imageOf(u), auto), { file: PATH, kind: "changed" });
+  folder.remove(PATH);
+  assert.equal(folder.saveBot(u, imageOf(u)).kind, "added"); // asked for
+  // A new bot with the file of a former one is not a version of it.
+  folder.forget(u.root, ODILE);
+  edit(u, "Another one.");
+  assert.equal(folder.saveBot(u, imageOf(u), auto).file, "Saltmere - Odile Marsh 2.png");
+});
+
+test("an image copied from the repo is replaced by the next version of its bot", () => {
+  const u = newWorld(), folder = folderOf();
+  folder.addFromGit(PATH, imageOf(u).image); // published by version 0.4
+  assert.equal(folder.list().images[0]!.isOurs, true);
+  edit(u, "It smells of tar.");
+  assert.deepEqual(folder.saveBot(u, imageOf(u), { isAuto: true }), { file: PATH, kind: "changed" });
+  assert.equal(folder.count(), 1);
+});
+
+test("a bot without an image gets a drawing, which never becomes its image", () => {
+  const u = newWorld();
+  setBotImage(u, ODILE, null);
+  const { image } = imageOf(u);
+  assert.equal(readCharacter(image).image, undefined);
+  assert.ok(isNoImage(image));
+  // As SillyTavern writes it again: other bytes, with transparency, and the same colors.
+  const chunks = chunksOf(noImage()), head = Buffer.from(chunks[0]!.data), width = head.readUInt32BE(0), height = head.readUInt32BE(4);
+  const other = (color: number) => {
+    const rows = Buffer.alloc((width * 4 + 1) * height, color), out = [head.subarray(0, 9), Buffer.from([6, 0, 0, 0])];
+    for (let y = 0; y < height; y++) rows[y * (width * 4 + 1)] = 0;
+    return [Buffer.concat(out), rows] as const;
+  };
+  const png = ([ihdr, rows]: readonly [Buffer, Buffer]) => {
+    const part = (type: string, data: Buffer) => { const size = Buffer.alloc(4), body = Buffer.concat([Buffer.from(type), data]), sum = Buffer.alloc(4); size.writeUInt32BE(data.length); sum.writeUInt32BE(crc32(body)); return [size, body, sum]; };
+    return Buffer.concat([noImage().subarray(0, 8), ...part("IHDR", ihdr), ...part("IDAT", deflateSync(rows)), ...part("IEND", Buffer.alloc(0))]);
+  };
+  assert.ok(!isNoImage(png(other(80)))); // another picture of the same size
+  const [ihdr, rows] = other(255), colors = colorsOf(noImage())!;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) colors.copy(rows, y * (width * 4 + 1) + 1 + x * 4, (y * width + x) * 3, (y * width + x) * 3 + 3);
+  assert.ok(isNoImage(png([ihdr, rows])));
 });
 
 test("each image is published on its own, and its state is known", async () => {
@@ -154,6 +207,9 @@ test("a version from a friend does not take the place of the one that is on git"
   const at = (path: string, id: string, key = "w/odile") => ({ path, id, key });
   const found = matchImages([at("A friend.png", "2"), at("Odile.png", "3"), at("Twin.png", "9", "~Bram\n")], [at("cards/Odile.png", "1"), at("Bram.png", "8", "~Bram\n")]);
   assert.deepEqual([...found].map(([file, r]) => [file, r.path]), [["Odile.png", "cards/Odile.png"]]);
+  // Even when theirs has the name that ours had.
+  const ours = matchImages([at("Odile.png", "2"), { ...at("Odile 2.png", "3"), isOurs: true }], [at("Odile.png", "1")]);
+  assert.deepEqual([...ours.keys()], ["Odile 2.png"]);
 });
 
 test("a library is opened from a link, without the other files", async () => {

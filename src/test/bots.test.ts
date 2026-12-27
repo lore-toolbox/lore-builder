@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { backUp, listBackups, restoreBackup } from "../core/backup.js";
+import { isNoImage } from "../core/no-image.js";
 import { createBot, imagePath, listBots, removeBot, restoreBot, saveBot, setBotImage } from "../core/bots.js";
 import { cardFromBot } from "../core/bot-cards.js";
 import { lint } from "../core/lint.js";
@@ -85,7 +86,7 @@ const hidden = (png: Buffer) => { const at = png.indexOf("tEXtchara\0"); return 
 test("a bot with an image is exported as a PNG with the character inside, and only that one", () => {
   const file = "odile-marsh.yaml", other = withCharacter(Buffer.from(PIXEL, "base64"), "someone else");
   assert.equal(hidden(other), "someone else");
-  assert.equal(exportBot(u, file, true).png, undefined);
+  assert.ok(isNoImage(Buffer.from(exportBot(u, file, true).png!.data, "base64"))); // it has none yet
   setBotImage(u, file, other.toString("base64"));
   assert.equal(readFileSync(imagePath(u, file)).toString("base64"), PIXEL);
   const { json, png } = exportBot(u, file, true);

@@ -1,4 +1,4 @@
-import type { CardView, Home, LibraryGit, LibraryPage, Preview, State, ToolSettings } from "../api.js";
+import type { BotSaved, CardView, Home, LibraryGit, LibraryPage, Preview, State, ToolSettings } from "../api.js";
 import type { AiContext, Suggestion } from "../core/ai.js";
 import type { Meta } from "../core/card.js";
 import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA } from "../core/bot-fields.js";
@@ -1001,8 +1001,8 @@ async function saveBot(file = openBot) {
   if (!file || !draft) return;
   const sent = { ...draft.fields };
   if ("name" in sent && !String(sent.name).trim()) throw new Error("Give the bot a name.");
-  let hash: string;
-  try { ({ hash } = await api<{ hash: string }>("bot/save", { file, hash: draft.hash, fields: sent })); }
+  let hash: string, library: BotSaved["library"];
+  try { ({ hash, library } = await api<BotSaved>("bot/save", { file, hash: draft.hash, fields: sent })); }
   catch (e) {
     if (e instanceof ApiError && e.status === 409) return refresh();
     throw e;
@@ -1013,6 +1013,13 @@ async function saveBot(file = openBot) {
   if (!Object.keys(draft.fields).length) botDrafts.delete(file);
   if (botForm?.file === file) botForm.hash = hash; // the form already shows what was saved
   await refresh();
+  tellLibrary(library);
+}
+
+/** A bot that is saved also goes to the library. Only what is new or wrong is worth a word. */
+function tellLibrary(library: BotSaved["library"]) {
+  if (library.problem !== undefined) toast(`Saved. Its image in your library did not change. ${library.problem}`);
+  else if (library.kind === "added") toast("Saved, and added to your library");
 }
 
 function showTab(next: typeof tab) {
@@ -1153,12 +1160,12 @@ async function exportBot(bot: Bot) {
     own && h("p", { className: "hint" }, `On, the card ${own.name} is not in this lorebook, since the bot already says who the character is. It stays in your world, with the cards inside it, and in the lists. Turn it off if other bots use this lorebook too.`),
     ...content);
   lorebook.onchange = () => { lorebookOptions.hidden = !lorebook.checked; };
-  const hasImage = bot.image !== undefined, format = (label: string, note: string, checked: boolean, disabled = false) => {
-    const radio = h("input", { type: "radio", name: "format", checked, disabled });
+  const hasImage = bot.image !== undefined, format = (label: string, note: string, checked: boolean) => {
+    const radio = h("input", { type: "radio", name: "format", checked });
     return { radio, element: h("label", { className: "place" }, radio, h("span", {}, label, h("small", {}, note))) };
   };
-  const png = format("Image (PNG)", hasImage ? "Play it in SillyTavern, share it, or import it back here. The bot is hidden inside its image." : "Give this bot an image first: drop one on its form.", hasImage, !hasImage);
-  const json = format("JSON", hasImage ? "The same content, without the picture." : "The same content, without a picture. The character has no avatar.", !hasImage);
+  const png = format("Image (PNG)", `Play it in SillyTavern, share it, or import it back here. The bot is hidden inside ${hasImage ? "its image" : "the image: a drawing with a question mark, since this bot has none"}.`, true);
+  const json = format("JSON", "The same content, without the picture.", false);
   const answer = choose(`Export ${botName(bot)}`, [DOWNLOAD, COPY],
     h("fieldset", { className: "places" }, h("legend", {}, "Format"), png.element, json.element),
     h("label", { className: "checkbox" }, lorebook, `Include the lorebook of ${state.name}`),
@@ -1204,8 +1211,9 @@ async function toPng(file: File): Promise<string> {
 }
 
 async function setImage(file: string, image: File | null) {
-  await api("bot/image", { file, png: image && await toPng(image) });
+  const { library } = await api<Pick<BotSaved, "library">>("bot/image", { file, png: image && await toPng(image) });
   await refresh();
+  tellLibrary(library);
 }
 
 /** The image of a bot, which can be dropped anywhere on its form. */
@@ -1968,7 +1976,7 @@ function renderLibrary() {
       : [h("p", {}, h("strong", {}, visibilityLabel(git.visibility)), ` · ${git.repo} `, git.web !== undefined && h("a", { href: git.web, target: "_blank", rel: "noreferrer" }, "Open"),
         ` · ${[fresh && `${fresh} not on git`, changed && `${changed} changed since`, away.length && `${away.length} only on git`].filter(Boolean).join(", ") || "all of them are there"}`),
       ...(away.length > 1 ? [h("div", {}, h("button", { onclick: () => void attempt(() => copyHere(away)) }, `Copy the ${away.length} that are only on git here`))] : [])]),
-    tiles.length ? h("div", { className: "library" }, ...tiles.map((b) => b.element)) : h("p", { className: "empty" }, "No image yet. In the Bots tab of a world, open a bot that has an image, and click Save to library."),
+    tiles.length ? h("div", { className: "library" }, ...tiles.map((b) => b.element)) : h("p", { className: "empty" }, "No image yet. A bot goes here when you save it. For the bots that you already have, open one and click Save to library."),
     none,
     others.length > 0 && h("details", {}, h("summary", {}, `${countOf(others.length, "other image")} in the folder, without a character that can be read`), messageList(others)),
     h("div", { className: "path" }, folder),
@@ -2010,12 +2018,10 @@ async function copyHere(images: Remote[]) {
 /** Puts the image of a bot, with its world inside, in the library. Nothing is sent. */
 async function saveToLibrary(bot: Bot) {
   const title = `Save to library: ${botName(bot)}`;
-  if (bot.image === undefined) return void await ask(title, "OK", h("p", {}, "Give this bot an image first: in a library, the image holds everything. Drop one on the form of the bot."));
   if (!await settleUnsaved("Go on without them", "Only what is saved goes to the library. These changes do not:")) return;
-  const card = ownCardOf(bot), off = state.cards.filter((c) => isOff(c) || isDraft(c.path)).length, withOff = h("input", { type: "checkbox" });
-  const own = card && withoutEmptyHeadings(card.body).trim() ? card.path : undefined;
+  const off = state.cards.filter((c) => isOff(c) || isDraft(c.path)).length, withOff = h("input", { type: "checkbox" });
   if (off && !await ask(title, "Save", h("p", {}, "The image gets the bot and its world."), h("label", { className: "checkbox" }, withOff, `Include the drafts and the cards that are off (${off})`))) return;
-  const { file, kind } = await api<{ file: string; kind: "added" | "changed" | "same" }>("library/save", { file: bot.file, withOff: withOff.checked, ...(own && { ownCard: own }) });
+  const { file, kind } = await api<{ file: string; kind: "added" | "changed" | "same" }>("library/save", { file: bot.file, withOff: withOff.checked });
   toast(kind === "same" ? `Your library already has ${fileTitle(file)}, as it is now` : kind === "added" ? `${fileTitle(file)} is in your library` : `${fileTitle(file)} is up to date in your library`);
 }
 
@@ -2089,7 +2095,7 @@ async function publishImage(image: Stored) {
       message !== "" && h("p", { className: "form-error", role: "alert" }, message),
       h("p", {}, h("strong", {}, visibilityLabel(visibility)), ` · ${repo} `, web !== undefined && h("a", { href: web, target: "_blank", rel: "noreferrer" }, "Open")),
       visibility !== "private" && h("p", { className: "banner" }, `${visibility === "public" ? "Anyone" : "If this repo is public, anyone"} can take this image and read everything inside. It stays in the history of the repo, even if you remove it later. Only publish an image that you have the right to share.`),
-      !image.isOurs && h("p", { className: "banner" }, "This file was not saved from one of your worlds on this computer. If it comes from someone else, ask them before you publish it."),
+      !image.isOurs && h("p", { className: "banner" }, "This file does not come from one of your worlds on this computer. If it comes from someone else, ask them before you publish it."),
       h("div", { className: "found" }, h("img", { src: storedUrl(image), alt: `Image of ${image.name}` }), h("div", {},
         h("p", {}, h("strong", {}, path)),
         h("p", {}, isDone ? "It is already on git, as it is now." : kind === "added" ? "New on git." : kind === "same" ? "The same image, with a new name." : "Replaces the version that is on git."),

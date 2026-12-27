@@ -5,10 +5,10 @@ import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type CardView, type Home, type LibraryGit, type LibraryPage, type Preview, type PreviewRequest, type State, type ToolSettings, WORLD_HEADER } from "./api.js";
+import { type BotSaved, type CardView, type Home, type LibraryGit, type LibraryPage, type Preview, type PreviewRequest, type State, type ToolSettings, WORLD_HEADER } from "./api.js";
 import { aiContext, AiStore, listModels, suggestText, testAi } from "./core/ai.js";
 import { backUp, listBackups, restoreBackup } from "./core/backup.js";
-import { botFiles, createBot, imagePath, listBots, removeBot, restoreBot, saveBot, setBotImage } from "./core/bots.js";
+import { botFiles, createBot, imagePath, listBots, ownCardOf, removeBot, restoreBot, saveBot, setBotImage } from "./core/bots.js";
 import { type Card, LoreError, parseCard, sameValue, tokens } from "./core/card.js";
 import { deleteWorld, eraseWorld, listDeleted, renewDemo, restoreWorld } from "./core/deleted.js";
 import { addMissingLists, addSection, applyEdit, ConflictError, createCard, createMissingCard, createWorldCard, moveCard, removeCard, removeSection, saveCard, sections } from "./core/edit.js";
@@ -126,11 +126,10 @@ function worldOf(encoded: unknown): Universe {
   return universe;
 }
 
-/** The image of a bot as the library gets it: with the world inside, and without what is not ready, unless asked. */
-function libraryFileOf(universe: Universe, { file, ownCard, withOff }: any): LibraryFile {
-  const { json, png, errors } = exportBot(universe, file, true, false, typeof ownCard === "string" ? ownCard : undefined, withOff === true);
-  if (!json) throw new LoreError(`Correct this first: ${errors.map((e) => `${e.path}: ${e.message}`).join(", ")}`);
-  if (!png) throw new LoreError("Give this bot an image first.");
+/** The image of a bot as the library gets it: with the world inside but not its own card, and without what is not ready, unless asked. */
+function libraryFileOf(universe: Universe, file: string, withOff: boolean): LibraryFile {
+  const { json, png, errors } = exportBot(universe, file, true, false, ownCardOf(universe, file), withOff);
+  if (!json || !png) throw new LoreError(`Correct this first: ${errors.map((e) => `${e.path}: ${e.message}`).join(", ")}`);
   return { bot: file, name: libraryFile(universe.name, png.fileName.replace(/\.png$/, "")), image: Buffer.from(png.data, "base64") };
 }
 
@@ -222,7 +221,30 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   };
   const library = new Library(), onGit = new Library();
   /** A new world has nothing to do with the one that was in its folder before. */
-  const fresh = (root: string) => { publisher.forget(root); return { root }; };
+  const fresh = (root: string) => { publisher.forget(root); folder.forget(root); return { root }; };
+  /** The library follows a bot that is saved. The bot itself is saved in any case, so an error is only told. */
+  const keepInLibrary = (u: Universe, bot: string): BotSaved["library"] => {
+    try {
+      const withOff = folder.savedAs(u, bot)?.withOff === true;
+      return { kind: folder.saveBot(u, libraryFileOf(u, bot, withOff), { isAuto: true, withOff }).kind };
+    } catch (e) { return { problem: (e as Error).message }; }
+  };
+  /** The state of each world when its images were last made. */
+  const madeFrom = new Map<string, string>();
+  /** The cards of a world are inside its images: they are made again when the library opens, for the worlds that changed. */
+  const refreshLibrary = () => {
+    for (const [root, bots] of Object.entries(folder.savedBots())) {
+      try {
+        const u = new Universe(root), files = Object.keys(bots);
+        if (!files.length || !u.exists()) continue;
+        const now = `${signature(u)}\n${JSON.stringify(bots)}`;
+        if (madeFrom.get(root) === now) continue;
+        const there = listBots(u).bots.map((b) => b.file);
+        for (const file of files) if (there.includes(file)) keepInLibrary(u, file);
+        madeFrom.set(root, `${signature(u)}\n${JSON.stringify(folder.savedBots()[root])}`);
+      } catch { /* a world that cannot be read keeps its images */ }
+    }
+  };
 
   /** Actions that need no open world. */
   const actions: Record<string, (b: any) => unknown> = {
@@ -246,7 +268,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/library/copy": ({ id, path }) => {
       const image = onGit.image(String(id), String(path));
       if (!image) throw new LoreError("The library changed in the meantime. Open it again.");
-      return folder.add(basename(String(path)), image);
+      return folder.addFromGit(basename(String(path)), image);
     },
     "/api/library/remove": (b) => { folder.remove(b.file); return {}; },
     "/api/library/restore": (b) => folder.restore(b.item),
@@ -272,15 +294,15 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/build": (u, b) => build(u, b.acceptIds === true),
     "/api/build/sillytavern": (u, b) => buildSillyTavern(u, b.chain === true),
     "/api/import": (u, b) => importJson(u, b.data, { acceptIds: b.acceptIds === true, keep: b.keep, skipTrashed: b.skipTrashed === true }),
-    "/api/bot/create": (u, b) => ({ file: createBot(u, b.name, b.card) }),
+    "/api/bot/create": (u, b) => { const file = createBot(u, b.name, b.card); folder.forget(u.root, file); return { file }; },
     "/api/bot/card": (u, b) => ({ path: cardFromBot(u, b.file, typeof b.trashed === "string" ? b.trashed : undefined) }),
-    "/api/bot/save": (u, b) => ({ hash: saveBot(u, b.file, b.hash, b.fields) }),
-    "/api/bot/image": (u, b) => { setBotImage(u, b.file, b.png); return {}; },
+    "/api/bot/save": (u, b): BotSaved => ({ hash: saveBot(u, b.file, b.hash, b.fields), library: keepInLibrary(u, b.file) }),
+    "/api/bot/image": (u, b): Omit<BotSaved, "hash"> => { setBotImage(u, b.file, b.png); return { library: keepInLibrary(u, b.file) }; },
     "/api/bot/remove": (u, b) => { removeBot(u, b.file, b.hash); return {}; },
     "/api/bot/restore": (u, b) => ({ file: restoreBot(u, b.file) }),
     "/api/bot/export": (u, b) => exportBot(u, b.file, b.withLorebook === true, b.chain === true, typeof b.ownCard === "string" ? b.ownCard : undefined, b.withOff === true),
-    "/api/library/save": (u, b) => folder.saveBot(u, libraryFileOf(u, b)),
-    "/api/character/add": (u, b) => addCharacter(u, characterOf(b), { lore: b.lore === true, flat: b.flat === true }),
+    "/api/library/save": (u, b) => folder.saveBot(u, libraryFileOf(u, b.file, b.withOff === true), { withOff: b.withOff === true }),
+    "/api/character/add": (u, b) => { const added = addCharacter(u, characterOf(b), { lore: b.lore === true, flat: b.flat === true }); folder.forget(u.root, added.file); return added; },
     "/api/backup": (u) => ({ folder: backUp(u) }),
     "/api/backups": (u) => listBackups(u),
     "/api/backup/restore": (u, b) => ({ folder: restoreBackup(u, b.name) }),
@@ -325,6 +347,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     if (req.method !== "GET") return send(res, 404, { error: "not found" });
     if (path === "/api/home") return send(res, 200, home());
     if (path === "/api/library") {
+      refreshLibrary();
       const { images, others } = folder.list();
       const view: LibraryPage = { folder: folder.root, images, others, trashed: folder.trash().length, repo: config.library_repo, isHere };
       return send(res, 200, view);

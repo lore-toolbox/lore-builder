@@ -13,10 +13,11 @@ import { defaultFolder } from "./worlds.js";
 const TRASH = ".trash";
 
 /** `path` is the name of its file. */
-export interface StoredImage extends LibraryImage { id: string; /** Whether it was saved from a world of this computer, and not changed since. */ isOurs: boolean }
+export interface StoredImage extends LibraryImage { id: string; /** Whether it was saved from a world of this computer, or copied from the repo, and not changed since. */ isOurs: boolean }
 export interface TrashedImage { /** Path in the trash can, which identifies it. */ item: string; name: string; /** In milliseconds. */ removedAt: number }
-interface Saved { file: string; id: string }
-type SavedBots = Record<string, Record<string, Saved>>;
+interface Saved { file: string; id: string; /** With the drafts and the cards that are off. */ withOff?: boolean }
+/** `saved`: the image of each bot, by folder of its world. `fromGit`: the ids of the images copied from the repo. */
+interface Known { saved: Record<string, Record<string, Saved>>; fromGit: string[] }
 
 function libraryRoot(): string {
   const root = join(defaultFolder(), "Library");
@@ -29,14 +30,13 @@ export class LibraryFolder {
   private readonly seen = new Map<string, { version: string; found?: { image: LibraryImage; key: string; id: string } }>();
   constructor(readonly root = libraryRoot(), private readonly home = settingsFolder()) {}
 
-  /** Which image each bot was saved to, by folder of its world. */
   private get file() { return join(this.home, "library.json"); }
-  private saved(): SavedBots {
-    try {
-      const saved = JSON.parse(readFileSync(this.file, "utf8"))?.saved;
-      return saved && typeof saved === "object" ? saved : {};
-    } catch { return {}; } // missing or damaged: the images are still recognized by what is inside
+  private known(): Known {
+    let read: Partial<Known> | undefined;
+    try { read = JSON.parse(readFileSync(this.file, "utf8")); } catch { /* missing or damaged: nothing is known to be ours */ }
+    return { saved: read?.saved && typeof read.saved === "object" ? read.saved : {}, fromGit: Array.isArray(read?.fromGit) ? read.fromGit : [] };
   }
+  private write(known: Known) { writeAtomic(this.file, JSON.stringify(known, null, 2) + "\n"); }
 
   private files(): string[] {
     if (!existsSync(this.root)) return [];
@@ -54,25 +54,25 @@ export class LibraryFolder {
 
   /** The images that have a character. `others` are the files that have none, or cannot be read. */
   list(): { images: StoredImage[]; others: string[]; identified: Identified[] } {
-    const ours = new Set(Object.values(this.saved()).flatMap((bots) => Object.values(bots)).map((s) => `${s.id}/${s.file}`));
+    const known = this.known(), ours = new Set([...known.fromGit, ...Object.values(known.saved).flatMap((bots) => Object.values(bots)).map((s) => s.id)]);
     const images: StoredImage[] = [], others: string[] = [], identified: Identified[] = [];
     for (const file of this.files()) {
       let found: ReturnType<LibraryFolder["look"]>;
       try { found = this.look(file); } catch { /* it went away, or cannot be read */ }
       if (!found) { others.push(file); continue; }
-      images.push({ ...found.image, id: found.id, isOurs: ours.has(`${found.id}/${file}`) });
-      identified.push({ path: file, id: found.id, key: found.key });
+      images.push({ ...found.image, id: found.id, isOurs: ours.has(found.id) });
+      identified.push({ path: file, id: found.id, key: found.key, isOurs: ours.has(found.id) });
     }
     return { images, others, identified };
   }
 
   /** Only a file of the list can be read or removed: a name from the page is never used as a path. */
-  private known(file: unknown): string {
+  private inFolder(file: unknown): string {
     const found = this.files().find((f) => f === file);
     if (!found) throw new LoreError("This image is no longer in the library.");
     return found;
   }
-  read(file: unknown): Buffer { return readFileSync(join(this.root, this.known(file))); }
+  read(file: unknown): Buffer { return readFileSync(join(this.root, this.inFolder(file))); }
 
   /** This name, or with a number if another file has it. */
   private freeName(name: string, except?: string): string {
@@ -93,29 +93,52 @@ export class LibraryFolder {
     return { file, isNew: true };
   }
 
-  /** Puts the image of a bot in the library, in place of its former version. */
-  saveBot(universe: Universe, { bot, name, image }: LibraryFile): { file: string; kind: "added" | "changed" | "same" } {
+  /**
+   * Puts the image of a bot in the library, in place of its former version. An image that comes from someone else is never replaced.
+   * With `isAuto`, a bot whose image was removed from the library does not come back.
+   */
+  saveBot(universe: Universe, { bot, name, image }: LibraryFile, { isAuto = false, withOff = false } = {}): { file: string; kind: "added" | "changed" | "same" | "removed" } {
     if (image.length > MAX_IMAGE) throw new LoreError("This image is too large for a library. Give the bot a smaller one.");
-    const saved = this.saved(), last = saved[universe.root]?.[bot], id = contentId(image), key = describe(name, image)?.key;
-    const versions = this.list().identified.filter((i) => i.key === key);
-    const byContent = versions.find((i) => i.id === last?.id && i.path !== last.file && !versions.some((v) => v.path === last.file));
-    const former = versions.find((i) => i.path === last?.file) ?? byContent ?? versions.find((i) => same(i.path, name));
+    const known = this.known(), last = known.saved[universe.root]?.[bot], id = contentId(image), key = describe(name, image)?.key, { identified } = this.list();
+    const versions = identified.filter((i) => i.key === key && (i.id === last?.id || i.id === id || known.fromGit.includes(i.id)));
+    const former = versions.find((i) => i.path === last?.file) ?? versions.find((i) => i.id === last?.id) ?? versions.find((i) => same(i.path, name)) ?? versions[0];
+    if (isAuto && last && !former && !identified.some((i) => i.path === last.file)) return { file: last.file, kind: "removed" };
     // A file that someone renamed by hand keeps that name.
-    const file = former && former === byContent ? former.path : this.freeName(name, former?.path);
+    const file = former && former.id === last?.id && former.path !== last.file ? former.path : this.freeName(name, former?.path);
     const kind = !former ? "added" : former.id === id && former.path === file ? "same" : "changed";
     if (kind !== "same") {
-      // What did not come from this bot, such as the version of a friend, can be restored.
-      if (former && former.id !== last?.id && former.id !== id) this.remove(former.path);
       writeAtomic(join(this.root, file), image);
       if (former && !same(former.path, file)) rmSync(join(this.root, former.path), { force: true });
     }
-    writeAtomic(this.file, JSON.stringify({ saved: { ...saved, [universe.root]: { ...saved[universe.root], [bot]: { file, id } } } }, null, 2) + "\n");
+    this.write({ ...known, saved: { ...known.saved, [universe.root]: { ...known.saved[universe.root], [bot]: { file, id, ...(withOff && { withOff }) } } } });
     return { file, kind };
+  }
+
+  /** The bots whose image is here as it was saved, by folder of their world. */
+  savedBots(): Record<string, Record<string, Saved>> {
+    const here = new Set(this.list().images.map((i) => i.id));
+    return Object.fromEntries(Object.entries(this.known().saved).map(([root, bots]) => [root, Object.fromEntries(Object.entries(bots).filter(([, s]) => here.has(s.id)))]));
+  }
+  savedAs(universe: Universe, bot: string): Saved | undefined { return this.known().saved[universe.root]?.[bot]; }
+
+  /** For a new bot or a new world, which can have the file of a former one: the image of that one stays as it is. */
+  forget(root: string, bot?: string) {
+    const known = this.known(), { [root]: bots, ...others } = known.saved;
+    if (!bots || (bot !== undefined && !bots[bot])) return;
+    const { [bot ?? ""]: _, ...left } = bots;
+    this.write({ ...known, saved: bot === undefined ? others : { ...others, [root]: left } });
+  }
+
+  /** Adds an image of the repo, which is then a version of ours. */
+  addFromGit(name: string, image: Buffer) {
+    const done = this.add(name, image), known = this.known(), id = contentId(image);
+    if (!known.fromGit.includes(id)) this.write({ ...known, fromGit: [...known.fromGit, id] });
+    return done;
   }
 
   /** Moves an image to the trash can. */
   remove(file: unknown) {
-    const name = this.known(file), base = join(this.root, TRASH, stamp());
+    const name = this.inFolder(file), base = join(this.root, TRASH, stamp());
     let folder = base;
     for (let n = 2; existsSync(folder); n++) folder = `${base} ${n}`;
     mkdirSync(folder, { recursive: true });

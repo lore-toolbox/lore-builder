@@ -18,6 +18,8 @@ export interface Identified {
   id: string;
   /** The same for all the versions of a bot of a world. */
   key: string;
+  /** Whether it comes from a world of this computer, or from the repo. */
+  isOurs?: boolean;
 }
 
 /** The images that have a character, among the files of a repo. The others are only pictures. */
@@ -51,19 +53,22 @@ const fileOf = (path: string) => path.slice(path.lastIndexOf("/") + 1).normalize
 /** Which image of the repo each one of this computer is a version of. Two of them never share one, unless they are the same file. */
 export function matchImages(local: Identified[], remote: Identified[]): Map<string, Identified> {
   const found = new Map<string, Identified>(), taken = new Set<string>();
-  const pass = (isSame: (mine: Identified, theirs: Identified) => boolean, canShare = false) => {
-    for (const mine of local) {
+  const pass = (isSame: (mine: Identified, theirs: Identified) => boolean, among = local, canShare = false) => {
+    for (const mine of among) {
       if (found.has(mine.path)) continue;
       const theirs = remote.find((r) => (canShare || !taken.has(r.path)) && isSame(mine, r));
       if (theirs) { found.set(mine.path, theirs); taken.add(theirs.path); }
     }
   };
   const isSameFile = (a: Identified, b: Identified) => fileOf(a.path) === fileOf(b.path);
-  pass((a, b) => a.id === b.id && isSameFile(a, b), true);
-  pass((a, b) => a.id === b.id, true);
-  pass((a, b) => a.key === b.key && isSameFile(a, b));
-  // Without a world inside, two characters of the same name can be unrelated.
-  pass((a, b) => a.key === b.key && !a.key.startsWith("~"));
+  pass((a, b) => a.id === b.id && isSameFile(a, b), local, true);
+  pass((a, b) => a.id === b.id, local, true);
+  // The version of someone else comes last: it must not take the place of ours.
+  for (const among of [local.filter((l) => l.isOurs), local]) {
+    pass((a, b) => a.key === b.key && isSameFile(a, b), among);
+    // Without a world inside, two characters of the same name can be unrelated.
+    pass((a, b) => a.key === b.key && !a.key.startsWith("~"), among);
+  }
   return found;
 }
 

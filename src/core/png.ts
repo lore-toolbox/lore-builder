@@ -8,7 +8,7 @@ const HIDDEN = ["tEXt", "zTXt", "iTXt", "eXIf", "tIME"];
 
 interface Chunk { type: string; data: Buffer }
 
-function chunksOf(png: Buffer): Chunk[] {
+export function chunksOf(png: Buffer): Chunk[] {
   const damaged = () => new LoreError("This PNG image is damaged.");
   if (!png.subarray(0, 8).equals(SIGNATURE)) throw new LoreError("This is not a PNG image.");
   const chunks: Chunk[] = [];

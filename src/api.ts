@@ -71,6 +71,9 @@ export interface State {
   git: { repo: string; ownRepo: string };
 }
 
+/** After a bot was saved: what became of its image in the library, or why it could not be made. */
+export interface BotSaved { hash: string; library: { kind: "added" | "changed" | "same" | "removed"; problem?: undefined } | { problem: string } }
+
 /** The library of this computer. */
 export interface LibraryPage {
   folder: string;

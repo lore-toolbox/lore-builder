@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { Document, isMap, parseDocument } from "yaml";
 import { BOT_FIELDS, GREETINGS } from "./bot-fields.js";
 import { compare, LoreError, type Meta, sameValue, slug } from "./card.js";
-import { ConflictError, linkToBot, moveFile, trashStamp } from "./edit.js";
+import { botsOf, ConflictError, linkToBot, moveFile, trashStamp } from "./edit.js";
 import { render } from "./export.js";
 import { cleanPng } from "./png.js";
+import { isOfType, withoutEmptyHeadings } from "./sections.js";
+import { WORLD_CARD } from "./tree.js";
 import { hash, type Universe, writeAtomic } from "./universe.js";
 
 /** `fields` has the name, those of BOT_FIELDS, the other greetings, and any field added by hand. */
@@ -150,4 +152,12 @@ export function restoreBot(universe: Universe, file: string): string {
   moveFile(from, pathOf(universe, target));
   if (existsSync(image)) moveFile(image, imagePath(universe, target));
   return target;
+}
+
+/** The path of the card about the same character, if it has a text: the one that remembers the bot, or else has its name. */
+export function ownCardOf(universe: Universe, file: string): string | undefined {
+  const bot = listBots(universe).bots.find((b) => b.file === file), cards = universe.load().cards.filter((c) => c.rel !== WORLD_CARD);
+  const named = cards.filter((c) => bot && c.name.trim().toLowerCase() === bot.name.trim().toLowerCase());
+  const own = cards.find((c) => botsOf(c.meta).includes(file)) ?? named.find((c) => isOfType(c.tags, "character")) ?? named[0];
+  return own && withoutEmptyHeadings(own.body).trim() ? own.rel : undefined;
 }

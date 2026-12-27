@@ -10,6 +10,7 @@ import { type Card, DEFAULTS, LoreError, type Meta, sameValue, tokens } from "./
 import { isOn, ordered, toJson } from "./export.js";
 import { lint, type Problem } from "./lint.js";
 import { folderName, sillyTavernFile } from "./names.js";
+import { noImage } from "./no-image.js";
 import { withCharacter } from "./png.js";
 import { EXTENSION, sealOf, shareWorld } from "./shared-world.js";
 import { type Universe, writeAtomic } from "./universe.js";
@@ -101,7 +102,7 @@ export function buildSillyTavern(universe: Universe, chain = false): SillyTavern
 }
 
 export interface BotExport extends Omit<SillyTavernResult, "out"> {
-  /** For a bot with an image: that image with the character inside, in base64. */
+  /** Its image, or a drawing if it has none, with the character inside, in base64. */
   png?: { fileName: string; data: string };
 }
 
@@ -169,6 +170,6 @@ export function exportBot(universe: Universe, file: string, withLorebook: boolea
       ...(entries?.length && { character_book: { name: bookName, extensions: {}, entries } }),
     },
   };
-  const json = JSON.stringify(character, null, 2) + "\n", image = bot.image && readFileSync(imagePath(universe, file));
-  return { ...result, json, ...(image && { png: { fileName: result.fileName.replace(/\.json$/, ".png"), data: withCharacter(image, json).toString("base64") } }) };
+  const json = JSON.stringify(character, null, 2) + "\n", image = bot.image ? readFileSync(imagePath(universe, file)) : noImage();
+  return { ...result, json, png: { fileName: result.fileName.replace(/\.json$/, ".png"), data: withCharacter(image, json).toString("base64") } };
 }

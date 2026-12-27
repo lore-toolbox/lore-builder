@@ -5,6 +5,7 @@ import { addBot, listBots } from "./bots.js";
 import { Card, DEFAULTS, LOGIC, LoreError, type Meta, sameValue, slug } from "./card.js";
 import { addMissingLists, botsOf, createWorldCard, freePath, linkToBot, withTags } from "./edit.js";
 import { cleanPng, characterIn, isPng } from "./png.js";
+import { isNoImage } from "./no-image.js";
 import { checkShared, copiesOf, EXTENSION, type SharedWorld, sealOf } from "./shared-world.js";
 import { creatorNotes } from "./sillytavern.js";
 import { INBOX, insideOf, isInside, topOf, WORLD_CARD } from "./tree.js";
@@ -81,7 +82,7 @@ export function readCharacter(file: Buffer): Character {
     else delete fields.creator_notes;
   }
   return {
-    fields, flat: toCards(entries), bookName: line(book.name), ...(image && { image: cleanPng(image) }), ...(world && { world }), ...(problem && { problem }),
+    fields, flat: toCards(entries), bookName: line(book.name), ...(image && !isNoImage(image) && { image: cleanPng(image) }), ...(world && { world }), ...(problem && { problem }),
   };
 }
 

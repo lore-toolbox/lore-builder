@@ -14,7 +14,7 @@ import { createLoreServer } from "../server.js";
 
 const dir = mkdtempSync(join(tmpdir(), "lore-server-"));
 cpSync(fileURLToPath(new URL("../../demo", import.meta.url)), dir, { recursive: true });
-const universe = new Universe(dir), server = createLoreServer(new RecentWorlds(join(dir, "recent.json")));
+const universe = new Universe(dir), server = createLoreServer(new RecentWorlds(join(dir, "recent.json")), undefined, { configFile: join(dir, "config.yaml"), folder: new LibraryFolder(join(dir, "Library of tests"), join(dir, "tests")) });
 const world = { "X-World": encodeURIComponent(dir) };
 let base = "";
 
@@ -112,6 +112,18 @@ test("the library is shared by all worlds, and only this computer can publish it
     assert.equal((await ask("GET", "/api/library", undefined, "lore.example.com")).json.isHere, false);
     for (const action of ["git", "plan", "publish", "take-off"]) assert.equal((await ask("POST", `/api/library/${action}`, { file: image.path }, "lore.example.com")).status, 403);
     assert.match((await ask("POST", "/api/library/git", {})).json.error, /Choose a git repo/);
+    // The cards of the world are inside too, so a change shows when the library opens.
+    writeFileSync(universe.file("locations/harbor.md"), `${universe.read("locations/harbor.md")}\nIt smells of tar.\n`);
+    const [later] = (await ask("GET", "/api/library")).json.images;
+    assert.deepEqual([later.path, later.id === image.id, later.isOurs], [image.path, false, true]);
+    assert.equal((await ask("GET", "/api/library")).json.images[0].id, later.id);
+    const created = (await ask("POST", "/api/bot/create", { name: "Wren" })).json.file, find = async () => ((await ask("GET", "/api/state")).json as State).bots.find((b) => b.file === created)!;
+    const save = async () => (await ask("POST", "/api/bot/save", { file: created, hash: (await find()).hash, fields: { description: `Quiet. ${Math.random()}` } })).json.library.kind;
+    assert.equal(await save(), "added");
+    await ask("POST", "/api/library/remove", { file: "Saltmere - Wren.png" });
+    assert.equal(await save(), "removed");
+    assert.equal((await ask("GET", "/api/library")).json.images.length, 1);
+    await ask("POST", "/api/library/empty-trash", {});
     await ask("POST", "/api/library/remove", { file: image.path });
     const [removed] = (await ask("GET", "/api/home")).json.deletedImages;
     assert.equal((await ask("POST", "/api/library/restore", { item: removed.item })).json.file, image.path);
