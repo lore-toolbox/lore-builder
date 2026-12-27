@@ -6,7 +6,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { backUp } from "../core/backup.js";
 import { upgrade } from "../core/upgrade.js";
 import { build } from "../core/export.js";
-import { deleteWorld, restoreWorld } from "../core/deleted.js";
+import { deleteWorld, eraseWorld, listDeleted, restoreWorld } from "../core/deleted.js";
 import { importJson } from "../core/import.js";
 import { lint } from "../core/lint.js";
 import { Universe } from "../core/universe.js";
@@ -178,6 +178,22 @@ test("deleting a world never touches the other files of its folder", () => {
   assert.equal(restoreWorld(folder, recent), root); // no other world there
   assert.ok(new Universe(root).exists());
   assert.ok(existsSync(join(root, "notes.txt")));
+});
+
+test("a deleted world can be erased for good, and only a deleted one", () => {
+  const recent = new RecentWorlds(join(dir, "recent.json")), root = join(dir, "worlds", "Isle"), above = join(dir, "worlds", "Deleted worlds");
+  const [one, two] = [1, 2].map(() => deleteWorld(createWorld("Isle", root), "Isle", recent).folder) as [string, string];
+  createWorld("Isle", root);
+  assert.deepEqual(listDeleted(recent).map((d) => [d.name, d.folder]), [["Isle", two], ["Isle", one]]);
+  assert.ok(Math.abs(listDeleted(recent)[0]!.removedAt - Date.now()) < 60_000);
+  for (const wrong of [root, above, undefined, `${one}/..`]) assert.throws(() => eraseWorld(wrong, recent), /no longer there/);
+  recent.addDeleted({ folder: root, from: root }); // a damaged list
+  assert.throws(() => eraseWorld(root, recent), /not in the folder/);
+  writeFileSync(join(one, "notes.txt"), "mine");
+  eraseWorld(one, recent);
+  assert.deepEqual([allFiles(one), existsSync(two), new Universe(root).exists()], [["notes.txt"], true, true]);
+  eraseWorld(two, recent);
+  assert.equal(existsSync(two), false);
 });
 
 test("a world that cannot be moved whole is not changed", (t) => {

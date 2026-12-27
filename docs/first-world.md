@@ -53,7 +53,7 @@ Write the name of another card in a text, and Lore Builder links them. Under the
 
 - **Drafts** are cards that are not ready. The AI never gets them. Drag a card there, or use its **+**.
 - The **Enabled** switch turns a card off without moving it, and everything inside it too.
-- Removed cards go to the **Trash can**, at the bottom left, where you can restore them.
+- Removed cards go to the **Trash can**, at the bottom left, where you can restore them. A deleted world goes there too. **Empty trash can** erases all of it for good.
 - **Back up world**, in the menu under the name of the world, at the top left, copies everything. **Restore backup…** goes back to a copy. Do it before a big change.
 
 ![The menu of the world, at the top left](images/menu.png)

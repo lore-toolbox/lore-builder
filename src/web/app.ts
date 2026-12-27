@@ -5,6 +5,7 @@ import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA } from "..
 import type { Bot } from "../core/bots.js";
 import type { Backup } from "../core/backup.js";
 import { diffWords, type Piece } from "../core/diff.js";
+import type { TrashedWorld } from "../core/deleted.js";
 import type { InsideTo, Moved, NewCard, Placed } from "../core/edit.js";
 import type { BuildResult } from "../core/export.js";
 import type { LibraryImage, LibraryView } from "../core/library.js";
@@ -33,7 +34,7 @@ const LOGIC_LABELS: Record<string, string> = {
 /** Folder of the open world, from the address of the page. Empty on the start screen. */
 const worldRoot = new URLSearchParams(location.search).get("world") ?? "";
 
-let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "", library: "" } };
+let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], deleted: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "", library: "" } };
 let preview: Preview = { problems: [], hits: [], total: 0, entries: 0, tokens: 0 };
 let openPath: string | undefined;
 /** Whether the trash can is shown instead of a card. */
@@ -637,7 +638,7 @@ function renderTree() {
   fold.disabled = query !== "" || !foldable.length;
   fold.onclick = () => { closed.write(anyClosed ? [] : foldable); renderTree(); };
   $("trash").replaceChildren(trashIcon(), h("span", { className: "label" }, "Trash can"),
-    state.trash.length > 0 && h("span", { className: "mark" }, String(state.trash.length)) || "");
+    trashCount() > 0 && h("span", { className: "mark" }, String(trashCount())) || "");
   $("trash").setAttribute("aria-current", String(trashOpen));
   if (focused) [...document.querySelectorAll<HTMLElement>(TREE_ITEMS)].find((b) => keyOf(b) === focused)?.focus();
 }
@@ -1327,6 +1328,9 @@ function renderBotActions() {
 
 // --- Trash can ---
 
+const trashCount = () => state.trash.length + state.deleted.length;
+const removalDate = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 function showTrash() {
   openPath = openBot = undefined;
   trashOpen = true;
@@ -1345,16 +1349,19 @@ function renderTrash() {
     return path === WORLD_CARD ? "world" : parentName ? `from ${parentName}` : isDraft(path) ? "draft"
       : topOf(path).startsWith("_") || !topOf(path) ? "card" : `from ${sectionType(topOf(path)).label}`;
   };
-  const date = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   $("editor").replaceChildren(h("div", { className: "form" },
     h("div", { className: "trash-head" }, h("h2", {}, "Trash can"),
-      h("button", { className: "remove", disabled: !state.trash.length, onclick: () => void attempt(empty) }, "Empty trash can")),
+      h("button", { className: "remove", disabled: !trashCount(), onclick: () => void attempt(async () => { if (await emptyTrash(state.deleted)) await refresh(); }) }, "Empty trash can")),
     h("p", { className: "hint" }, "What is in the trash can is never exported."),
-    h("div", {}, ...state.trash.map((t) => h("div", { className: "trashed" },
-      h("div", {}, t.name, h("small", {}, `${origin(t)}${t.inside ? `, with ${countOf(t.inside, "card")} inside` : ""}, removed ${date(t.removedAt)}`)),
+    h("div", {}, ...state.deleted.map(trashedWorld), ...state.trash.map((t) => h("div", { className: "trashed" },
+      h("div", {}, t.name, h("small", {}, `${origin(t)}${t.inside ? `, with ${countOf(t.inside, "card")} inside` : ""}, removed ${removalDate(t.removedAt)}`)),
       t.kind !== "text" && h("button", { ariaLabel: `Restore ${t.name}`, onclick: () => void attempt(() => restore(t)) }, "Restore"))),
-      !state.trash.length && h("p", { className: "empty" }, "The trash can is empty."))));
+      !trashCount() && h("p", { className: "empty" }, "The trash can is empty."))));
 }
+
+const trashedWorld = ({ name, folder, removedAt }: TrashedWorld) => h("div", { className: "trashed" },
+  h("div", { title: folder }, name, h("small", {}, `world, removed ${removalDate(removedAt)}`)),
+  h("button", { type: "button", ariaLabel: `Restore ${name}`, onclick: () => void attempt(async () => openInPage((await api<{ root: string }>("world/restore", { folder })).root)) }, "Restore"));
 
 async function restore(item: Trashed) {
   if (item.kind === "bot") {
@@ -1369,11 +1376,18 @@ async function restore(item: Trashed) {
     : `${item.name} is in ${isDraft(path) ? "the drafts" : "the inbox"}: ${parentOf(item.path) && !cardAt(parentOf(item.path)) ? "the card that contained it is gone" : "its place is taken"}`);
 }
 
-async function empty() {
+/** Erases what the trash can shows: the deleted worlds and, when a world is open, what was removed from it. False if the user cancels. */
+async function emptyTrash(worlds: TrashedWorld[]): Promise<boolean> {
+  const count = (kind: Trashed["kind"], word: string) => { const n = state.trash.filter((t) => t.kind === kind).length; return n ? [countOf(n, word)] : []; };
+  const all = [...(worlds.length ? [countOf(worlds.length, "world")] : []), ...count("card", "card"), ...count("bot", "bot"), ...count("text", "text")];
   if (!await choose("Empty the trash can?", [{ label: "Delete for good", value: true, className: "remove" }],
-    h("p", {}, `${countOf(state.trash.length, "item")} will be deleted from your computer. This cannot be undone.`))) return;
-  await api("empty-trash", {});
-  await refresh();
+    h("p", {}, `${listed(all)} will be erased from your computer. This cannot be undone.`),
+    worlds.length > 0 && h("p", {}, "A world goes with its cards, its bots and its backups:"), worlds.length > 0 && messageList(worlds.map((w) => w.name)),
+    h("p", { className: "hint" }, "JanitorAI and SillyTavern do not change."))) return false;
+  if (worlds.length) await api("world/erase", { folders: worlds.map((w) => w.folder) });
+  if (state.trash.length) await api("empty-trash", {});
+  toast("The trash can is empty");
+  return true;
 }
 
 /** Save buttons, and the warning shown when the file changed under a draft. */
@@ -2011,31 +2025,29 @@ async function deleteWorld() {
   const name = h("input", { required: true, autocomplete: "off", autofocus: true }), unsaved = drafts.size + botDrafts.size;
   await askUntilDone(`Delete ${state.name}?`, "Delete", [
     h("p", {}, `This removes the world from Lore Builder, with its ${countOf(state.cards.length, "card")}, its bots, its trash can and its backups. JanitorAI and SillyTavern do not change.`),
-    h("p", {}, "Its files are not erased: they go to a “Deleted worlds” folder next to it, and Deleted worlds…, in the menu, brings the world back."),
+    h("p", {}, "It goes to the trash can, where you can restore it."),
     unsaved > 0 && h("p", {}, "The changes you have not saved are lost."),
     field(`To confirm, type its name: ${state.name}`, name),
   ], async () => {
-    const { folder, leftovers } = await api<{ folder: string; leftovers: boolean }>("world/delete", { name: name.value });
+    const { leftovers } = await api<{ leftovers: boolean }>("world/delete", { name: name.value });
     stopWatching();
     drafts.clear();
     botDrafts.clear();
     await ask("World deleted", "OK",
-      h("p", {}, "Its files are now in this folder. To erase them for good and free the space, delete it yourself:"), h("div", { className: "path" }, folder),
+      h("p", {}, `${state.name} is in the trash can. You can restore it from there. The trash can is in the menu, at the top left.`),
       leftovers && h("p", {}, "The former folder had other files, which were not touched:"), leftovers && h("div", { className: "path" }, state.root));
     location.assign("/");
   }, "remove");
 }
 
-async function deletedWorlds() {
+/** The trash can when no world is open: only the worlds are in it. */
+async function worldTrash() {
   const { deleted } = await api<Home>("home");
-  let chosen: Home["deleted"][number] | undefined;
-  await ask("Deleted worlds", "Close",
-    h("p", {}, deleted.length ? "Choose the one to bring back:" : "There is none."),
-    h("div", { className: "report" }, ...deleted.map((d) => h("button", { type: "button", className: "recent", onclick: () => { chosen = d; dismiss(); } },
-      d.name, h("small", {}, d.folder)))));
-  if (!chosen) return;
-  const { root } = await api<{ root: string }>("world/restore", { folder: chosen.folder });
-  openInPage(root);
+  const wantsEmpty = await choose("Trash can", [{ label: "Close", value: false }, ...(deleted.length ? [{ label: "Empty trash can", value: true, className: "remove" }] : [])],
+    !deleted.length && h("p", {}, "The trash can is empty."),
+    deleted.length > 0 && h("p", { className: "hint" }, "The cards and bots that you removed are in the trash can of their world: open it to see them."),
+    ...deleted.map(trashedWorld));
+  if (wantsEmpty && await emptyTrash(deleted)) await showHome();
 }
 
 const countOf = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -2072,11 +2084,11 @@ function renderMenu({ recent, deleted, library }: Pick<Home, "recent" | "deleted
       button.title = w.root;
       return button;
     })]),
-    ...(!deleted.length ? [] : [h("h3", {}, "Deleted"), item("Deleted worlds…", deletedWorlds, String(deleted.length))]));
+    ...(!worldOpen() && !deleted.length ? [] : [h("h3", {}, ""), item("Trash can", worldOpen() ? showTrash : worldTrash, String((worldOpen() ? state.trash.length : 0) + deleted.length || ""))]));
 }
 $("menu").addEventListener("beforetoggle", (e) => {
   if ((e as ToggleEvent).newState !== "open") return;
-  renderMenu({ recent: [], deleted: [], library: state.git.library });
+  renderMenu({ recent: [], deleted: state.deleted, library: state.git.library });
   void attempt(async () => renderMenu(await api<Home>("home")));
 });
 
@@ -2102,7 +2114,7 @@ async function showHome() {
     ...(recent.length ? [h("h3", {}, "Recent worlds")] : []),
     ...recent.map((w) => h("button", { className: "recent", onclick: () => openInPage(w.root) }, w.name,
       h("small", {}, `${editedOn(w)} · ${w.root}`))),
-    ...(deleted.length ? [h("button", { onclick: () => void attempt(deletedWorlds) }, `Deleted worlds (${deleted.length})…`)] : []));
+    ...(deleted.length ? [h("button", { onclick: () => void attempt(worldTrash) }, `Trash can (${deleted.length})`)] : []));
   $("home").hidden = false;
 }
 

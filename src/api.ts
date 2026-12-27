@@ -8,7 +8,8 @@ import type { Edit } from "./core/edit.js";
 import type { Problem } from "./core/lint.js";
 import type { SimHit } from "./core/sim.js";
 import type { Trashed } from "./core/trash.js";
-import type { DeletedWorld, WorldInfo } from "./core/worlds.js";
+import type { TrashedWorld } from "./core/deleted.js";
+import type { WorldInfo } from "./core/worlds.js";
 
 /** Header, or query parameter, naming the folder of the world a request is about (URI-encoded). */
 export const WORLD_HEADER = "x-world";
@@ -19,7 +20,7 @@ export interface Home {
   version: string;
   recent: WorldInfo[];
   /** The worlds that can be restored, latest first. */
-  deleted: (DeletedWorld & { name: string })[];
+  deleted: TrashedWorld[];
   /** Where the folders of new worlds go unless the user chooses another folder. */
   defaultFolder: string;
   /** The repo of the library. Empty: none. */
@@ -53,6 +54,8 @@ export interface State {
   /** The folders of the sections. */
   sections: string[];
   trash: Trashed[];
+  /** The other worlds in the trash can, latest first. */
+  deleted: TrashedWorld[];
   bots: Bot[];
   invalidBots: { file: string; message: string }[];
   /** When the world was just converted to the current layout: the folder of the copy made before. */

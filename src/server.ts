@@ -10,7 +10,7 @@ import { aiContext, AiStore, listModels, suggestText, testAi } from "./core/ai.j
 import { backUp, listBackups, restoreBackup } from "./core/backup.js";
 import { botFiles, createBot, imagePath, listBots, removeBot, restoreBot, saveBot, setBotImage } from "./core/bots.js";
 import { type Card, LoreError, parseCard, sameValue, tokens } from "./core/card.js";
-import { deleteWorld, restoreWorld } from "./core/deleted.js";
+import { deleteWorld, eraseWorld, listDeleted, restoreWorld } from "./core/deleted.js";
 import { addMissingLists, addSection, applyEdit, ConflictError, createCard, createMissingCard, createWorldCard, moveCard, removeCard, removeSection, saveCard, sections } from "./core/edit.js";
 import { type Config, DEFAULTS, deviceFilter, parseConfig, saveConfig } from "./core/config.js";
 import { build, ordered, render } from "./core/export.js";
@@ -50,7 +50,7 @@ const { version } = JSON.parse(readFileSync(join(LIB, "..", "package.json"), "ut
 const MAX_BODY = 20_000_000;
 const POLL_MS = 1000;
 
-function state(universe: Universe): Omit<State, "ai" | "git"> {
+function state(universe: Universe): Omit<State, "ai" | "git" | "deleted"> {
   const cards: CardView[] = [], invalid: State["invalid"] = [];
   for (const path of universe.paths()) {
     const text = universe.read(path);
@@ -163,7 +163,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   }, POLL_MS);
 
   const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo, library: config.library_repo }; };
-  const home = (): Home => ({ app: "lore-builder", version, recent: recent.list(), deleted: recent.deleted().map((d) => ({ ...d, name: new Universe(d.folder).name })), defaultFolder: defaultFolder(), library: config.library_repo, separator: sep });
+  const home = (): Home => ({ app: "lore-builder", version, recent: recent.list(), deleted: listDeleted(recent), defaultFolder: defaultFolder(), library: config.library_repo, separator: sep });
 
   const settings = async (): Promise<ToolSettings> => {
     const network: ToolSettings["network"] = { file: resolve(configFile), needsRestart: false, addresses: ownAddresses(), refused: [...refused] };
@@ -229,6 +229,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       return { ...viewOf(character), copies: knownCopies(character, recent.list().map((w) => w.root), defaultFolder()) };
     },
     "/api/character/world": (b) => fresh(worldFromCharacter(characterOf(b), defaultFolder(), b.flat === true)),
+    "/api/world/erase": (b) => { for (const folder of Array.isArray(b.folders) ? b.folders : []) eraseWorld(folder, recent); return {}; },
     "/api/world/restore": (b) => ({ root: restoreWorld(b.folder, recent) }),
   };
   const worldActions: Record<string, (universe: Universe, b: any, signal: AbortSignal) => unknown> = {
@@ -307,7 +308,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
         addMissingLists(universe);
         recent.add(universe.root);
       }
-      const result: State = { ...state(universe), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe) };
+      const result: State = { ...state(universe), deleted: listDeleted(recent), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe) };
       return send(res, 200, backup ? { ...result, backup } : result);
     }
     if (path === "/api/library/image") {

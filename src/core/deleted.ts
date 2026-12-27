@@ -1,8 +1,8 @@
 /**
  * Deleting a world, in a way that can be undone. Its files are moved to "Deleted worlds", next to its folder,
- * and never erased. Any other file found in its folder stays there.
+ * and only erased when asked from the trash can. Any other file found in its folder stays there.
  */
-import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { stamp } from "./backup.js";
 import { LoreError } from "./card.js";
@@ -57,10 +57,33 @@ export function deleteWorld(universe: Universe, name: unknown, recent: RecentWor
   return { folder, leftovers: existsSync(root) };
 }
 
+/** A deleted world, as the trash can shows it. */
+export interface TrashedWorld extends DeletedWorld { name: string; /** In milliseconds. */ removedAt: number }
+
+/** The deleted worlds, latest first. */
+export const listDeleted = (recent: RecentWorlds): TrashedWorld[] =>
+  recent.deleted().map((d) => ({ ...d, name: new Universe(d.folder).name, removedAt: statSync(d.folder).mtimeMs }));
+
+function findDeleted(folder: unknown, recent: RecentWorlds): DeletedWorld {
+  const deleted = recent.deleted().find((d) => d.folder === folder);
+  if (!deleted) throw new LoreError("This deleted world is no longer there.");
+  return deleted;
+}
+
+/** Erases a deleted world for good. Only the files of the tool, and never a world that is not in the trash can. */
+export function eraseWorld(folder: unknown, recent: RecentWorlds) {
+  const deleted = findDeleted(folder, recent), above = dirname(deleted.folder);
+  if (basename(above) !== FOLDER) throw new LoreError("This world is not in the folder of the deleted ones.");
+  // The settings go last: until then, the world is still in the list.
+  for (const part of partsIn(deleted.folder)) rmSync(join(deleted.folder, part), { recursive: true, force: true });
+  removeIfEmpty(join(deleted.folder, "dist"));
+  removeIfEmpty(deleted.folder);
+  removeIfEmpty(above);
+}
+
 /** Puts a deleted world back in its folder, or in a new one next to it if that one now has another world. Returns its folder. */
 export function restoreWorld(folder: unknown, recent: RecentWorlds): string {
-  const deleted: DeletedWorld | undefined = recent.deleted().find((d) => d.folder === folder);
-  if (!deleted) throw new LoreError("This deleted world is no longer there.");
+  const deleted = findDeleted(folder, recent);
   const target = freeFolder(deleted.from, (p) => !partsIn(p).length);
   moveWorld(deleted.folder, target);
   removeIfEmpty(dirname(deleted.folder));

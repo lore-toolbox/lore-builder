@@ -40,7 +40,7 @@ One of its keys is too common. Use a more precise one: *harbor inn* rather than 
 
 1. Look in the **Trash can**, at the bottom left.
 2. If it is not there, look at **Restore backup…**, in the menu at the top left. The world as it is now is backed up first, so you can come back.
-3. A whole world that you deleted is in **Deleted worlds…**, in the same menu.
+3. A whole world that you deleted is in the **Trash can** too. When no world is open, it is on the start screen.
 
 ## My world is empty in SillyTavern
 
