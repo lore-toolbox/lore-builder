@@ -20,7 +20,7 @@ You get your own copy, in a new folder. You need no account. To try it, use the 
 
 Your copy does not follow its author. To get their changes, get the world again: it goes to another folder, and yours is not touched.
 
-A link can also open a **library**: a grid of images, each with a world inside. See [Worlds inside an image](library.md).
+A link can also open a **library**: a grid of images, each with a world inside. To keep it in your list, see [Open the library of someone](library.md#open-the-library-of-someone).
 
 ## Share yours with a friend
 

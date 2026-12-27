@@ -3,3 +3,5 @@ name: Saltmere
 generic_keys: [island, sea, storm, boat, light]
 # How the cards are stored, used by the tool
 layout: 4
+# Higher for each new version of the demo, so that the tool knows which one is newer
+demo_version: 1

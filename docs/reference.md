@@ -133,9 +133,11 @@ They are in the folder `.lore-builder` of your home folder, which is hidden on m
 - `config.yaml`: the limit of tokens, the network, the git repo of the worlds (`git_repo`) and of the library (`library_repo`), and who signs what is published (`git_name`, `git_email`), and the debugging tools (`debug`). You can edit it by hand, and start Lore Builder again.
 - `ai.json`: the provider, the model and the API key, readable. Keep it to yourself.
 - `recent.json`, `git.json`, `library.json` and `repos/`: the worlds opened lately, what was published where, and the image of each bot in the library.
+- `libraries.json`: the libraries of other people in your list.
+- `demo/`: the newest demo world, if the library of Lore Builder has a newer one than your version.
 - `learned/`: for each world, what AI said of it. How far each chat was read, the proposals with the passages of the chat they come from, its last 40 answers, and the contradictions it found.
 
-In the git repo of the library, each image is in a folder of the same name, `<bot> - <world>/<bot> - <world>.png`, with a `README.md` next to it, and one at the root for all of them. A README made by Lore Builder ends with a comment that holds a checksum: if someone changes the file, it no longer matches, and Lore Builder leaves the file alone. The page of a world works the same way in the repo of the world.
+In the git repo of the library, each image is in a folder of the same name, `<bot> - <world>/<bot> - <world>.png`, with a `README.md` next to it, and one at the root for all of them. `library.json` lists the images: for each one, its path, the id of its content in git, its size, what it holds, and its small picture, `thumbnails/<id>.jpg`. Anyone can read a library with it, one file at a time. If the repo has another file with this name, Lore Builder leaves it alone, and makes no list. A README made by Lore Builder ends with a comment that holds a checksum: if someone changes the file, it no longer matches, and Lore Builder leaves the file alone. The page of a world works the same way in the repo of the world.
 
 Until version 0.2, `config.yaml` was next to the start script. If you changed it, copy it next to the new one before you start it: Lore Builder brings it over, once.
 

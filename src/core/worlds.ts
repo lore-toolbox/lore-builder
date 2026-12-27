@@ -75,11 +75,12 @@ export function openWorld(path: string, newName?: string): Opened {
   return { root: universe.root };
 }
 
-const DEMO = fileURLToPath(new URL("../../demo", import.meta.url));
+/** The demo world that comes with the tool. */
+export const DEMO = fileURLToPath(new URL("../../demo", import.meta.url));
 
-/** What a world contains, as one value. Exporting adds a share_id: that is not an edit. */
+/** What a world contains, as one value. Exporting adds a share_id: that is not an edit, and neither is the number of the demo. */
 function contentOf(universe: Universe): string {
-  const { demo: _, share_id: __, ...settings } = (parse(readFileSync(universe.settings, "utf8")) ?? {}) as Record<string, unknown>;
+  const { demo: _, share_id: __, demo_version: ___, ...settings } = (parse(readFileSync(universe.settings, "utf8")) ?? {}) as Record<string, unknown>;
   const files = [universe.world, universe.bots].flatMap((dir) => !existsSync(dir) ? [] :
     readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)));
   return hash(JSON.stringify([settings, files.map((f) => [relative(universe.root, f).replaceAll("\\", "/"), hash(readFileSync(f))]).sort()]));
@@ -99,9 +100,9 @@ export function exampleChat(universe: Universe, folder = join(DEMO, "chats")): {
 /** `isOld`: the demo has changed since this copy. `isEdited`: so has the copy, or nothing tells. */
 export interface DemoCopy { root: string; isOld: boolean; isEdited: boolean }
 
-/** Copies the demo world into `folder`, so that the original stays intact. A copy made before is kept as it is. */
-export function openDemo(folder = defaultFolder()): DemoCopy {
-  const original = new Universe(DEMO);
+/** Copies the demo world into `folder`, so that the original stays intact. A copy made before is kept as it is. `source` is the folder of the original. */
+export function openDemo(folder = defaultFolder(), source = DEMO): DemoCopy {
+  const original = new Universe(source);
   if (!original.exists()) throw new LoreError("The demo world is missing from this copy of Lore Builder.");
   const latest = contentOf(original);
   let copy = new Universe(join(folder, "Saltmere demo"));

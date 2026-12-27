@@ -15,14 +15,19 @@ import { defaultFolder } from "./worlds.js";
 const TRASH = ".trash";
 
 /** `path` is the name of its file. */
-export interface StoredImage extends LibraryImage { id: string; /** Whether it was saved from a world of this computer, or copied from the repo, and not changed since. */ isOurs: boolean; /** When its file last changed, in milliseconds. */ updatedAt: number }
+export interface StoredImage extends LibraryImage { id: string; /** Whether it was saved from a world of this computer, or copied from the repo, and not changed since. */ isOurs: boolean; /** When its file last changed, in milliseconds. */ updatedAt: number; /** The library that it was downloaded from. */ origin?: Origin }
+/** Where an image was downloaded from: the address of a library, and its path there. */
+export interface Origin { link: string; path: string }
+/** What is here of an image of another library. `isOld`: another version of it. */
+export interface Here { file: string; isOld: boolean }
 export interface TrashedImage { /** Path in the trash can, which identifies it. */ item: string; name: string; /** In milliseconds. */ removedAt: number }
 interface Saved { file: string; id: string; /** With the drafts and the cards that are off. */ withOff?: boolean }
 /**
  * `saved`: the image of each bot, by folder of its world. `fromGit`: the ids of the images copied from the repo.
+ * `origins`: where the images of other libraries come from, by id of their content.
  * `removed`: the keys of those that were removed, for the bots that were never saved. `shareIds`: see shareIdFor.
  */
-interface Known { saved: Record<string, Record<string, Saved>>; fromGit: string[]; removed: string[]; shareIds: Record<string, string> }
+interface Known { saved: Record<string, Record<string, Saved>>; fromGit: string[]; origins: Record<string, Origin>; removed: string[]; shareIds: Record<string, string> }
 
 function libraryRoot(): string {
   const root = join(defaultFolder(), "Library");
@@ -40,7 +45,7 @@ export class LibraryFolder {
     let read: Partial<Known> | undefined;
     try { read = JSON.parse(readFileSync(this.file, "utf8")); } catch { /* missing or damaged: nothing is known to be ours */ }
     const list = (v: unknown) => (Array.isArray(v) ? v : []), map = (v: any) => (v && typeof v === "object" ? v : {});
-    return { saved: map(read?.saved), fromGit: list(read?.fromGit), removed: list(read?.removed), shareIds: map(read?.shareIds) };
+    return { saved: map(read?.saved), fromGit: list(read?.fromGit), origins: map(read?.origins), removed: list(read?.removed), shareIds: map(read?.shareIds) };
   }
   private write(known: Known) { writeAtomic(this.file, JSON.stringify(known, null, 2) + "\n"); }
 
@@ -66,7 +71,7 @@ export class LibraryFolder {
       let found: ReturnType<LibraryFolder["look"]>;
       try { found = this.look(file); } catch { /* it went away, or cannot be read */ }
       if (!found) { others.push(file); continue; }
-      images.push({ ...found.image, id: found.id, isOurs: ours.has(found.id), updatedAt: found.updatedAt });
+      images.push({ ...found.image, id: found.id, isOurs: ours.has(found.id), updatedAt: found.updatedAt, ...(!ours.has(found.id) && known.origins[found.id] && { origin: known.origins[found.id]! }) });
       identified.push({ path: file, id: found.id, key: found.key, isOurs: ours.has(found.id) });
     }
     return { images, others, identified };
@@ -161,6 +166,32 @@ export class LibraryFolder {
     if (!known.fromGit.includes(id)) this.write({ ...known, fromGit: [...known.fromGit, id] });
     if (done.isNew && changedAt !== undefined) utimesSync(join(this.root, done.file), new Date(), new Date(changedAt));
     return done;
+  }
+
+  /** What is already here of the images of another library. */
+  matchLibrary(link: string, images: { path: string; content: string; key: string }[]): (Here | undefined)[] {
+    const { images: mine, identified } = this.list(), keyOf = new Map(identified.map((i) => [i.path, i.key]));
+    return images.map(({ path, content, key }) => {
+      const same = mine.find((i) => i.id === content);
+      if (same) return { file: same.path, isOld: false };
+      // Without a world inside, two characters of the same name can be unrelated.
+      const isIt = (file: string) => key !== "" && !key.startsWith("~") && keyOf.get(file) === key;
+      const former = mine.find((i) => i.origin?.link === link && i.origin.path === path) ?? mine.find((i) => i.origin?.link === link && isIt(i.path));
+      if (former) return { file: former.path, isOld: true };
+      const own = mine.find((i) => i.isOurs && isIt(i.path)); // made here: what is there is not newer
+      return own && { file: own.path, isOld: false };
+    });
+  }
+
+  /** Adds an image of another library. The version that was downloaded before goes to the trash can. */
+  addFromLibrary(origin: Origin, image: Buffer): { file: string } {
+    const found = describe(origin.path, image), content = contentId(image);
+    if (!found) throw new LoreError("There is no character inside this image.");
+    const [here] = this.matchLibrary(origin.link, [{ path: origin.path, content, key: found.key }]);
+    if (here?.isOld) this.remove(here.file);
+    const { file } = this.add(origin.path, image), known = this.known();
+    this.write({ ...known, origins: { ...known.origins, [content]: { link: origin.link, path: origin.path } } });
+    return { file };
   }
 
   /** Moves an image to the trash can. */

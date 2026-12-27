@@ -6,6 +6,8 @@ import { LoreError } from "./card.js";
 import { imagesIn } from "./library.js";
 import { defaultFolder, writeWorld } from "./worlds.js";
 
+/** Where GitHub gives a whole repo as one file. */
+export const ARCHIVES = "https://codeload.github.com";
 const MAX_ARCHIVE = 100_000_000, MAX_CONTENT = 400_000_000;
 
 export interface Link { owner: string; repo: string; ref: string; folder: string }
@@ -70,8 +72,11 @@ function nameIn(settings: Buffer, otherwise: string): string {
   catch { return otherwise; }
 }
 
+/** What to get in a repo. `base` is where archives come from. */
+export interface DownloadOptions { folder?: string; into?: string; base?: string; /** Never makes a world. */ onlyImages?: boolean }
+
 /** Without `folder`, gives the list of what is in the repo when it has several worlds, or images with a character. */
-export async function downloadWorld(link: unknown, folder?: string, into = defaultFolder(), base = "https://codeload.github.com"): Promise<Downloaded> {
+export async function downloadWorld(link: unknown, { folder, into = defaultFolder(), base = ARCHIVES, onlyImages = false }: DownloadOptions = {}): Promise<Downloaded> {
   const from = parseLink(link), files = new Map<string, Buffer>();
   // The archive has everything in one folder, named after the repo.
   for (const [path, content] of readTar(await fetchArchive(from, base))) files.set(path.slice(path.indexOf("/") + 1), content);
@@ -82,7 +87,7 @@ export async function downloadWorld(link: unknown, folder?: string, into = defau
     .map((dir) => ({ folder: dir, name: nameIn(files.get(dir ? `${dir}/world.yaml` : "world.yaml")!, basename(dir) || from.repo) }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const images = folder !== undefined ? [] : imagesIn([...files].filter(([path]) => !asked || path === asked || path.startsWith(`${asked}/`)));
-  if (images.length) return { worlds, images };
+  if (images.length || onlyImages) return { worlds, images };
   if (!worlds.length) throw new LoreError("There is no world in this repo, and no image with a character. A world has a file world.yaml and a folder world, as Lore Builder publishes them.");
   if (worlds.length > 1) return { worlds };
 

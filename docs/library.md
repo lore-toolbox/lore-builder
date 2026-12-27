@@ -78,9 +78,11 @@ When you remove an image that is on git, a box lets you take it off git too. It 
 
 *From version 0.6.* In the repo, each image has a folder of its own, with the same name: `Odile Marsh - Saltmere/Odile Marsh - Saltmere.png`. If you rename the bot or its world, the folder follows at the next **↑ Update**, with anything that you added in it. On your computer, the library stays a simple folder of images.
 
-Each folder also has a page, `README.md`, with the image, its world and its scenario. The one at the root of the repo shows all the images, as a gallery. GitHub shows these pages by itself. They follow each time you publish or take off an image. If you write or change a `README.md` yourself, Lore Builder leaves it as it is: remove it from the repo to have the automatic one back.
+Each folder also has a page, `README.md`, with the image, its world and its scenario. The one at the root of the repo shows all the images, as a gallery. GitHub shows these pages by itself. They follow each time you publish or take off an image. So do `library.json`, the list of the images, and the small pictures in `thumbnails`: with them, people can look at your library without downloading all of it. If you write or change a `README.md` yourself, Lore Builder leaves it as it is: remove it from the repo to have the automatic one back.
 
 ![The page of the repo on GitHub: the images side by side, each with its name and its world](images/gallery.png)
+
+If someone still publishes to the same repo with version 0.5, these files fall behind. **My library…** then shows a button to update them.
 
 The images that version 0.4 or 0.5 published are at the root of the repo, and still work there. They show **↑ Update**: click it to move one to its folder. If you put images in folders yourself, for example `Sea/`, they stay there: `Sea/Odile Marsh - Saltmere/`.
 
@@ -88,11 +90,24 @@ The images that version 0.4 or 0.5 published are at the root of the repo, and st
 
 ## Open the library of someone
 
-A library can be a repo on GitHub with such images. To open the one of someone:
+*From version 0.6.* **My library…** can show the libraries of other people too. The one of Lore Builder, with the demo world, is already in the list.
 
-1. On the start screen, or in the **Library** menu, choose **Get a world from a link**.
-2. Paste its address, and click **Get it**. You need no account.
-3. Click an image to see what is inside, then import it.
+1. In **My library…**, click **Add a library…**, and paste its address on GitHub. You need no account.
+2. Look around. Only small pictures are downloaded, so a large library opens fast too.
+3. Click **↓ Download** on the images that you like. They go to **your** library.
+4. From there, click an image to import it into a world, whenever you want.
+
+The list at the top goes from one library to another.
+
+![The library of someone else: small pictures, and a button to download each image to yours](images/libraries.png)
+
+- **A downloaded image says where it comes from**, for example *From Sea tales*.
+- **When its author publishes a new version**, it shows **↑ New version**. Nothing changes until you click. Your former image then goes to the trash can, and your worlds stay as they are.
+- **It does not come from your worlds**, so your library does not offer **+ Publish** for it, only a plain **Publish…**. Ask its author first.
+
+To look at a library once, without adding it, choose **Get a world from a link** in the **Library** menu. In version 0.5 and earlier, it is the only way.
+
+Lore Builder asks GitHub for these files when you open such a library, when you open yours and it has downloaded images, and when you load the demo world. GitHub then sees your internet address, as for any page that you open there. A library made with version 0.5 or earlier has no list of its images yet: the whole repo is downloaded, up to 100 MB.
 
 ## You changed it in SillyTavern
 

@@ -1,4 +1,4 @@
-import type { BotSaved, CardView, Home, LibraryGit, LibraryPage, Preview, State, ToolSettings } from "../api.js";
+import type { BotSaved, CardView, Got, Home, LibraryGit, LibraryPage, OtherLibrary, Preview, State, ToolSettings } from "../api.js";
 import type { AiContext, Suggestion } from "../core/ai.js";
 import type { Meta } from "../core/card.js";
 import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA } from "../core/bot-fields.js";
@@ -10,7 +10,8 @@ import { diffWords, type Piece } from "../core/diff.js";
 import type { TrashedWorld } from "../core/deleted.js";
 import type { InsideTo, Moved, NewCard, Placed } from "../core/edit.js";
 import type { BuildResult } from "../core/export.js";
-import type { TrashedImage } from "../core/library-folder.js";
+import type { Origin, TrashedImage } from "../core/library-folder.js";
+import type { KnownLibrary } from "../core/libraries.js";
 import type { LibraryImage, LibraryView } from "../core/library.js";
 import type { Change, LibraryPlan, PublishOptions, PublishPlan, PublishResult, Signer } from "../core/publish.js";
 import { forReaders, headingsOf, pageBlocks, type PageItem, type PageSource, type Picture, resolve, toHtml, toMarkdown, TO_ADD } from "../core/page-format.js";
@@ -111,7 +112,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -1765,14 +1766,14 @@ async function newWorld() {
 
 /** From the start screen. The copy is then a world like any other. */
 async function loadDemo() {
+  toast("Loading it…");
   const { root, isOld, isEdited } = await api<DemoCopy>("world/demo", {});
+  toast("");
   if (!isOld) return openInPage(root);
-  if (isEdited) {
-    const wantsNew = await choose("The demo world has changed", [{ label: "Get the new one", value: true }, { label: "Keep mine", value: false }],
-      h("p", {}, "Your copy comes from an earlier version of Lore Builder. With the new one, yours goes to the trash can, with your changes. You can restore it from there."));
-    if (wantsNew === undefined) return;
-    if (!wantsNew) return openInPage(root);
-  }
+  const wantsNew = await choose("There is a new version of the demo world", [{ label: "Get the new one", value: true }, { label: "Keep mine", value: false }],
+    h("p", {}, `Your copy goes to the trash can${isEdited ? ", with your changes" : ""}. You can restore it from there.`));
+  if (wantsNew === undefined) return;
+  if (!wantsNew) return openInPage(root);
   openInPage((await api<DemoCopy>("world/demo", { renew: true })).root);
 }
 
@@ -1804,9 +1805,6 @@ async function openWorld() {
   });
 }
 
-/** What a link gives: a world, or what to choose from. */
-type Got = { root: string } | { worlds: { folder: string; name: string }[]; library?: LibraryView };
-
 /** A public repo of GitHub can have several worlds, or images with a world inside: then one is chosen. */
 async function getWorld() {
   const link = h("input", { required: true, autofocus: true, spellcheck: false, placeholder: "https://github.com/name/repo" });
@@ -1819,7 +1817,7 @@ async function getWorld() {
     const got = await api<Got>("world/download", { link: link.value });
     if ("root" in got) return openInPage(got.root);
     toast("");
-    if (got.library) return showLibrary(got.library, got.worlds, (folder) => getOne(link.value, folder));
+    if (got.library) return showLibrary(got.library, got.worlds, link.value);
     let chosen: string | undefined;
     await ask("Which world?", "Cancel", h("p", {}, "This repo has several worlds:"),
       h("div", { className: "report" }, ...got.worlds.map((w) => h("button", { type: "button", className: "recent", onclick: () => { chosen = w.folder; dismiss(); } }, w.name, h("small", {}, w.folder || "at the top of the repo")))));
@@ -1834,16 +1832,16 @@ async function getOne(link: string, folder: string) {
 }
 
 /** The images in the library of someone else. A click shows what is inside, like a file dropped on the page. */
-async function showLibrary({ id, images }: LibraryView, worlds: { folder: string; name: string }[] = [], getFolder = async (_: string) => {}) {
+async function showLibrary({ id, images, hasList }: LibraryView, worlds: { folder: string; name: string }[], link: string) {
   const url = (image: LibraryImage) => `/api/library/image?${new URLSearchParams({ id, path: image.path })}`;
   const search = h("input", { type: "search", placeholder: "Find a character, a world or an author", ariaLabel: "Find a character, a world or an author" });
   for (;;) {
-    let chosen: LibraryImage | undefined, folder: string | undefined;
+    let chosen: LibraryImage | undefined, folder: string | undefined, next: "keep" | "whole" | undefined;
     const none = h("p", { className: "hint", hidden: true }, "Nothing has this name.");
     const buttons = images.map((image) => ({
       words: `${image.name} ${image.world} ${image.creator} ${image.path}`.toLowerCase(),
       element: h("button", { type: "button", className: "library-image", title: image.path, onclick: () => { chosen = image; dismiss(); } },
-        h("img", { src: url(image), alt: "", loading: "lazy" }), h("strong", {}, image.name),
+        smallPicture(id, image), h("strong", {}, image.name),
         h("small", {}, image.world ? `${image.world}, ${countOf(image.cards, "card")}${image.hasTree ? "" : ", no tree"}` : "No lorebook"),
         image.creator && h("small", {}, `By ${image.creator}`)),
     }));
@@ -1856,16 +1854,36 @@ async function showLibrary({ id, images }: LibraryView, worlds: { folder: string
     const dialog = $("dialog"), closed = ask(`Library: ${countOf(images.length, "image")}`, "Close",
       images.length > 8 && search, h("div", { className: "library" }, ...buttons.map((b) => b.element)), none,
       worlds.length > 0 && h("p", {}, "It also has worlds in folders:"),
-      worlds.length > 0 && h("div", { className: "report" }, ...worlds.map((w) => h("button", { type: "button", className: "recent", onclick: () => { folder = w.folder; dismiss(); } }, w.name, h("small", {}, w.folder || "at the top of the repo")))));
+      worlds.length > 0 && h("div", { className: "report" }, ...worlds.map((w) => h("button", { type: "button", className: "recent", onclick: () => { folder = w.folder; dismiss(); } }, w.name, h("small", {}, w.folder || "at the top of the repo")))),
+      h("div", { className: "row" }, h("button", { type: "button", onclick: () => { next = "keep"; dismiss(); } }, "Add it to my libraries…"),
+        // Its list only says which images it has.
+        hasList && h("button", { type: "button", onclick: () => { next = "whole"; dismiss(); } }, "Look for worlds in folders too")));
     dialog.classList.add("wide");
     await closed;
     dialog.classList.remove("wide");
-    if (folder !== undefined) return getFolder(folder);
+    if (folder !== undefined) return getOne(link, folder);
+    if (next === "keep") return addLibrary(link);
+    if (next === "whole") {
+      toast("Getting the whole repo…");
+      let got: Got;
+      try { got = await api<Got>("world/download", { link, isWhole: true }); } finally { toast(""); }
+      if ("root" in got) return openInPage(got.root);
+      if (got.library) return showLibrary(got.library, got.worlds, link);
+      return;
+    }
     if (!chosen) return;
     const res = await fetch(url(chosen));
     if (!res.ok) throw new Error((await res.json()).error);
     if (await importCharacter(await res.blob())) return;
   }
+}
+
+/** The small picture of an image of a repo, or the image itself if there is none. */
+function smallPicture(id: string, image: { path: string; hasSmall?: boolean }) {
+  const picture = h("img", { alt: "", loading: "lazy" }), whole = `/api/library/image?${new URLSearchParams({ id, path: image.path })}`;
+  picture.onerror = () => { picture.onerror = null; picture.src = whole; };
+  picture.src = image.hasSmall ? `/api/library/small?${new URLSearchParams({ id, path: image.path })}` : whole;
+  return picture;
 }
 
 // --- The library of this computer ---
@@ -1876,12 +1894,18 @@ let shelf: LibraryPage | undefined;
 /** What is on git. Undefined until it is known. */
 let shelfGit: LibraryGit | undefined;
 let shelfError = "", shelfSearch = "", shelfLoads = 0;
+/** The new versions of the images that come from other libraries, by file. */
+let shelfNews: Record<string, Origin & { id: string }> = {};
+/** The library of someone else that is shown instead. */
+let guest: { known: KnownLibrary; view?: OtherLibrary; error?: string } | undefined;
 
 type Stored = LibraryPage["images"][number];
 type Remote = LibraryGit["others"]["images"][number];
 const storedUrl = (image: Stored) => `/api/library/file?${new URLSearchParams({ file: image.path, id: image.id })}`;
 const remoteUrl = (id: string, image: { path: string }) => `/api/library/image?${new URLSearchParams({ id, path: image.path })}`;
 const fileTitle = (path: string) => path.replace(/^.*\//, "").replace(/\.png$/i, "");
+
+function openMyLibrary() { guest = undefined; return openLibrary(); }
 
 async function openLibrary() {
   if (document.body.classList.contains("in-settings")) closeSettings();
@@ -1931,7 +1955,10 @@ async function loadLibrary() {
   if (next.repo !== shelf?.repo) shelfGit = undefined;
   shelf = next;
   shelfError = "";
+  if (guest && !shelf.libraries.some((l) => l.link === guest!.known.link)) guest = undefined;
   renderLibrary();
+  if (guest) return loadGuest(guest.known);
+  if (shelf.images.some((i) => i.origin)) void lookForNews(turn);
   if (!shelf.repo || !shelf.isHere) return;
   try {
     const git = await api<LibraryGit>("library/git", {});
@@ -1945,45 +1972,108 @@ async function loadLibrary() {
   renderLibrary();
 }
 
+/** Without an answer, there is simply nothing new. */
+async function lookForNews(turn: number) {
+  const news = await api<typeof shelfNews>("libraries/updates", {}).catch(() => ({}));
+  if (turn !== shelfLoads) return;
+  const isSame = JSON.stringify(news) === JSON.stringify(shelfNews);
+  shelfNews = news;
+  if (!isSame) renderLibrary();
+}
+
+/** Shows the library of someone else. */
+async function loadGuest(known: KnownLibrary) {
+  const turn = ++shelfLoads;
+  if (guest?.known.link !== known.link) guest = { known };
+  delete guest!.error;
+  renderLibrary();
+  let next: typeof guest;
+  try { next = { known, view: await api<OtherLibrary>("libraries/open", { link: known.link }) }; }
+  catch (e) { next = { known, error: e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message }; }
+  if (turn !== shelfLoads) return;
+  guest = next;
+  renderLibrary();
+}
+
+async function addLibrary(address = "") {
+  const link = h("input", { required: true, autofocus: true, spellcheck: false, value: address, placeholder: "https://github.com/name/library" }), name = h("input", { placeholder: "Its address, if you leave this empty", maxLength: 80 });
+  await askUntilDone("Add a library", "Add", [
+    h("p", {}, "See the images that someone published on GitHub, and download those that you like. You need no account."),
+    field("Address of the repo", link), field("Name in your list", name),
+  ], async () => {
+    toast("Reading it…");
+    try { guest = { known: await api<KnownLibrary>("libraries/add", { link: link.value, name: name.value }) }; } finally { toast(""); }
+    shelfSearch = "";
+    await openLibrary();
+  });
+}
+
+async function removeLibrary({ link, name }: KnownLibrary) {
+  if (!await choose(`Remove library: ${name}`, [{ label: "Remove", value: true, className: "remove" }], h("p", {}, "It leaves your list. The images that you downloaded stay in your library."))) return;
+  await api("libraries/remove", { link });
+  guest = undefined;
+  await loadLibrary();
+}
+
+/** Puts an image of another library in the one of this computer. */
+async function downloadImage(link: string, id: string, path: string, isNew = false) {
+  toast("Downloading…");
+  try { await api("libraries/download", { link, id, path }); } finally { toast(""); }
+  shelfNews = {};
+  await loadLibrary();
+  toast(isNew ? `${fileTitle(path)} is up to date. The former version is in the trash can` : `${fileTitle(path)} is in your library`);
+}
+
+/** Chooses which library is shown, when there are several. */
+function libraryPicker() {
+  const { libraries } = shelf!;
+  if (!libraries.length) return undefined;
+  const pick = h("select", { id: "library-pick", ariaLabel: "Library" }, new Option("My library", ""), ...libraries.map((l) => new Option(l.name, l.link)));
+  pick.value = guest?.known.link ?? "";
+  pick.onchange = () => {
+    const known = libraries.find((l) => l.link === pick.value);
+    shelfSearch = "";
+    if (known) return void attempt(() => loadGuest(known));
+    guest = undefined;
+    void attempt(loadLibrary);
+  };
+  return pick;
+}
+
 let abouts = 0;
 const shortDate = (time: number) => new Date(time).toLocaleDateString(undefined, { dateStyle: "medium" });
 
 function renderLibrary() {
   if (!shelf || !libraryOpen) return;
-  const { images, others, trashed, repo, isHere, folder } = shelf, git = repo ? shelfGit : undefined, page = $("library"), top = page.scrollTop;
-  const away = git?.others.images ?? [], wasSearching = document.activeElement?.id === "library-search";
+  const wasPicking = document.activeElement?.id === "library-pick";
+  if (guest) renderGuest(guest);
+  else renderShelf(shelf);
+  if (wasPicking) document.getElementById("library-pick")?.focus();
+}
+
+/** One image in the grid, with its details. */
+function imageTile(image: LibraryImage, { picture, status = "", note = "", isAway = false, look }: { picture: HTMLImageElement; status?: string; note?: string; isAway?: boolean; look: () => Promise<void> }, ...tools: Child[]) {
+  const about = h("div", { className: "about", id: `about-${++abouts}` },
+    h("strong", {}, image.world || "No lorebook"), h("span", {}, countOf(image.cards, "card")),
+    h("p", {}, image.scenario || "No scenario."), status !== "" && h("span", {}, status), h("small", {}, image.path));
+  const open = h("button", { className: "library-image", ariaLabel: `${image.name}: see what is inside`, onclick: () => void attempt(look) },
+    picture, h("strong", {}, image.name),
+    h("small", {}, image.world ? `${image.world}, ${countOf(image.cards, "card")}${image.hasTree ? "" : ", no tree"}` : "No lorebook"),
+    image.creator && h("small", {}, `By ${image.creator}`), note !== "" && h("small", {}, note));
+  open.setAttribute("aria-describedby", about.id);
+  // A finger does not hover.
+  const more = h("button", { className: "more", ariaLabel: `Details of ${image.name}`, ariaExpanded: "false", onclick: () => { more.ariaExpanded = String(about.classList.toggle("open")); } }, "i");
+  return {
+    words: `${image.name} ${image.world} ${image.creator} ${image.path}`.toLowerCase(),
+    element: h("div", { className: `stored${isAway ? " elsewhere" : ""}` }, open, about, more, h("div", { className: "stored-tools" }, ...tools)),
+  };
+}
+const imageTool = (label: Child, title: string, action: () => Promise<void>, className = "") => h("button", { title, ariaLabel: title, className, onclick: () => void attempt(action) }, label);
+
+/** A field that hides the images without its text. */
+function searchOf(tiles: { words: string; element: HTMLElement }[]) {
   const none = h("p", { className: "hint", hidden: true }, "Nothing has this name.");
   const search = h("input", { id: "library-search", type: "search", value: shelfSearch, placeholder: "Find a character, a world or an author", ariaLabel: "Find a character, a world or an author" });
-  const tile = (image: LibraryImage, url: string, isAway: boolean, status: string, ...tools: Child[]) => {
-    const about = h("div", { className: "about", id: `about-${++abouts}` },
-      h("strong", {}, image.world || "No lorebook"), h("span", {}, countOf(image.cards, "card")),
-      h("p", {}, image.scenario || "No scenario."), status !== "" && h("span", {}, status), h("small", {}, image.path));
-    const open = h("button", { className: "library-image", ariaLabel: `${image.name}: see what is inside`, onclick: () => void attempt(() => lookInside(url)) },
-      h("img", { src: url, alt: "", loading: "lazy" }), h("strong", {}, image.name),
-      h("small", {}, image.world ? `${image.world}, ${countOf(image.cards, "card")}${image.hasTree ? "" : ", no tree"}` : "No lorebook"),
-      image.creator && h("small", {}, `By ${image.creator}`), isAway && h("small", {}, "Only on git"));
-    open.setAttribute("aria-describedby", about.id);
-    // A finger does not hover.
-    const more = h("button", { className: "more", ariaLabel: `Details of ${image.name}`, ariaExpanded: "false", onclick: () => { more.ariaExpanded = String(about.classList.toggle("open")); } }, "i");
-    return {
-      words: `${image.name} ${image.world} ${image.creator} ${image.path}`.toLowerCase(),
-      element: h("div", { className: `stored${isAway ? " elsewhere" : ""}` }, open, about, more, h("div", { className: "stored-tools" }, ...tools)),
-    };
-  };
-  const tool = (label: Child, title: string, action: () => Promise<void>, className = "") => h("button", { title, ariaLabel: title, className, onclick: () => void attempt(action) }, label);
-  const tiles = [
-    ...images.map((image) => {
-      const there = git?.images[image.path], name = fileTitle(image.path);
-      return tile(image, storedUrl(image), false, `Last updated on ${shortDate(image.updatedAt)}`,
-        git && (!there ? tool("+ Publish", `${name}: not on git. Publish it`, () => publishImage(image))
-          : there.isSame ? tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
-          : tool("↑ Update", `${name}: the one on git is not up to date. Publish it again`, () => publishImage(image), "changed")),
-        tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
-    }),
-    ...away.map((image) => tile(image, remoteUrl(git!.others.id, image), true, image.publishedAt === undefined ? "" : `Published on ${shortDate(image.publishedAt)}`,
-      tool("↓ Copy here", `${image.path}: only on git. Copy it to this computer`, () => copyHere([image])),
-      tool(trashIcon(), `Take ${image.path} off git`, () => takeOffGit(image, image)))),
-  ];
   const filter = () => {
     shelfSearch = search.value;
     for (const { words, element } of tiles) element.hidden = !words.includes(shelfSearch.trim().toLowerCase());
@@ -1991,10 +2081,70 @@ function renderLibrary() {
   };
   search.oninput = filter;
   filter();
-  const fresh = images.filter((i) => git && !git.images[i.path]).length, changed = Object.values(git?.images ?? {}).filter((i) => !i.isSame).length;
+  return { search: tiles.length > 8 || shelfSearch ? search : undefined, none };
+}
+
+/** Puts the page in place of the one before, where the reader was. */
+function showInLibrary(parts: Child[], search: HTMLElement | undefined) {
+  const page = $("library"), top = page.scrollTop, wasSearching = document.activeElement?.id === "library-search";
+  page.replaceChildren(...parts.filter((c) => c !== false && c !== undefined));
+  page.scrollTop = top;
+  if (wasSearching) search?.focus();
+}
+
+const addLibraryButton = () => shelf!.isHere && h("button", { onclick: () => void attempt(() => addLibrary()) }, "Add a library…");
+
+/** The library of someone else: one downloads from it, and nothing is ever sent there. */
+function renderGuest({ known, view, error }: NonNullable<typeof guest>) {
+  const { link, name } = known;
+  const tiles = (view?.images ?? []).map((image) => {
+    const { path, here } = image, get = () => downloadImage(link, view!.id, path, here?.isOld), title = fileTitle(path), mine = here && shelf!.images.find((i) => i.path === here.file);
+    // What is here is looked at from here.
+    const look = async () => {
+      if (mine && !here!.isOld) return lookInside(storedUrl(mine));
+      if (await choose(image.name, [{ label: here ? "Get the new version" : "Download to my library", value: true }],
+        h("div", { className: "found" }, smallPicture(view!.id, image), h("div", {},
+          h("p", {}, h("strong", {}, image.world || "No lorebook"), image.world && `, ${countOf(image.cards, "card")}`), image.creator && h("p", {}, `By ${image.creator}`),
+          h("p", {}, image.scenario || "No scenario."), h("p", { className: "hint" }, `${Math.max(1, Math.round(image.size / 1000))} kB`))),
+        h("p", { className: "hint" }, "From your library, you can then import it into a world."))) await get();
+    };
+    return imageTile(image, { picture: smallPicture(view!.id, image), look },
+      !here ? imageTool("↓ Download", `Download ${title} to my library`, get)
+        : here.isOld ? imageTool("↑ New version", `${title}: get the new version. The one in your library goes to the trash can`, get, "changed")
+        : h("span", { className: "same" }, "✓ In my library"));
+  });
+  const { search, none } = searchOf(tiles);
+  showInLibrary([
+    h("div", { className: "library-tools" }, h("h2", {}, view ? `${name}: ${countOf(view.images.length, "image")}` : name), libraryPicker(), search, addLibraryButton(),
+      shelf!.isHere && !known.isOfficial && h("button", { onclick: () => void attempt(() => removeLibrary(known)) }, "Remove from the list…")),
+    h("p", { className: "hint" }, "The library of someone else. What you download goes to yours, on this computer. ", h("a", { href: link, target: "_blank", rel: "noreferrer" }, "See it on GitHub")),
+    error !== undefined ? h("div", { className: "banner" }, h("p", {}, error), h("button", { onclick: () => void attempt(() => loadGuest(known)) }, "Try again")) : !view && h("p", { role: "status" }, "Reading this library…"),
+    tiles.length > 0 && h("div", { className: "library" }, ...tiles.map((b) => b.element)), none,
+  ], search);
+}
+
+function renderShelf({ images, others, trashed, repo, isHere, folder, libraries }: LibraryPage) {
+  const git = repo ? shelfGit : undefined, away = git?.others.images ?? [], tool = imageTool;
+  const tiles = [
+    ...images.map((image) => {
+      const there = git?.images[image.path], name = fileTitle(image.path);
+      const { origin } = image, from = origin && (libraries.find((l) => l.link === origin.link)?.name ?? origin.link.replace("https://github.com/", "")), news = shelfNews[image.path];
+      return imageTile(image, { picture: pictureAt(storedUrl(image)), status: `Last updated on ${shortDate(image.updatedAt)}`, note: from === undefined ? "" : `From ${from}`, look: () => lookInside(storedUrl(image)) },
+        news && tool("↑ New version", `${name}: its library has a new version. The one here goes to the trash can`, () => downloadImage(news.link, news.id, news.path, true), "changed"),
+        git && (!there ? image.isOurs ? tool("+ Publish", `${name}: not on git. Publish it`, () => publishImage(image)) : !news && tool("Publish…", `${name}: it does not come from your worlds. Publish it anyway`, () => publishImage(image), "quiet")
+          : there.isSame ? tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
+          : tool("↑ Update", `${name}: the one on git is not up to date. Publish it again`, () => publishImage(image), "changed")),
+        tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
+    }),
+    ...away.map((image) => imageTile(image, { picture: pictureAt(remoteUrl(git!.others.id, image)), isAway: true, note: "Only on git", status: image.publishedAt === undefined ? "" : `Published on ${shortDate(image.publishedAt)}`, look: () => lookInside(remoteUrl(git!.others.id, image)) },
+      tool("↓ Copy here", `${image.path}: only on git. Copy it to this computer`, () => copyHere([image])),
+      tool(trashIcon(), `Take ${image.path} off git`, () => takeOffGit(image, image)))),
+  ];
+  const { search, none } = searchOf(tiles);
+  const fresh = images.filter((i) => git && i.isOurs && !git.images[i.path]).length, changed = Object.values(git?.images ?? {}).filter((i) => !i.isSame).length;
   const parts: Child[] = [
-    h("div", { className: "library-tools" }, h("h2", {}, `My library: ${countOf(images.length, "image")}`),
-      images.length + away.length > 8 || shelfSearch ? search : undefined,
+    h("div", { className: "library-tools" }, h("h2", {}, `My library: ${countOf(images.length, "image")}`), libraryPicker(),
+      search, addLibraryButton(),
       isHere && h("button", { onclick: () => void attempt(() => api("tool/folder", { of: "library" })) }, "Open the folder"),
       trashed > 0 && h("button", { onclick: () => {
         if (!worldOpen()) return void attempt(worldTrash);
@@ -2007,15 +2157,22 @@ function renderLibrary() {
       : !git ? [h("p", { role: "status" }, "Looking at what is on git…")]
       : [h("p", {}, h("strong", {}, visibilityLabel(git.visibility)), ` · ${git.repo} `, git.web !== undefined && h("a", { href: git.web, target: "_blank", rel: "noreferrer" }, "Open"),
         ` · ${[fresh && `${fresh} not on git`, changed && `${changed} changed since`, away.length && `${away.length} only on git`].filter(Boolean).join(", ") || "all of them are there"}`),
+      ...(git.isBehind ? [h("div", { className: "banner" }, h("p", {}, "The page of the repo and its list of images are not up to date."), h("button", { onclick: () => void attempt(updateList) }, "Update them"))] : []),
       ...(away.length > 1 ? [h("div", {}, h("button", { onclick: () => void attempt(() => copyHere(away)) }, `Copy the ${away.length} that are only on git here`))] : [])]),
     tiles.length ? h("div", { className: "library" }, ...tiles.map((b) => b.element)) : h("p", { className: "empty" }, "No image yet. A bot goes here when you save it. For the bots that you already have, open one and click Save to library."),
     none,
     others.length > 0 && h("details", {}, h("summary", {}, `${countOf(others.length, "other image")} in the folder, without a character that can be read`), messageList(others)),
     h("div", { className: "path" }, folder),
   ];
-  page.replaceChildren(...parts.filter((c) => c !== false && c !== undefined));
-  page.scrollTop = top;
-  if (wasSearching) search.focus();
+  showInLibrary(parts, search);
+}
+
+const pictureAt = (src: string) => h("img", { src, alt: "", loading: "lazy" });
+
+/** After an earlier version of the tool published, which knows nothing of the list. */
+async function updateList() {
+  const done = await signed("Update the page of the repo", shelfGit!.signer, async () => { toast("Updating it…"); await api("library/refresh", {}); return true; });
+  if (done) await loadLibrary();
 }
 
 const visibilityLabel = (visibility: LibraryPlan["visibility"]) => visibility === "public" ? "🌍 Public" : visibility === "private" ? "🔒 Private" : "❔ Public or private: check it on its site";
@@ -2441,7 +2598,7 @@ function renderFileMenu({ recent, deleted, deletedImages }: Pick<Home, "recent" 
 }
 
 function renderLibraryMenu() {
-  $("library-menu").replaceChildren(menuItem("My library…", openLibrary), menuItem("Get a world from a link…", getWorld), menuItem("Import from an image…", importImage));
+  $("library-menu").replaceChildren(menuItem("My library…", openMyLibrary), menuItem("Get a world from a link…", getWorld), menuItem("Import from an image…", importImage));
 }
 
 function renderWorldMenu() {
@@ -2514,7 +2671,7 @@ async function showHome() {
       h("small", {}, "One that someone published on GitHub.")),
     h("button", { className: "big", onclick: () => void attempt(importImage) }, "Import from an image",
       h("small", {}, "The PNG of a character, or a lorebook of SillyTavern (JSON).")),
-    ...(images ? [h("button", { className: "big", onclick: () => void attempt(openLibrary) }, "Open my library",
+    ...(images ? [h("button", { className: "big", onclick: () => void attempt(openMyLibrary) }, "Open my library",
       h("small", {}, `${countOf(images, "image")} on this computer, each with what it holds.`))] : []),
     h("button", { className: "big", onclick: () => void attempt(loadDemo) }, "Load the demo world",
       h("small", {}, "A small finished world, copied into your folder of worlds. Try anything.")),

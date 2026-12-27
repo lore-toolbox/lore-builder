@@ -24,6 +24,8 @@
 - Replay a chat of SillyTavern: which cards come up too often, and which never do (0.6).
 - A page that presents a world: HTML, Markdown, one file, or the README on git (0.6).
 - The library on git: a folder and a page for each image, and a gallery at the root (0.6).
+- The libraries of other people: browse their small pictures, download what you like, and get the new versions (0.6).
+- An official library, https://github.com/vmorsiani/lore-builder-library, which can bring a newer demo world without a new version of the tool (0.6).
 - A settings page, with everything in `~/.lore-builder`.
 - A user guide, at https://vmorsiani.github.io/lore-builder/.
 

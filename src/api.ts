@@ -1,8 +1,9 @@
 /** The JSON exchanged between the server and the web page. */
 import type { ConflictView } from "./core/checkup.js";
 import type { AiView } from "./core/ai.js";
-import type { LibraryImage } from "./core/library.js";
-import type { StoredImage, TrashedImage } from "./core/library-folder.js";
+import type { KnownLibrary } from "./core/libraries.js";
+import type { LibraryImage, LibraryView, ShownImage } from "./core/library.js";
+import type { Here, StoredImage, TrashedImage } from "./core/library-folder.js";
 import type { LibraryState, Signer } from "./core/publish.js";
 import type { Bot } from "./core/bots.js";
 import type { Meta } from "./core/card.js";
@@ -81,6 +82,12 @@ export interface State {
 /** After a bot was saved: what became of its image in the library, or why it could not be made. */
 export interface BotSaved { hash: string; library: { kind: "added" | "changed" | "same" | "removed"; problem?: undefined } | { problem: string } }
 
+/** A library of someone else, compared with the one of this computer. */
+export interface OtherLibrary extends LibraryView { images: (ShownImage & { here?: Here })[] }
+
+/** What a link gives: a world, or what to choose from. */
+export type Got = { root: string } | { worlds: { folder: string; name: string }[]; library?: LibraryView };
+
 /** The library of this computer. */
 export interface LibraryPage {
   folder: string;
@@ -90,6 +97,8 @@ export interface LibraryPage {
   trashed: number;
   /** Its repo. Empty: none. */
   repo: string;
+  /** Those of other people, that one can look at from here. */
+  libraries: KnownLibrary[];
   /** Whether the page is on the computer that runs the tool: only there can it publish. */
   isHere: boolean;
 }

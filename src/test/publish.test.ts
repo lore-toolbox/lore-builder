@@ -198,17 +198,17 @@ test("a world comes from the archive of a public repo", async () => {
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`, into = join(dir, "got");
   try {
-    assert.deepEqual(await downloadWorld("https://github.com/a/b", undefined, into, base), { root: join(into, FOLDER) });
+    assert.deepEqual(await downloadWorld("https://github.com/a/b", { into, base }), { root: join(into, FOLDER) });
     const got = new Universe(join(into, FOLDER));
     assert.deepEqual(got.paths(), u.paths().filter((x) => !x.startsWith("_drafts/")));
     assert.equal(got.read(long), u.read(long));
     assert.deepEqual(readdirSync(got.root).sort(), ["bots", "world", "world.yaml"]);
-    assert.equal((await downloadWorld("github.com/a/b", undefined, into, base) as { root: string }).root, join(into, `${FOLDER} 2`));
+    assert.equal((await downloadWorld("github.com/a/b", { into, base }) as { root: string }).root, join(into, `${FOLDER} 2`));
 
     await publish(computer(), newWorld(), repo, { folder: "Other" });
-    assert.deepEqual(await downloadWorld("https://github.com/a/b", undefined, into, base), { worlds: [{ folder: "Other", name: FOLDER }, { folder: FOLDER, name: FOLDER }] });
-    assert.ok("root" in await downloadWorld("https://github.com/a/b", "Other", into, base));
-    await assert.rejects(downloadWorld("https://github.com/a/c", undefined, into, base), /no public repo/);
+    assert.deepEqual(await downloadWorld("https://github.com/a/b", { into, base }), { worlds: [{ folder: "Other", name: FOLDER }, { folder: FOLDER, name: FOLDER }] });
+    assert.ok("root" in await downloadWorld("https://github.com/a/b", { folder: "Other", into, base }));
+    await assert.rejects(downloadWorld("https://github.com/a/c", { into, base }), /no public repo/);
   } finally { server.close(); }
   assert.deepEqual(parseLink("https://github.com/a/b.git"), { owner: "a", repo: "b", ref: "HEAD", folder: "" });
   assert.deepEqual(parseLink("https://github.com/a/b/tree/main/My%20world?x=1"), { owner: "a", repo: "b", ref: "main", folder: "My world" });

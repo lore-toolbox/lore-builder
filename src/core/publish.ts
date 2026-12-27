@@ -10,11 +10,13 @@ import { backUp } from "./backup.js";
 import { compare, LoreError, parseCard, sameValue } from "./card.js";
 import { git, type GitOptions } from "./git.js";
 import { contentId, describe, type Identified, type Images, imagesIn, type LibraryImage, matchImages, MAX_IMAGE } from "./library.js";
+import { formatIndex, INDEX, type IndexEntry, isThumbnail, readIndex, thumbnailPath } from "./library-index.js";
 import { folderName } from "./names.js";
 import { missingOnPage, README_PICTURES, readmeOf } from "./page.js";
 import { isOurReadme, libraryReadmes, README } from "./readme.js";
 import { checkRepo, webAddress } from "./repo-address.js";
 import { settingsFolder } from "./settings-folder.js";
+import { thumbnailOf } from "./thumbnail.js";
 import { type Universe, writeAtomic } from "./universe.js";
 import { isBotFile, isDraftFile, isWorldFile, onDisk, worldFiles } from "./world-files.js";
 
@@ -83,6 +85,8 @@ export interface LibraryState {
   repo: string; web?: string; visibility: Visibility; signer?: Signer;
   /** By file. Those that are not on git are missing. */
   images: Record<string, OnGit>;
+  /** Whether what is made from the images, such as the list and the README files, does not match them. An earlier version of the tool can have published last. */
+  isBehind: boolean;
 }
 
 /** The path of each file, from the folder of the world, with the id of its content in git. */
@@ -91,7 +95,7 @@ type RepoFiles = Map<string, { id: string; size: number }>;
 
 /** An image of the repo, with what it holds. */
 type Found = Identified & { image: LibraryImage };
-const MAX_README = 1_000_000;
+const MAX_README = 1_000_000, MAX_INDEX = 10_000_000;
 
 /** What to change in a repo to go from some files to others. */
 const differences = (from: RepoFiles, to: RepoFiles) => [...new Set([...from.keys(), ...to.keys()])]
@@ -233,14 +237,16 @@ export class Publisher {
   libraryState(library: string, local: Identified[], signal?: AbortSignal): Promise<{ state: LibraryState; others: Images; ids: Record<string, string>; dates: Record<string, number> }> {
     return this.open(library, async (copy) => {
       const [{ tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]);
-      const remote = await this.identify(copy, await copy.files(tip)), matches = matchImages(local, remote), web = webAddress(copy.repo)?.replace(/\.git$/, "");
+      const files = await copy.files(tip), remote = await this.identify(copy, files), after: RepoFiles = new Map(files), matches = matchImages(local, remote), web = webAddress(copy.repo)?.replace(/\.git$/, "");
       const dates = await copy.dates(tip);
+      if (remote.length) await this.addAround(copy, after, remote);
       const matched = new Set([...matches.values()].map((m) => m.path)), idOf = new Map(local.map((l) => [l.path, l.id])), others: Images = [], ids: Record<string, string> = {};
       for (const { path, id } of remote) if (!matched.has(path)) { others.push([path, await copy.blob(id)]); ids[path] = id; }
       return {
         others: imagesIn(others), ids, dates,
         state: {
           repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }),
+          isBehind: differences(files, after).length > 0,
           images: Object.fromEntries([...matches].map(([file, { path, id }]) => [file, { path, id, isSame: idOf.get(file) === id && ownFolder(path) !== undefined }])),
         },
       };
@@ -272,8 +278,18 @@ export class Publisher {
       if (there.id !== id) throw new LoreError("This image changed on git in the meantime. Open the library again to see it.");
       const after = new Map(files);
       after.delete(path);
-      await this.addReadmes(copy, after, await this.identify(copy, after));
+      await this.addAround(copy, after, await this.identify(copy, after));
       await copy.send(tip, branch, differences(files, after), `Remove ${titleOf(path)}`, signer);
+    });
+  }
+
+  /** Makes the list, the small pictures and the README files match the images again. */
+  refreshLibrary(library: string): Promise<void> {
+    return this.open(library, async (copy) => {
+      const [{ tip, branch }, signer] = await Promise.all([copy.fetch(), signerOf(copy)]), files = await copy.files(tip), after = new Map(files);
+      await this.addAround(copy, after, await this.identify(copy, after));
+      const changed = differences(files, after);
+      if (changed.length) await copy.send(tip, branch, changed, "Update the list of images", signer);
     });
   }
 
@@ -291,9 +307,35 @@ export class Publisher {
     return found;
   }
 
+  /** The images that cannot be made smaller. */
+  private readonly notSmall = new Set<string>();
+  /** Brings what is made from the images up to date with them. */
+  private async addAround(copy: Copy, files: RepoFiles, images: Found[]): Promise<LibraryPlan["gallery"]> {
+    const there = files.get(INDEX), small = new Map<string, string>();
+    // A file that has this name for another reason stays, and people then get the whole repo.
+    const isOurs = !there || (there.size < MAX_INDEX && readIndex((await copy.blob(there.id)).toString("utf8")) !== undefined);
+    if (isOurs) {
+      const entries: IndexEntry[] = [], wanted = new Set<string>();
+      for (const { path, id, key, image } of images) {
+        const thumbnail = thumbnailPath(id);
+        if (!files.has(thumbnail) && !this.notSmall.has(id)) {
+          const content = thumbnailOf(await copy.blob(id));
+          if (content) files.set(thumbnail, { id: await copy.store(content), size: content.length });
+          else this.notSmall.add(id);
+        }
+        if (files.has(thumbnail)) { small.set(path, thumbnail); wanted.add(thumbnail); }
+        entries.push({ ...image, path, id, key, size: files.get(path)!.size, ...(files.has(thumbnail) && { thumbnail }) });
+      }
+      for (const path of [...files.keys()]) if (isThumbnail(path) && !wanted.has(path)) files.delete(path);
+      if (entries.length) { const content = Buffer.from(formatIndex(entries)); files.set(INDEX, { id: await copy.store(content), size: content.length }); }
+      else files.delete(INDEX);
+    }
+    return this.addReadmes(copy, files, images, small);
+  }
+
   /** Brings the README files up to date with the images. Those that someone wrote stay as they are. */
-  private async addReadmes(copy: Copy, files: RepoFiles, images: Found[]): Promise<LibraryPlan["gallery"]> {
-    const wanted = libraryReadmes(images.map((i) => i.image), ownFolder);
+  private async addReadmes(copy: Copy, files: RepoFiles, images: Found[], small: Map<string, string>): Promise<LibraryPlan["gallery"]> {
+    const wanted = libraryReadmes(images.map((i) => i.image), ownFolder, (path) => small.get(path));
     let gallery: LibraryPlan["gallery"] = "ours";
     for (const path of new Set([...wanted.keys(), ...[...files.keys()].filter((p) => p === README || p.endsWith(`/${README}`))])) {
       const text = wanted.get(path), there = files.get(path), content = Buffer.from(text ?? "");
@@ -317,7 +359,7 @@ export class Publisher {
     if (from !== undefined && from !== to) for (const [p, file] of there) if (p.startsWith(`${from}/`)) { after.delete(p); after.set(to + p.slice(from.length), file); }
     if (was !== undefined) { after.delete(was); if (from !== undefined) after.delete(to + was.slice(from.length)); }
     after.set(path, { id: blob, size: image.length });
-    const gallery = await this.addReadmes(copy, after, await this.identify(copy, after));
+    const gallery = await this.addAround(copy, after, await this.identify(copy, after));
     const web = webAddress(copy.repo)?.replace(/\.git$/, ""), isMoved = was !== undefined && was !== path;
     const plan: Omit<LibraryPlan, "id"> = {
       repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }), path, size: image.length, gallery,

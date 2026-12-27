@@ -17,6 +17,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
   - **Try a bot** in a short chat, and see which cards each message brings.
   - **Draft a card** from your idea.
 - **A library of images**: each bot is a PNG that holds its whole world, to keep or to send to a friend. On git, it becomes a gallery that anyone can browse.
+- **The libraries of others**: browse them, download what you like to yours, and get the new versions.
 - **A page that presents your world**, with only what you choose, to paste on a site or to put on git.
 - **Get a world from a link**, or publish yours with git.
 - **No account and no database**: your worlds are folders on your computer.
@@ -41,6 +42,8 @@ Requires Node.js 22.2 or later.
 The [technical reference](docs/reference.md) describes the files, the settings and the command line. The guide is in `docs/`, and GitHub publishes it at every push: a change in the tool and its page of the guide go together. [ROADMAP.md](ROADMAP.md) says what comes next.
 
 TypeScript without a framework or a bundler. `src/core` holds the logic shared by the command line (`src/cli.ts`) and the local server (`src/server.ts`); `src/web/app.ts` is the page.
+
+To give people a newer demo world without a new version of the tool, raise `demo_version` in `demo/world.yaml`, then run `node scripts/publish-demo.mjs <repo of the library> --yes`.
 
 `npm run package` builds the ready-to-run zips in `release/`. To publish a new version:
 

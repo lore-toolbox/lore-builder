@@ -3,12 +3,16 @@ import { createHash, randomUUID } from "node:crypto";
 import { type Character, readCharacter } from "./character-file.js";
 import { compare, LoreError } from "./card.js";
 import { characterIn } from "./png.js";
+import { demoVersion } from "./demo-version.js";
 
 export const MAX_IMAGE = 14_000_000;
 const MAX_IMAGES = 500;
 
-export interface LibraryImage { path: string; name: string; creator: string; /** The world, or the lorebook, inside. */ world: string; cards: number; hasTree: boolean; /** The start of its scenario, on one line. */ scenario: string }
-export interface LibraryView { id: string; images: LibraryImage[] }
+export interface LibraryImage { path: string; name: string; creator: string; /** The world, or the lorebook, inside. */ world: string; cards: number; hasTree: boolean; /** The start of its scenario, on one line. */ scenario: string; /** For the demo world: which version of it. */ demo?: number }
+/** An image as the page shows it. `content` is the id of its content, and `key` the same for all its versions. */
+export interface ShownImage extends LibraryImage { content: string; key: string; size: number; /** Whether there is a small picture of it. */ hasSmall?: boolean }
+/** `hasList`: only the list of the images was downloaded. */
+export interface LibraryView { id: string; hasList?: boolean; images: ShownImage[] }
 export type Images = [path: string, file: Buffer][];
 
 /** An image of a library, on this computer or on git. */
@@ -47,9 +51,9 @@ export function describe(path: string, file: Buffer): { image: LibraryImage; key
   if (file.length > MAX_IMAGE) return undefined;
   let found: Character;
   try { found = readCharacter(file); } catch (e) { if (e instanceof LoreError) return undefined; throw e; }
-  const { fields, world, flat, bookName } = found, name = String(fields.name), creator = String(fields.creator ?? ""), shared = world?.shared;
+  const { fields, world, flat, bookName } = found, name = String(fields.name), creator = String(fields.creator ?? ""), shared = world?.shared, demo = shared && demoVersion(shared.files["world.yaml"]);
   return {
-    image: { path, name, creator, world: world?.name ?? bookName, cards: (world?.cards ?? flat).length, hasTree: world !== undefined, scenario: startOf(fields.scenario, name) },
+    image: { path, name, creator, world: world?.name ?? bookName, cards: (world?.cards ?? flat).length, hasTree: world !== undefined, scenario: startOf(fields.scenario, name), ...(demo && { demo }) },
     key: shared?.id && shared.bot.file ? `${shared.id}/${shared.bot.file}` : `~${name}\n${creator}`,
   };
 }
@@ -84,7 +88,10 @@ export class Library {
   private images = new Map<string, Buffer>();
 
   open(images: Images, canBeEmpty = false): LibraryView {
-    const shown = images.flatMap(([path, file]) => describe(path, file)?.image ?? []);
+    const shown = images.flatMap(([path, file]): ShownImage[] => {
+      const found = describe(path, file);
+      return found ? [{ ...found.image, content: contentId(file), key: found.key, size: file.length }] : [];
+    });
     if (!shown.length && !canBeEmpty) throw new LoreError("There is no image with a character in this library yet.");
     this.id = randomUUID();
     this.images = new Map(images);

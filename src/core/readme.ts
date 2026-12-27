@@ -23,8 +23,8 @@ const addressOf = (path: string) => path.split("/").map(encodeURIComponent).join
 const inside = ({ world, cards }: LibraryImage) => [world, cards && `${cards} card${cards === 1 ? "" : "s"}`].filter(Boolean).join(", ");
 const PER_ROW = 4;
 
-/** One for each image that has its own folder, and one at the root with all of them. `folderOf` gives the folder of an image. */
-export function libraryReadmes(images: LibraryImage[], folderOf: (path: string) => string | undefined): Map<string, string> {
+/** One for each image that has its own folder, and one at the root with all of them. `folderOf` gives the folder of an image, and `smallOf` its small picture. */
+export function libraryReadmes(images: LibraryImage[], folderOf: (path: string) => string | undefined, smallOf: (path: string) => string | undefined = () => undefined): Map<string, string> {
   const files = new Map<string, string>();
   if (!images.length) return files;
   for (const image of images) {
@@ -40,7 +40,7 @@ export function libraryReadmes(images: LibraryImage[], folderOf: (path: string) 
   }
   const cells = [...images].sort((a, b) => a.name.localeCompare(b.name, "en") || compare(a.path, b.path)).map((image) => {
     const folder = folderOf(image.path), to = addressOf(folder ?? image.path), about = inside(image);
-    return `<td align="center" valign="top" width="180"><a href="${escapeHtml(to)}"><img src="${escapeHtml(addressOf(image.path))}" alt="${escapeHtml(image.name)}" width="160"></a><br><strong>${escapeHtml(image.name)}</strong>${about ? `<br>${escapeHtml(about)}` : ""}</td>`;
+    return `<td align="center" valign="top" width="180"><a href="${escapeHtml(to)}"><img src="${escapeHtml(addressOf(smallOf(image.path) ?? image.path))}" alt="${escapeHtml(image.name)}" width="160"></a><br><strong>${escapeHtml(image.name)}</strong>${about ? `<br>${escapeHtml(about)}` : ""}</td>`;
   });
   const rows = Array.from({ length: Math.ceil(cells.length / PER_ROW) }, (_, i) => `<tr>\n${cells.slice(i * PER_ROW, (i + 1) * PER_ROW).join("\n")}\n</tr>`);
   files.set(README, sealed([

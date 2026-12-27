@@ -58,11 +58,11 @@ export function deleteWorld(universe: Universe, name: unknown, recent: RecentWor
 }
 
 /** A fresh copy of the demo world. The former one goes to the trash can. */
-export function renewDemo(recent: RecentWorlds, folder?: string): DemoCopy {
-  const copy = openDemo(folder), former = new Universe(copy.root);
+export function renewDemo(recent: RecentWorlds, folder?: string, source?: string): DemoCopy {
+  const copy = openDemo(folder, source), former = new Universe(copy.root);
   if (!copy.isOld) return copy;
   deleteWorld(former, former.name, recent);
-  return openDemo(folder);
+  return openDemo(folder, source);
 }
 
 /** A deleted world, as the trash can shows it. */

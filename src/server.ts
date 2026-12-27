@@ -5,7 +5,7 @@ import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type BotSaved, type CardView, type Home, type LibraryGit, type LibraryPage, type Preview, type PreviewRequest, type State, type ToolSettings, WORLD_HEADER } from "./api.js";
+import { type BotSaved, type CardView, type Got, type Home, type LibraryGit, type LibraryPage, type OtherLibrary, type Preview, type PreviewRequest, type State, type ToolSettings, WORLD_HEADER } from "./api.js";
 import { aiContext, AiStore, listModels, suggestText, testAi } from "./core/ai.js";
 import { backUp, listBackups, restoreBackup } from "./core/backup.js";
 import { botFiles, createBot, imagePath, listBots, ownCardOf, removeBot, restoreBot, saveBot, setBotImage } from "./core/bots.js";
@@ -17,8 +17,10 @@ import { build, ordered, render } from "./core/export.js";
 import { buildSillyTavern, exportBot } from "./core/sillytavern.js";
 import { downloadWorld } from "./core/download.js";
 import { GitError } from "./core/git.js";
+import { DemoSource } from "./core/demo.js";
+import { LibraryList, OFFICIAL, RemoteLibraries } from "./core/libraries.js";
 import { Library } from "./core/library.js";
-import { LibraryFolder } from "./core/library-folder.js";
+import { LibraryFolder, type Origin } from "./core/library-folder.js";
 import { type LibraryFile, Publisher } from "./core/publish.js";
 import { cardFromBot } from "./core/bot-cards.js";
 import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "./core/world-info.js";
@@ -158,9 +160,9 @@ function refuse(req: IncomingMessage, res: ServerResponse, message: string) {
 }
 
 /** Where the settings of the tool are. */
-export interface Files { configFile: string; ai?: AiStore; publisher?: Publisher; folder?: LibraryFolder; learnt?: LearnStore; /** Shows the debugging tools, whatever the settings say. */ dev?: boolean; /** Ends the program, when another copy takes its place. */ quit?: () => void }
+export interface Files { configFile: string; ai?: AiStore; publisher?: Publisher; folder?: LibraryFolder; libraries?: LibraryList; remote?: RemoteLibraries; demo?: DemoSource; learnt?: LearnStore; /** Shows the debugging tools, whatever the settings say. */ dev?: boolean; /** Ends the program, when another copy takes its place. */ quit?: () => void }
 
-export function createLoreServer(recent = new RecentWorlds(), startConfig: Config = DEFAULTS, { configFile, ai = new AiStore(), publisher = new Publisher(), folder = new LibraryFolder(), learnt = new LearnStore(), dev = false, quit }: Files = { configFile: "config.yaml" }) {
+export function createLoreServer(recent = new RecentWorlds(), startConfig: Config = DEFAULTS, { configFile, ai = new AiStore(), publisher = new Publisher(), folder = new LibraryFolder(), libraries = new LibraryList(), remote = new RemoteLibraries(), demo = new DemoSource(remote, OFFICIAL.link), learnt = new LearnStore(), dev = false, quit }: Files = { configFile: "config.yaml" }) {
   const config = { ...startConfig };
   Universe.defaultMaxTokens = config.max_tokens;
   const useSigner = () => { publisher.signer = { name: config.git_name, email: config.git_email }; };
@@ -177,6 +179,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     }
   }, POLL_MS);
 
+  const library = new Library(), onGit = new Library();
   const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo }; };
   const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), separator: sep });
 
@@ -216,6 +219,18 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/tool/network": ({ listen, address, port, whitelist, hosts }) => { saveConfig(configFile, { listen, address, port, whitelist, hosts }); return settings(); },
   };
 
+  const knownLibrary = (link: unknown) => {
+    const known = libraries.list().find((l) => l.link === link);
+    if (!known) throw new LoreError("This library is no longer in the list.");
+    return known;
+  };
+  /** What is at an address: the list of a library if it has one, or else the whole repo. */
+  const lookAt = async (link: unknown, isWhole = false): Promise<Got> => {
+    const listed = isWhole ? undefined : await remote.view(link);
+    if (listed) return { worlds: [], library: listed };
+    const got = await downloadWorld(link, { base: remote.sites.archives });
+    return "root" in got ? fresh(got.root) : { worlds: got.worlds, ...(got.images && { library: library.open(got.images) }) };
+  };
   /** The repo of the library can be private: it is read with the sign-in of git. */
   const libraryActions: Record<string, (b: any, signal: AbortSignal) => unknown> = {
     "/api/library/git": async (_, signal): Promise<LibraryGit> => {
@@ -228,7 +243,19 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       return { ...await publisher.libraryPlan(config.library_repo, { name: String(file), image }, folder.list().identified, signal), inside: viewOf(readCharacter(image)) };
     },
     "/api/library/publish": ({ file, id }) => publisher.publishImage(config.library_repo, { name: String(file), image: folder.read(file) }, folder.list().identified, String(id)),
+    "/api/library/refresh": async () => { await publisher.refreshLibrary(config.library_repo); return {}; },
     "/api/library/take-off": async ({ path, id }) => { await publisher.removeImage(config.library_repo, String(path), String(id)); return {}; },
+  };
+
+  /** The list is a setting of the tool. Another device can look at the libraries that are in it. */
+  const listActions: Record<string, (b: any) => unknown> = {
+    // Read first: the address of something else does not stay in the list.
+    "/api/libraries/add": async ({ link, name }) => {
+      const got = await remote.view(link) ?? await downloadWorld(link, { onlyImages: true, base: remote.sites.archives });
+      if (!("images" in got) || !got.images?.length) throw new LoreError("There is no image with a character in this repo.");
+      return libraries.add(link, name);
+    },
+    "/api/libraries/remove": ({ link }) => { libraries.remove(link); return {}; },
   };
 
   /** On a world, but also only from this computer: they use its sign-in, and what is published cannot be taken back. */
@@ -237,7 +264,6 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/publish": (u, b) => publisher.publish(u, config.git_repo, b.options ?? {}, b.id, b.note),
     "/api/publish/repo": (u, b) => { publisher.setOwnRepo(u.root, b.repo); return {}; },
   };
-  const library = new Library(), onGit = new Library();
   let gitDates: Record<string, number> = {};
   /** A new world has nothing to do with the one that was in its folder before. */
   const fresh = (root: string) => { publisher.forget(root); folder.forget(root); learnt.forget(root); return { root }; };
@@ -276,12 +302,44 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   const actions: Record<string, (b: any) => unknown> = {
     "/api/folder": (b) => listFolder(b.path),
     "/api/world/create": (b) => fresh(createWorld(b.name, b.folder).root),
-    "/api/world/demo": (b) => (b.renew === true ? renewDemo(recent) : openDemo()),
+    "/api/world/demo": async (b) => {
+      if (b.renew === true) return renewDemo(recent, undefined, demo.root);
+      await demo.update();
+      return openDemo(undefined, demo.root);
+    },
     "/api/world/open": (b) => openWorld(b.path, b.newName),
     "/api/world/download": async (b) => {
-      const got = await downloadWorld(b.link, typeof b.folder === "string" ? b.folder : undefined);
-      if ("root" in got) return fresh(got.root);
-      return { worlds: got.worlds, ...(got.images && { library: library.open(got.images) }) };
+      if (typeof b.folder !== "string") return lookAt(b.link, b.isWhole === true);
+      const got = await downloadWorld(b.link, { folder: b.folder, base: remote.sites.archives });
+      if (!("root" in got)) throw new LoreError("This world is no longer in the repo.");
+      return fresh(got.root);
+    },
+    "/api/libraries/open": async (b): Promise<OtherLibrary> => {
+      const { link } = knownLibrary(b.link), view = await remote.view(link) ?? await (async () => {
+        const got = await downloadWorld(link, { onlyImages: true, base: remote.sites.archives });
+        return library.open("images" in got && got.images || []);
+      })();
+      const here = folder.matchLibrary(link, view.images);
+      return { ...view, images: view.images.map((i, n) => ({ ...i, ...(here[n] && { here: here[n] }) })) };
+    },
+    "/api/libraries/download": async ({ link, id, path }) => {
+      const known = knownLibrary(link);
+      let image = library.image(String(id), String(path)) ?? await remote.image(String(id), String(path));
+      if (!image) { // the page was opened before the tool started again
+        const view = await remote.view(known.link);
+        image = view && await remote.image(view.id, String(path));
+      }
+      if (!image) throw new LoreError("The library changed in the meantime. Open it again.");
+      return folder.addFromLibrary({ link: known.link, path: String(path) }, image);
+    },
+    // Only for the images that come from a library of the list, and that has a list of its own.
+    "/api/libraries/updates": async (): Promise<Record<string, Origin & { id: string }>> => {
+      const { images } = folder.list(), links = libraries.list().map((l) => l.link).filter((link) => images.some((i) => i.origin?.link === link));
+      const found = await Promise.all(links.map(async (link) => {
+        const view = await remote.view(link).catch(() => undefined), here = view ? folder.matchLibrary(link, view.images) : [];
+        return here.flatMap((h, n) => (h?.isOld ? [[h.file, { link, path: view!.images[n]!.path, id: view!.id }] as const] : []));
+      }));
+      return Object.fromEntries(found.flat());
     },
     // A PNG or a JSON with a character, in base64.
     "/api/character/look": (b) => {
@@ -401,9 +459,9 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     // Through a tunnel or a proxy, every visitor looks like this computer.
     const isHere = !config.hosts.includes(name) && !req.headers["x-forwarded-for"] && !req.headers.forwarded && !req.headers["cf-connecting-ip"]
       && deviceFilter(DEFAULTS)(remoteAddress, localAddress);
-    if (req.method === "POST" && [actions, worldActions, ownActions, libraryActions, ownWorldActions].some((all) => Object.hasOwn(all, path))) {
+    if (req.method === "POST" && [actions, worldActions, ownActions, libraryActions, listActions, ownWorldActions].some((all) => Object.hasOwn(all, path))) {
       if (!req.headers["content-type"]?.startsWith("application/json")) return send(res, 415, { error: "JSON expected" });
-      const own = { ...ownActions, ...libraryActions }, isOwn = Object.hasOwn(own, path), isOwnWorld = Object.hasOwn(ownWorldActions, path);
+      const own = { ...ownActions, ...libraryActions, ...listActions }, isOwn = Object.hasOwn(own, path), isOwnWorld = Object.hasOwn(ownWorldActions, path);
       if (isOwnWorld && !isHere) return send(res, 403, { error: "A world can only be published from the computer that runs Lore Builder." });
       if (Object.hasOwn(libraryActions, path) && !isHere) return send(res, 403, { error: "The library can only be published from the computer that runs Lore Builder." });
       if (isOwn && !isHere) return send(res, 403, { error: "The settings can only be changed on the computer that runs Lore Builder." });
@@ -420,7 +478,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     if (path === "/api/library") {
       refreshLibrary();
       const { images, others } = folder.list();
-      const view: LibraryPage = { folder: folder.root, images, others, trashed: folder.trash().length, repo: config.library_repo, isHere };
+      const view: LibraryPage = { folder: folder.root, images, others, trashed: folder.trash().length, repo: config.library_repo, libraries: libraries.list(), isHere };
       return send(res, 200, view);
     }
     if (path === "/api/state") {
@@ -434,8 +492,14 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       const result: State = { ...state(universe), deleted: listDeleted(recent), deletedImages: folder.trash(), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe), debug: dev || config.debug, hasExampleChat: exampleChat(universe) !== undefined };
       return send(res, 200, backup ? { ...result, backup } : result);
     }
+    if (path === "/api/library/small") {
+      const small = await remote.small(searchParams.get("id"), searchParams.get("path"));
+      if (!small) return send(res, 404, { error: "not found" });
+      res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff" });
+      return void res.end(small);
+    }
     if (path === "/api/library/image") {
-      const id = searchParams.get("id"), at = searchParams.get("path"), image = library.image(id, at) ?? onGit.image(id, at);
+      const id = searchParams.get("id"), at = searchParams.get("path"), image = library.image(id, at) ?? onGit.image(id, at) ?? await remote.image(id, at);
       if (!image) return send(res, 404, { error: "This library is no longer open. Open it again." });
       res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" });
       return void res.end(image);
