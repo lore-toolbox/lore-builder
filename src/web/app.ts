@@ -101,7 +101,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Publish to library", "library.html#publish-to-a-library"], ["Library", "library.html#open-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Publish to library", "library.html#publish-to-a-library"], ["Library", "library.html#open-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -1046,7 +1046,7 @@ async function createBot(card?: CardView) {
   if (card && drafts.has(card.path)) return toast("Save or revert this card first");
   const name = h("input", { required: true, autofocus: true, value: card ? nameOf(card) : "" });
   await askUntilDone(card ? `Make a bot from ${nameOf(card)}` : "New bot", "Create", [
-    card && h("p", {}, "Its description starts with the text of this card. The card stays in the world: the export of the bot to SillyTavern leaves it out, unless you choose otherwise. On JanitorAI, turn it off if the model should not get the same text twice."),
+    card && h("p", {}, "Its description starts with the text of this card. The card stays in the world: the export of the bot leaves it out, unless you choose otherwise. On JanitorAI, turn it off if the model should not get the same text twice."),
     field("Name", name),
   ], async () => {
     const { file } = await api<{ file: string }>("bot/create", { name: name.value, card: card?.path });
@@ -1146,22 +1146,33 @@ async function exportBot(bot: Bot) {
     own && h("p", { className: "hint" }, `On, the card ${own.name} is not in this lorebook, since the bot already says who the character is. It stays in your world, with the cards inside it, and in the lists. Turn it off if other bots use this lorebook too.`),
     ...content);
   lorebook.onchange = () => { lorebookOptions.hidden = !lorebook.checked; };
-  const how = await choose(`Export ${botName(bot)} to SillyTavern`, [DOWNLOAD, COPY],
-    h("p", {}, "Drag the downloaded file onto the SillyTavern page, or use Import Character from File in its characters panel. The bot is then in that panel; open it to get its lorebook. Each import creates a new character."),
+  const hasImage = bot.image !== undefined, format = (label: string, note: string, checked: boolean, disabled = false) => {
+    const radio = h("input", { type: "radio", name: "format", checked, disabled });
+    return { radio, element: h("label", { className: "place" }, radio, h("span", {}, label, h("small", {}, note))) };
+  };
+  const png = format("Image (PNG)", hasImage ? "Play it in SillyTavern, share it, or import it back here. The bot is hidden inside its image." : "Give this bot an image first: drop one on its form.", hasImage, !hasImage);
+  const json = format("JSON", hasImage ? "The same content, without the picture." : "The same content, without a picture. The character has no avatar.", !hasImage);
+  const answer = choose(`Export ${botName(bot)}`, [DOWNLOAD, COPY],
+    h("fieldset", { className: "places" }, h("legend", {}, "Format"), png.element, json.element),
+    h("label", { className: "checkbox" }, lorebook, `Include the lorebook of ${state.name}`),
+    lorebookOptions,
+    h("p", { className: "hint" }, "If you share this file, whoever gets it can read all of it: the bot and, if you include it, the whole lorebook with its secrets. With the lorebook, Import from an image…, in the menu, brings the whole world back from this file, with its tree."),
+    h("details", {}, h("summary", {}, "How to put it in SillyTavern"), h("p", {}, "Drag the downloaded file onto the SillyTavern page, or use Import Character from File in its characters panel. The bot is then in that panel; open it to get its lorebook. Each import creates a new character.")),
     h("details", {}, h("summary", {}, "Already in SillyTavern? Update it and keep its chats"),
       h("ol", {},
         h("li", {}, "Open the character there. In its panel, choose More…, then Replace / Update, then Replace with File, and pick the new file. What you changed in this character in SillyTavern is lost, not its chats."),
         h("li", {}, "In the same menu, choose Import Card Lore. Until then, the character has no lorebook.")),
-      h("p", { className: "hint" }, `The lorebook is named ${state.name}, or ${state.name} for ${botName(bot)} without the bot's own card. If you change that option, the lorebook of the other name stays in the World Info of SillyTavern: delete it there if nothing else uses it.`)),
-    h("p", {}, bot.image !== undefined ? "The file is the image of the bot, with the character hidden inside." : "Without an image, the file is a JSON and the character has no avatar. Add an image to get a PNG."),
-    h("label", { className: "checkbox" }, lorebook, `Include the lorebook of ${state.name}`),
-    lorebookOptions,
-    h("p", { className: "hint" }, "If you share this file, whoever gets it can read all of it: the bot and, if you include it, the whole lorebook with its secrets. With the lorebook, Lore Builder can also bring the world back from this file, with its tree: Import from an image…, in the menu."));
+      h("p", { className: "hint" }, `The lorebook is named ${state.name}, or ${state.name} for ${botName(bot)} without the bot's own card. If you change that option, the lorebook of the other name stays in the World Info of SillyTavern: delete it there if nothing else uses it.`)));
+  // An image is only downloaded: what is hidden inside would not survive a copy.
+  const copy = [...$("dialog").querySelectorAll("button")].find((b) => b.textContent === COPY.label)!, update = () => { copy.hidden = png.radio.checked; };
+  png.radio.onchange = json.radio.onchange = update;
+  update();
+  const how = await answer;
   if (!how) return;
   if (lorebook.checked && drafts.size) return saveFirst();
   const result = await api<BotExport>("bot/export", { file: bot.file, withLorebook: lorebook.checked, chain: chain.checked, ...(own && leaveOut.checked && { ownCard: own.path }), withOff: withOff.checked });
   if (!result.json) return notExported(result.errors);
-  if (how === "download" && result.png) downloadFile(result.png.fileName, Uint8Array.from(atob(result.png.data), (c) => c.charCodeAt(0)), "image/png");
+  if (png.radio.checked && result.png) downloadFile(result.png.fileName, Uint8Array.from(atob(result.png.data), (c) => c.charCodeAt(0)), "image/png");
   else if (!await deliver(how, result.fileName, result.json)) return;
   toast(`${botName(bot)} ${DONE[how]}${lorebook.checked ? `, with ${result.count} lorebook entries` : ""}.`);
   await showNotes(result);
@@ -1287,7 +1298,7 @@ function renderBotEditor() {
     h("div", { className: "card-tools" },
       own ? h("button", { onclick: () => select(own.path) }, "Open its card")
         : h("button", { onclick: () => void attempt(() => makeCharacter(botAt(file) ?? bot)) }, "Make a character from this bot…"),
-      h("button", { onclick: () => void attempt(() => exportBot(botAt(file) ?? bot)) }, "Export to SillyTavern…"),
+      h("button", { onclick: () => void attempt(() => exportBot(botAt(file) ?? bot)) }, "Export bot…"),
       h("button", { onclick: () => void attempt(() => publishToLibrary(botAt(file) ?? bot)) }, "Publish to library…"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
     h("div", { className: "title" }, field("Name", name)),

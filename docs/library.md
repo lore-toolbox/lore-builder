@@ -11,7 +11,7 @@ The image of a bot can hold everything: the character, its lorebook, and the wor
 ## Make one
 
 1. In the **Bots** tab, open a bot and give it an image.
-2. Click **Export to SillyTavern…**, keep **Include the lorebook**, and choose **Download**.
+2. Click **Export bot…**, choose **Image (PNG)**, keep **Include the lorebook**, and choose **Download**.
 
 SillyTavern reads this file as usual. Lore Builder also finds the world in it, with its tree.
 

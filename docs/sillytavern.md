@@ -32,11 +32,13 @@ Open the **Bots** tab, above the tree, and create one. Or open the card of a cha
 - Drop an image on the bot to give it an avatar.
 - For JanitorAI, use the **Copy** button of each field, and paste it there.
 
-### Take a bot to SillyTavern
+### Export a bot
 
-1. Open the bot, and click **Export to SillyTavern**. You can put the lorebook inside the file.
-2. Drag the file onto the SillyTavern page. It is a picture if the bot has one, with the character hidden inside.
-3. Open the character. SillyTavern offers to import its lorebook: accept.
+1. Open the bot, and click **Export bot…**. In version 0.3 and earlier, this button is named **Export to SillyTavern…**.
+2. Choose **Image (PNG)**: the character is hidden inside its picture. **JSON** has the same content, without the picture. In version 0.3 and earlier, there is nothing to choose: you get the image if the bot has one.
+3. Keep **Include the lorebook** to put it inside the file, and click **Download**.
+4. Drag the file onto the SillyTavern page.
+5. Open the character. SillyTavern offers to import its lorebook: accept.
 
 Anyone who gets this file can read everything in it.
 
