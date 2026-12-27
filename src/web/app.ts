@@ -3363,11 +3363,11 @@ function aiSettings(settings: ToolSettings): Child[] {
     return "The key is removed from this computer. It still works elsewhere until you delete it at the provider.";
   }, "Removing…") }, "Remove the key");
   const { form, run } = settingsForm([
-    h("p", {}, "Optional. With it, “Write with AI” drafts the text of a card from your idea. You read it before it goes into the card."),
+    h("p", {}, "Optional. With it, AI can draft a card, learn from a chat, look for contradictions, and play your bots for a try. Nothing goes into your world before you accept it."),
     field("Provider", provider), urlField,
     h("div", { className: "field" }, field("API key", key), keyHint, folderButton("ai")),
     h("div", { className: "field" }, field("Model", model), names, modelHint),
-    h("p", { className: "hint" }, "What you ask is sent to this provider, with the card, the cards that contain it, the card of the world and a few words on the cards that are mentioned. None of your texts is sent before that. The provider may charge for each request, even a test."),
+    h("p", { className: "hint" }, "What you ask is sent to this provider, with the texts that it needs: the cards, the bot or the chat. Each window says what goes out, and nothing is sent before you click. The provider may charge for each request, even a test."),
   ], async () => {
     saved(await api<ToolSettings>("tool/ai", fields()));
     return ai.ready ? "Saved. “Write with AI” is at the top of each card." : "Saved. It still needs a key.";

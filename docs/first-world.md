@@ -14,7 +14,7 @@ Choose **Create new world**, give it a name, and click **Create**. Lore Builder 
 
 ![The window to create a world, with its name and its folder](images/new-world.png)
 
-If you already have a lorebook on JanitorAI, create a world all the same, then [bring your lorebook in](janitorai.md#bring-your-lorebook-in).
+If you already have a lorebook on JanitorAI, create a world all the same, then [bring your lorebook in](janitorai.md#bring-your-lorebook-in). From SillyTavern, there is no world to create first: [drop its file on the page](sillytavern.md#bring-a-lorebook-here).
 
 ## Write a card
 

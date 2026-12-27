@@ -122,7 +122,7 @@ The first worlds used to have areas (`areas/<name>/_index.md`) with places (`poi
 - Activation scripts and placement have no equivalent in SillyTavern. The editor lists the cards concerned.
 - In the export to SillyTavern, an option lets the text of a card trigger other cards. A card with a list can then bring everything in it.
 - In the export of a bot, **Leave out this bot's own card** is on by default when the world has a card about the same character: the description of the bot already says who they are. This lorebook is then named after the bot, so that SillyTavern does not replace the whole world with it.
-- With its lorebook, the file of a bot also has the files of the world, in `data.extensions.lore_builder` of the character. SillyTavern keeps them. They are found again by **Import from an image…**, which checks each of them. `share_id`, in `world.yaml`, recognizes the copies of a same world: it is written at the first of these exports.
+- With its lorebook, the file of a bot also has the files of the world, in `data.extensions.lore_builder` of the character. SillyTavern keeps them. They are found again by **Import from an image…**, which checks each of them. `share_id`, in `world.yaml`, recognizes the copies of a same world: it is written at the first of these exports. For a world that only has an image because the library was opened, it waits in `library.json`.
 - **Character's Note** is `character_note` in the file of a bot. SillyTavern repeats it near the latest messages at every reply. **Recommended persona** is `recommended_persona`: it goes to the end of the Creator's Notes, which the model does not get.
 
 ## Settings of the tool

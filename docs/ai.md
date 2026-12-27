@@ -35,6 +35,8 @@ In Lore Builder, open **File**, then **Settings…**, then **AI**.
 
 The key stays on your computer, outside your worlds. It is never in a backup, an export or a world that you share.
 
+The same settings serve for [Learn from a chat](chats.md), for the [contradictions](checkup.md#contradictions) and to [try a bot](try.md). We tried those three with DeepSeek V4.1 Flash, through OpenRouter. Other models can do better or worse.
+
 ## What it costs
 
 It depends on the model, and prices change, so look at the [list of models](https://openrouter.ai/models) before you choose. Models have a price for what they read and a price for what they write, counted in tokens. A token is about four letters.
@@ -60,6 +62,8 @@ It depends on the model, and prices change, so look at the [list of models](http
 Choose the language you chat in. If you play in French, a key in English never comes up.
 
 ## What is sent
+
+This is about **Write with AI**. The pages of the other features say what they send.
 
 Only when you click **Write**, the provider gets your request, the card, the cards that contain it, the card of the world, and a few words on the cards that are mentioned. The window shows this text before you send it.
 

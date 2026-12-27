@@ -9,9 +9,13 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
 - **A real tree** instead of a flat list: a town contains its harbor, the harbor its inn. Each entry is a readable Markdown file.
 - **A simulator** shows which cards a message triggers, and why. Checks warn about what could go wrong.
 - **Back and forth with JanitorAI**: every setting is kept, and if a text changed on both sides, you choose.
-- **SillyTavern too**, for the lorebook, in both directions, and for the characters you chat with.
+- **SillyTavern too**: bring a World Info lorebook, and send it back with its settings. Your characters go there as PNG cards, with their lorebook inside.
 - **A check-up of the whole world**: names that have no card yet, and cards that never come up.
-- **Optional: AI drafts a card** from your idea, or finds what your world should remember of a chat, and you can try a bot in a short chat, with your own API key or a model on your computer.
+- **Optional, with AI**, with your own API key or a model on your computer:
+  - **Learn from a chat** of SillyTavern: AI proposes what your world should remember, with the passage it comes from. You accept or refuse.
+  - **Find contradictions** between your cards.
+  - **Try a bot** in a short chat, and see which cards each message brings.
+  - **Draft a card** from your idea.
 - **A library of images**: each bot is a PNG that holds its whole world, to keep or to send to a friend.
 - **Get a world from a link**, or publish yours with git.
 - **No account and no database**: your worlds are folders on your computer.
@@ -19,6 +23,8 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
 ## Start
 
 Get the zip for your system from the [latest release](https://github.com/vmorsiani/lore-builder/releases/latest), extract it, and double-click `start.bat` (Windows), `start.command` (Mac) or `start.sh` (Linux). The [guide](https://vmorsiani.github.io/lore-builder/install.html) explains each step, and the warnings of Windows and macOS.
+
+Then click **Load the demo world** to look around, or drop your own lorebook on the page: here is how, [from SillyTavern](https://vmorsiani.github.io/lore-builder/sillytavern.html#bring-a-lorebook-here) or [from JanitorAI](https://vmorsiani.github.io/lore-builder/janitorai.html#bring-your-lorebook-in).
 
 A question or a bug? See [Something doesn't work?](https://vmorsiani.github.io/lore-builder/help.html), or [open an issue](https://github.com/vmorsiani/lore-builder/issues).
 
@@ -40,7 +46,7 @@ TypeScript without a framework or a bundler. `src/core` holds the logic shared b
     npm version minor        # or patch; updates package.json, commits and tags
     git push --follow-tags
 
-GitHub Actions then builds the zips, starts them on Windows, macOS (Apple silicon) and Linux, and publishes the release if everything works.
+GitHub Actions then builds the zips, starts them on Windows, macOS (Apple silicon) and Linux, and publishes the release if everything works. If GitHub has no Mac available, it publishes all the same, and the notes say so.
 
 ## License
 

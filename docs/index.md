@@ -4,9 +4,9 @@ title: Lore Builder
 
 # Write your lorebook, card by card
 
-A lorebook tells the AI about your world: its people, its places, its secrets. On JanitorAI, it is one long list. Lore Builder shows it as a tree instead: a town contains its harbor, the harbor contains its inn, and each one is a card you can open and write.
+A lorebook tells the AI about your world: its people, its places, its secrets. On JanitorAI and in SillyTavern, it is one long list. Lore Builder shows it as a tree instead: a town contains its harbor, the harbor contains its inn, and each one is a card you can open and write.
 
-When you are done, you send it all back to JanitorAI, or to SillyTavern.
+When you are done, you send it all to JanitorAI or to SillyTavern.
 
 ![Lore Builder: the tree of cards on the left, the open card in the middle, the simulator and the checks on the right](images/tree.png)
 
@@ -28,6 +28,7 @@ You already have a lorebook? Bring it from [JanitorAI](janitorai.md) or from [Si
 - [Learn from a chat](chats.md): AI proposes what your world should remember of it.
 - [Check a whole world](checkup.md): names without a card, cards that never come up, contradictions.
 - [Try a bot](try.md): a short chat, with the cards that each message brings.
+- [Keep your bots and their worlds as images](library.md), in a library on your computer.
 - [Share a world, or get one](share.md) that someone else made.
 - [Open it on your phone](devices.md), or on another computer at home.
 - [Something doesn't work?](help.md)
