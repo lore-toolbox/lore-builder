@@ -192,23 +192,23 @@ const instructions = (language: string | undefined) => `You read a roleplay chat
 
 So ask first, for everything you read: was it already true before message 1?
 
-YES, the chat only reveals it: someone's past, a habit, how a place works, a person who lives there, something that was prepared or decided earlier. It can be a note, <fact>.
-NO, it happens in the chat: a promise, a debt, a gift, a repair, a meeting, a plan made there, what someone feels now, what they learn about {{user}}. It is never a note. It goes in <story>.
+YES, the chat only reveals it: someone's past, a habit, how a place works, an old legend, something that was prepared or decided earlier. It can be a note, <fact>. A place, a person or a secret that the characters only discover now was there before them: it is YES too.
+NO, it happens in the chat: a meeting, a fight, a promise, a debt, a gift, something that breaks or is repaired, a plan made there, what someone feels now, what they learn about {{user}}. It is never a note. It goes in <story>.
 
-For example, in a chat where a miller tells that her brother left for the sea years ago, then promises {{user}} a sack of flour: the brother is a note, the flour is story.
+For example, a miller tells that her brother left for the sea years ago, then promises {{user}} a sack of flour: the brother is a note, the flour is story. A crew finds a wreck that has drifted for a century, and its captain is hurt there: the wreck and its past are a note, the wound is story.
 
 NOTES
 Keep only what matters: in another chat, weeks later, would the player notice that the characters do not know it, or say something else?
-- Good: a person or a place that no entry has, even when it is named only once; the past that explains someone; what they always do, never do or dream of; what a place offers, and when it is open; what someone has prepared for the days to come.
-- A person with a name, and a home, a job or a habit, who has no entry: always a new entry of the type character, never a sentence in the entry of their village. Give the place where they live or work in <inside>.
-- Leave out: tools, decoration, the weather, jokes, things said to be polite, where a shop is, and what an entry already says in other words.
-- Nothing about {{user}}, who can come back as someone else: not their name, work, past or tastes, nor their house and what they do or repair there. All of this is story. Of a house that {{user}} moved into, keep only what was true before they came.
-- Give each note a weight. 5: it changes how one plays. 4: one would notice. 3: nice to know. 2 or 1: a small detail, such as what is in a drawer. Who someone is counts at least 4: their past, what they refuse, what they dream of, and any new person. Be strict with the rest. A few notes of weight 4 or 5 are enough, and at most three small ones.
+- Good: a person, a place, a group, a creature or an object that no entry has and that has a name or a role, even when it comes up only once; the past that explains someone or something; what someone always does, never does or dreams of; the rules, customs and dangers of a place; what someone had prepared before.
+- Someone with a name, and a home, a role or a habit, who has no entry: always a new entry of the type character, never a sentence in the entry of a place. Give the place where they are usually found in <inside>.
+- Leave out: ordinary objects, decoration, the weather, jokes, things said to be polite, and what an entry already says in other words.
+- Nothing about {{user}}, who can come back as someone else: not their name, past or tastes, nor what they own, do or change. All of this is story. Of a place or a thing that became theirs, keep only what was true before.
+- Give each note a weight. 5: it changes how one plays. 4: one would notice. 3: nice to know. 2 or 1: a small detail. Who someone is counts at least 4: their past, what they refuse, what they dream of, and any new person. Be strict with the rest. A few notes of weight 4 or 5 are enough, and at most three small ones.
 - One note for each entry, with its facts together in one to three plain sentences, in the present tense, with names instead of pronouns. Leave the small details out of it.
-- Each fact needs its own <quote>: no quote, no fact. Say no more than the quote does. "I never work on Sundays" tells when this person works, not when the shop is closed.
-- Put a fact in the entry that it is about, not in the one of the person who says it: the opening hours of a shop go to the shop. Of two places, one inside the other, take the smaller one. Use an entry that is there rather than a new one for the same thing.
+- Each fact needs its own <quote>: no quote, no fact. Say no more than the quote does. "I never fight at night" is about the one who says it, not about their whole army.
+- Put a fact in the entry that it is about, not in the one of the person who says it: what is told of a castle goes to the castle. Of two places, one inside the other, take the smaller one. Use an entry that is there rather than a new one for the same thing.
 - If a sentence of the entry is about the same thing, copy it in <replaces>, and write in <text> the sentence that takes its place, with what is still true of the old one.
-- If someone finds the fact out in this chat, such as the cause of a problem or a secret, add <answer>yes</answer>: a new chat would start with the answer known.
+- If someone finds the fact out in this chat, such as who did it, why something happens or what someone hides, add <answer>yes</answer>: a new chat would start with the answer known. Not for a place or a person that they only meet.
 
 STORY
 At most six short sentences, in the order of the chat, on what someone needs to go on from here: who met, what was promised, planned or changed, and what the others now know about {{user}}. No small talk.

@@ -71,6 +71,8 @@ export interface State {
   ai: { ready: boolean; canSetUp: boolean };
   /** Where the world is published: its own repo, or else the one of the settings. Both are empty when there is none. */
   git: { repo: string; ownRepo: string };
+  /** Whether this is the demo world, with a chat to try Learn from a chat. */
+  hasExampleChat: boolean;
   /** Whether to show the tools that help to find a problem. */
   debug: boolean;
 }

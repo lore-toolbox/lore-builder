@@ -85,6 +85,17 @@ function contentOf(universe: Universe): string {
   return hash(JSON.stringify([settings, files.map((f) => [relative(universe.root, f).replaceAll("\\", "/"), hash(readFileSync(f))]).sort()]));
 }
 
+/** The chat that goes with the demo world, to try Learn from a chat. Undefined in any other world. */
+export function exampleChat(universe: Universe, folder = join(DEMO, "chats")): { name: string; path: string } | undefined {
+  if (!existsSync(folder)) return undefined;
+  if (relative(DEMO, universe.root)) {
+    try { if (!parse(readFileSync(universe.settings, "utf8"))?.demo) return undefined; }
+    catch { return undefined; }
+  }
+  const name = readdirSync(folder).filter((f) => f.endsWith(".jsonl")).sort()[0];
+  return name === undefined ? undefined : { name, path: join(folder, name) };
+}
+
 /** `isOld`: the demo has changed since this copy. `isEdited`: so has the copy, or nothing tells. */
 export interface DemoCopy { root: string; isOld: boolean; isEdited: boolean }
 

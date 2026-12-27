@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +9,9 @@ import type { AiSettings } from "../core/ai.js";
 import { listBots } from "../core/bots.js";
 import { placeFact, readChat } from "../core/chat.js";
 import { acceptProposal, exportLearning, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal, resetLearning } from "../core/learn.js";
+import { importJson } from "../core/import.js";
 import { Universe } from "../core/universe.js";
+import { createWorld, exampleChat } from "../core/worlds.js";
 
 const dir = mkdtempSync(join(tmpdir(), "lore-learn-")), demo = fileURLToPath(new URL("../../demo", import.meta.url));
 /** A provider that answers in turn, and keeps what it got. */
@@ -286,4 +288,34 @@ test("the export has no name of the user, however it is written", async () => {
   assert.doesNotMatch(text, /nell(?!ie)|ashby/i);
   assert.match(text, /Nellie waves to \{\{user\}\}\./);
   assert.match(text, /I am \{\{user\}\}, a painter/);
+});
+
+test("a chat of a group in another kind of story is read as well", async () => {
+  const file = (name: string) => readFileSync(fileURLToPath(new URL(`../../src/test/fantasy/${name}`, import.meta.url)), "utf8"), root = join(dir, "fantasy");
+  const universe = createWorld("The Hollow North", root), store = new LearnStore(join(dir, "learned-fantasy")), read = readChat(file("chat.jsonl"), "The road north.jsonl")!, last = read.messages.length;
+  assert.deepEqual(importJson(universe, JSON.parse(file("lorebook.json"))).errors, []);
+  const view = lookAtChat(universe, store, settings, { chat: read });
+  assert.deepEqual([view.you, view.others, view.parts.length], [["Rowan Ashdown"], ["Ysolt Brandt", "Pip Thistlewick", "Korrin Vale"], 1]);
+  assert.match(view.first, /\[23\] Korrin Vale: [\s\S]*Cassius Thorne/);
+  const said = (n: number, quote: string) => `<quote message="${n}">${quote}</quote>`;
+  answers = [`<fact><entry>Hushwater</entry><type>location</type><weight>5</weight><text>Nobody speaks above a whisper in Hushwater, because the ice listens. Nobody stays two nights.</text>${said(13, "nobody speaks above a whisper in Hushwater")}${said(15, "Nobody stays two.")}</fact>
+    <fact><entry>Cassius Thorne</entry><type>character</type><inside>Lanternford</inside><weight>3</weight><text>Cassius Thorne, a bookbinder, buys drowned things.</text>${said(23, "He buys drowned things")}</fact>
+    <fact><entry>Korrin Vale</entry><weight>4</weight><text>Korrin was a captain at the siege of Hale.</text>${said(6, "I was a captain at the siege of Hale.")}</fact>
+    <fact><entry>Rowan Ashdown</entry><type>character</type><weight>4</weight><text>Rowan has a scar.</text>${said(5, "the old burn scar")}</fact>
+    <story>Pip owes Rowan twelve silver.</story>`];
+  assert.deepEqual(await readPart(universe, store, settings, { chat: read, from: 1, to: last }), { added: 3, small: 0, story: true, cut: false });
+  const { open, stories } = proposals(universe, store);
+  assert.deepEqual(open.map((p) => [p.name, p.kind, p.type, p.inside !== undefined]), [["Hushwater", "new", "locations", false], ["Cassius Thorne", "new", "characters", true], ["Korrin Vale", "card", "lore", false]]);
+  assert.ok(open.every((p) => p.passages.every((q) => q.isExact)));
+  assert.equal(stories[0]!.text, "Pip owes {{user}} twelve silver.");
+});
+
+test("only the demo world offers its example chat", () => {
+  const { universe } = fresh(), chats = join(dir, "chats");
+  assert.equal(exampleChat(universe, chats), undefined);
+  mkdirSync(chats);
+  writeFileSync(join(chats, "A foggy evening.jsonl"), jsonl(LINES));
+  assert.equal(exampleChat(universe, chats), undefined);
+  writeFileSync(universe.settings, `${readFileSync(universe.settings, "utf8")}demo: "x"\n`);
+  assert.deepEqual(exampleChat(universe, chats), { name: "A foggy evening.jsonl", path: join(chats, "A foggy evening.jsonl") });
 });

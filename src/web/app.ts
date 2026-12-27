@@ -41,7 +41,7 @@ const LOGIC_LABELS: Record<string, string> = {
 /** Folder of the open world, from the address of the page. Empty on the start screen. */
 const worldRoot = new URLSearchParams(location.search).get("world") ?? "";
 
-let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], deleted: [], deletedImages: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "" }, debug: false };
+let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], deleted: [], deletedImages: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "" }, hasExampleChat: false, debug: false };
 let preview: Preview = { problems: [], hits: [], total: 0, entries: 0, tokens: 0 };
 let openPath: string | undefined;
 /** Whether the trash can is shown instead of a card. */
@@ -2800,7 +2800,11 @@ async function chooseChat() {
     h("p", {}, `AI reads a chat that takes place in ${state.name}, and proposes what the world should remember of it. You accept, change or refuse each proposal.`),
     h("p", {}, "In SillyTavern, open the menu at the bottom left, then Manage chat files. Next to the chat, click the icon to export it as JSONL."),
     h("p", { className: "hint" }, "You can also drop the file on this page. Nothing is sent before you see how much."),
-    input, h("div", {}, h("button", { type: "button", onclick: () => input.click() }, "Choose a file…")));
+    input, h("div", { className: "row" }, h("button", { type: "button", onclick: () => input.click() }, "Choose a file…"),
+      state.hasExampleChat && h("button", { type: "button", onclick: () => void attempt(async () => {
+        const { name, text } = await api<{ name: string; text: string }>("learn/example", {});
+        await learnFromChat(new File([text], name));
+      }) }, "Read the example chat…")));
 }
 
 const about = (n: number) => (n < 1000 ? n : Math.round(n / 100) * 100).toLocaleString();

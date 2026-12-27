@@ -33,7 +33,7 @@ import { simulate } from "./core/sim.js";
 import { emptyTrash, listTrash, restoreCard } from "./core/trash.js";
 import { hash, Universe } from "./core/universe.js";
 import { upgrade } from "./core/upgrade.js";
-import { createWorld, defaultFolder, listFolder, openDemo, openWorld, RecentWorlds, saveSettings } from "./core/worlds.js";
+import { createWorld, defaultFolder, listFolder, exampleChat, openDemo, openWorld, RecentWorlds, saveSettings } from "./core/worlds.js";
 
 const LIB = fileURLToPath(new URL(".", import.meta.url));
 const WEB = join(LIB, "..", "web");
@@ -61,7 +61,7 @@ const BUILD = (() => {
 const MAX_BODY = 20_000_000;
 const POLL_MS = 1000;
 
-function state(universe: Universe): Omit<State, "ai" | "git" | "debug" | "deleted" | "deletedImages"> {
+function state(universe: Universe): Omit<State, "ai" | "git" | "debug" | "hasExampleChat" | "deleted" | "deletedImages"> {
   const cards: CardView[] = [], invalid: State["invalid"] = [];
   for (const path of universe.paths()) {
     const text = universe.read(path);
@@ -310,6 +310,11 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       const { path, bot } = acceptProposal(u, learnt, b), library = bot && keepInLibrary(u, bot);
       return { path, bot, ...(library && { library }), ...proposals(u, learnt) };
     },
+    "/api/learn/example": (u) => {
+      const chat = exampleChat(u);
+      if (!chat) throw new LoreError("This world has no example chat.");
+      return { name: chat.name, text: readFileSync(chat.path, "utf8") };
+    },
     "/api/learn/export": (u) => ({ tool: "lore-builder", version, build: BUILD, ...exportLearning(u, learnt) }),
     "/api/learn/reset": (u) => { resetLearning(u, learnt); return proposals(u, learnt); },
     "/api/learn/forget": (u, b) => { forgetStory(u, learnt, String(b.key)); return proposals(u, learnt); },
@@ -408,7 +413,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
         addMissingLists(universe);
         recent.add(universe.root);
       }
-      const result: State = { ...state(universe), deleted: listDeleted(recent), deletedImages: folder.trash(), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe), debug: dev || config.debug };
+      const result: State = { ...state(universe), deleted: listDeleted(recent), deletedImages: folder.trash(), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe), debug: dev || config.debug, hasExampleChat: exampleChat(universe) !== undefined };
       return send(res, 200, backup ? { ...result, backup } : result);
     }
     if (path === "/api/library/image") {
