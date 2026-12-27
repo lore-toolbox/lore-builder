@@ -2812,7 +2812,18 @@ async function readWithAi(chat: Chat) {
   const from = h("input", { type: "number", min: "1", max: String(view.messages), value: String(Math.min(view.from, view.messages)) });
   const size = h("p"), sent = h("pre"), read = h("button", { className: "primary push" }, "Read"), cancel = h("button", { type: "button" }, "Cancel");
   let running: AbortController | undefined, isNew = view.parts.length > 0, added = 0;
-  const see = h("button", { type: "button", hidden: true, onclick: () => { close(); void attempt(async () => showProposals()); } }, "See the proposals");
+  /** Set once the proposals are shown while the rest is read. */
+  let behind: Reading | undefined;
+  const see = h("button", { type: "button", hidden: true, onclick: () => {
+    const mine = running;
+    if (mine) {
+      behind = { status: [note, error], stop: () => mine.abort() };
+      running = undefined; // closing this window must not stop it
+      note.textContent += BEHIND;
+    }
+    close();
+    void attempt(async () => showProposals(undefined, behind));
+  } }, "See the proposals");
   const show = () => {
     const busy = running !== undefined, total = view.parts.reduce((sum, p) => sum + p.tokens, 0);
     size.textContent = !isNew ? "You already read this chat to its end. To read some of it again, choose from which message."
@@ -2821,7 +2832,8 @@ async function readWithAi(chat: Chat) {
     from.disabled = busy;
     language.disable(busy);
     read.disabled = busy || !isNew;
-    see.hidden = busy || !added;
+    see.hidden = !added;
+    see.textContent = busy ? "See the first ones" : "See the proposals";
     cancel.textContent = busy ? "Stop" : added ? "Close" : "Cancel";
   };
   let timer = 0;
@@ -2848,14 +2860,20 @@ async function readWithAi(chat: Chat) {
     show();
     try {
       for (const part of parts) {
-        note.textContent = `Reading messages ${part.from} to ${part.to} of ${view.messages}…${parts.length > 1 ? ` Part ${done + 1} of ${parts.length}.` : ""}${added ? ` ${countOf(added, "proposal")} so far.` : ""}`;
+        note.textContent = `Reading messages ${part.from} to ${part.to} of ${view.messages}…${parts.length > 1 ? ` Part ${done + 1} of ${parts.length}.` : ""}${behind ? BEHIND : added ? ` ${countOf(added, "proposal")} so far.` : ""}`;
         const result = await api<{ added: number; cut: boolean }>("learn/read", { chat, from: part.from, to: part.to, language: language.value() }, mine.signal);
         added += result.added;
         cut += Number(result.cut);
         done++;
+        if (behind) behind.onPart?.(); else show();
       }
     } catch (e) {
       if (!mine.signal.aborted) error.textContent = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message;
+    }
+    if (behind) {
+      note.textContent = done === parts.length ? `The chat is read to its end.${cut ? " An answer was cut before its end: some facts can be missing." : ""}`
+        : `Read up to message ${parts[done - 1]!.to}. To go on, read this chat again: it starts after it.`;
+      return;
     }
     running = undefined;
     if (!dialog.contains(note)) return; // another window took the place of this one
@@ -2886,8 +2904,12 @@ const aroundChanges = (pieces: Piece[]) => pieces.map((p, i) => {
   return { ...p, text: `${first ? "" : p.text.slice(0, KEEP).replace(/\S*$/, "")}…${last ? "" : p.text.slice(-KEEP).replace(/^\S*\s/, "")}` };
 });
 
+const BEHIND = " Closing this window stops it, and what was read is kept.";
+/** A chat that is still read while its first proposals are shown. */
+interface Reading { status: HTMLElement[]; stop: () => void; onPart?: () => void }
+
 /** The proposals that wait for an answer. Each one is written, or put aside, as soon as it is answered. */
-async function showProposals(given?: Proposals) {
+async function showProposals(given?: Proposals, reading?: Reading) {
   let now = given ?? await api<Proposals>("learn/proposals", {});
   const list = h("div", { className: "proposals" }), forms = new Map<string, { version: string; element: HTMLElement }>();
   // Enter in a field must not close the window.
@@ -2914,11 +2936,21 @@ async function showProposals(given?: Proposals) {
     ].filter((c) => c !== false));
   };
   render();
+  if (reading) reading.onPart = () => void attempt(async () => {
+    now = await api<Proposals>("learn/proposals", {});
+    // One may be typing in a proposal, or looking at one further down.
+    const typing = document.activeElement, dialog = $("dialog"), top = dialog.scrollTop;
+    render();
+    if (typing instanceof HTMLElement && list.contains(typing)) typing.focus({ preventScroll: true });
+    dialog.scrollTop = top;
+  });
   const answer = choose("Proposals from your chats", [{ label: "Close", value: false }, { label: "Read a chat…", value: true }],
-    h("p", { className: "hint" }, "Accept writes at once in the world. What you do not answer waits here: World menu, then Learn from a chat."), list);
+    h("p", { className: "hint" }, "Accept writes at once in the world. What you do not answer waits here: World menu, then Learn from a chat."),
+    ...(reading?.status ?? []), list);
   const dialog = $<HTMLDialogElement>("dialog");
   dialog.classList.add("wide");
   const more = await answer;
+  reading?.stop();
   dialog.classList.remove("wide");
   if (more && await hasAi("Learn from a chat", "AI reads a chat of SillyTavern, and proposes what your world should remember of it.")) await chooseChat();
 }

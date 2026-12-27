@@ -16,7 +16,7 @@ It uses the same provider as [Write with AI](ai.md#what-you-need), so set that u
 2. In Lore Builder, open the world of this chat. In the menu under its name, choose **Learn from a chat…**, and choose the file. You can also drop it on the page.
 3. Look at how many tokens will be sent, and where. Click **Read**.
 
-A long chat is read in parts, one request after the other. **Stop** keeps what was already read.
+A long chat is read in parts, one request after the other. **Stop** keeps what was already read. **See the first ones** shows what was found so far, while the rest is read.
 
 Next time, export the same chat again: only the new messages are read. To read an older part again, change **Read from message**.
 
