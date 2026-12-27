@@ -85,7 +85,7 @@ export function checkShared(raw: unknown): { shared: SharedWorld; cards: Card[];
   for (const [path, text] of files) {
     // On Windows and Mac, two names can be the same file.
     const same = path.normalize("NFC").toLowerCase();
-    if (typeof text !== "string" || path.length > MAX_PATH || !isWorldFile(path) || path.startsWith("bots/") || seen.has(same)) throw wrong("a file with a wrong name");
+    if (typeof text !== "string" || path.length > MAX_PATH || !isWorldFile(path) || !/^world(\.yaml$|\/)/.test(path) || seen.has(same)) throw wrong("a file with a wrong name");
     seen.add(same);
     if (path === "world.yaml") continue;
     const rel = path.slice("world/".length);

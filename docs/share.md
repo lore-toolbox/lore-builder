@@ -48,6 +48,8 @@ Choose **Publish…** in the menu under the name of the world. The window shows 
 
 ![The Publish window: the repo is public, and the files that go out are listed](images/publish.png)
 
+To show a page about your world to those who open the repo, see [Present your world](page.md#put-it-on-git).
+
 ### Private or public?
 
 A repo is public or private as a whole.

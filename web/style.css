@@ -350,3 +350,28 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .said small { display: block; color: var(--muted); }
 .said small.warning { color: var(--warning); }
 .said .link { color: var(--accent); font-size: inherit; }
+
+/* The page of the world: what goes on it, and how it looks */
+.page-maker { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; height: 58vh; }
+.page-maker > div { overflow-y: auto; }
+.page-form { display: flex; flex-direction: column; gap: 14px; padding: 2px 8px 2px 2px; }
+.page-form > * { flex: none; }
+.page-form section, .page-item { display: flex; flex-direction: column; gap: 8px; }
+.page-form section > .with-button input { font-weight: 600; }
+.page-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.page-item strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.page-item > button, .page-form .field > button { align-self: flex-start; font-size: 12px; }
+.page-picture { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.page-picture button { font-size: 12px; }
+.page-picture img { height: 56px; max-width: 120px; object-fit: cover; border-radius: 4px; }
+.page-picture .hint { padding: 0; }
+.page-pick { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; }
+.page-pick fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 10px; margin: 0; }
+.page-pick label { overflow-wrap: anywhere; }
+.page-view { border: 1px solid var(--line); border-radius: 8px; padding: 16px; background: var(--bg); overflow-wrap: anywhere; line-height: 1.55; }
+.page-view h1 { font-size: 22px; }
+.page-view h2 { font-size: 17px; margin-top: 22px; }
+.page-view h3 { font-size: 14px; margin-top: 14px; }
+.page-view p, .page-view ul { margin: 8px 0; }
+.page-view img { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; }
+@media (max-width: 1000px) { .page-maker { display: flex; flex-direction: column; height: auto; } .page-maker > div { overflow: visible; } }

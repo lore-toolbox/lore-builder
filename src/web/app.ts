@@ -13,9 +13,11 @@ import type { BuildResult } from "../core/export.js";
 import type { TrashedImage } from "../core/library-folder.js";
 import type { LibraryImage, LibraryView } from "../core/library.js";
 import type { Change, LibraryPlan, PublishOptions, PublishPlan, PublishResult, Signer } from "../core/publish.js";
+import { forReaders, headingsOf, pageBlocks, type PageItem, type PageSource, type Picture, resolve, toHtml, toMarkdown, TO_ADD } from "../core/page-format.js";
+import type { PageView } from "../core/page.js";
 import type { BotExport, SillyTavernResult } from "../core/sillytavern.js";
 import type { ImportOptions, ImportResult, Side } from "../core/import.js";
-import { folderName, janitorFile, proposalsFile, sillyTavernFile } from "../core/names.js";
+import { folderName, janitorFile, pageFileName, proposalsFile, sillyTavernFile } from "../core/names.js";
 import type { Added, CharacterView, KnownCopy } from "../core/character-file.js";
 import type { LearnView, Proposals, ProposalView } from "../core/learn.js";
 import { LANGUAGES } from "../core/languages.js";
@@ -108,7 +110,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -2444,7 +2446,7 @@ function renderWorldMenu() {
   publish.classList.toggle("dimmed", !state.git.repo || !state.ai.canSetUp);
   const learn = menuItem("Learn from a chat…", () => learnFromChat());
   learn.classList.toggle("dimmed", !state.ai.ready);
-  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", () => worldCheckup()), learn, publish,
+  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", () => worldCheckup()), learn, menuItem("Page of the world…", worldPage), publish,
     ...submenu("Backup", menuItem("Save backup", backUpWorld), menuItem("Load backup…", restoreWorld)));
 }
 
@@ -2526,6 +2528,8 @@ const CHANGE_LABELS: Record<Change["kind"], string> = { added: "new", changed: "
 /** What a file of the world is called in the page. */
 function fileLabel(path: string): string {
   if (path === "world.yaml") return "World settings";
+  if (path === "page/page.yaml") return "Page of the world";
+  if (path.startsWith("page/")) return `Picture of the page: ${path.replace(/^.*\//, "")}`;
   const card = cardAt(path.replace(/^world\//, "")), bot = botAt(path.replace(/^bots\/(.*)\.(yaml|png)$/, "$1.yaml"));
   if (path.startsWith("world/") && card) return `${iconOf(card)} ${nameOf(card)}`;
   return bot && path.startsWith("bots/") ? `${botName(bot)} (${path.endsWith(".png") ? "image of the bot" : "bot"})` : path;
@@ -2622,6 +2626,9 @@ async function publishWorld() {
         h("p", {}, "Make the same change on one side, or send yours: the version of the repo then stays only in its history."),
         h("button", { type: "button", onclick: () => void look({ keepMine: true }) }, "Take mine for these files")),
       nothing && h("p", {}, "Everything is already there."),
+      found.readme === "ours" && h("p", { className: "hint" }, "README.md is made from the page of the world. The page leaves out what you did not choose, but the cards are published too: anyone who can open the repo can read their secrets."),
+      found.readme === "incomplete" && h("p", { className: "hint" }, "README.md stays as it is: the page of the world has a card or a bot that is not here. Open World, Page of the world to see which."),
+      found.readme === "theirs" && h("p", { className: "hint" }, "The repo has a README.md that you wrote or changed there. It stays as it is. To have the page of the world in its place, remove it there first."),
       list("Goes to the repo", outgoing), list("Comes from the repo, changed there since", incoming),
       incoming.length > 0 && h("p", { className: "hint" }, "Your world is backed up before it changes."),
       outgoing.length > 0 && field("What changed, for the history (optional)", note),
@@ -2647,6 +2654,204 @@ async function publishWorld() {
       isRefusedEmail = e instanceof ApiError && e.reason === "email";
     }
   }
+}
+
+// --- The page of the world ---
+
+/** Enough for a map that one can read, and small enough for a page. */
+const MAX_PICTURE = 1600;
+async function toJpeg(file: File): Promise<string> {
+  let image: ImageBitmap;
+  try { image = await createImageBitmap(file); }
+  catch { throw new Error(`${file.name} is not an image that can be read. Use a PNG, a JPEG or a WebP.`); }
+  const scale = Math.min(1, MAX_PICTURE / image.width, MAX_PICTURE / image.height);
+  const canvas = h("canvas", { width: Math.max(1, Math.round(image.width * scale)), height: Math.max(1, Math.round(image.height * scale)) }), context = canvas.getContext("2d")!;
+  context.fillStyle = "#fff"; // a JPEG has no transparency
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.imageSmoothingQuality = "high";
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  return canvas.toDataURL("image/jpeg", 0.88).split(",")[1]!;
+}
+
+const isSecret = (path: string) => [path, ...ancestorsOf(path)].some((p) => { const card = cardAt(p); return card !== undefined && tagsOf(card).some((t) => sameTag(t, "secret")); });
+
+/** A page for readers, made of what the author chooses. The choices are saved as they are made. */
+async function worldPage() {
+  if (!await settleUnsaved("Go on without them", "Only what is saved can go on the page. These changes cannot:")) return;
+  let { choices, hash } = await api<PageView>("page", {});
+  const source: PageSource = {
+    name: state.name,
+    cards: state.cards.map((c) => ({ path: c.path, name: nameOf(c), summary: String(value(c, "summary") ?? ""), label: typeOf(tagsOf(c)).label })),
+    bots: state.bots.map((b) => ({ file: b.file, name: botName(b), notes: botText(b, "creator_notes"), hasImage: b.image !== undefined })),
+  };
+  const error = h("p", { className: "form-error", role: "alert" }), form = h("div", { className: "page-form" }), view = h("div", { className: "page-view" });
+
+  let timer = 0, isChanged = false, saving = Promise.resolve();
+  const saveNow = () => {
+    clearTimeout(timer);
+    return saving = saving.then(async () => {
+      if (!isChanged) return;
+      isChanged = false;
+      try { ({ hash } = await api<PageView>("page/save", { hash, choices })); error.textContent = ""; }
+      catch (e) { isChanged = true; error.textContent = `Not saved: ${e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message}`; }
+    });
+  };
+  const show = () => {
+    const html = toHtml(pageBlocks(choices, source), {
+      missing: "show", address: ({ file, bot }) => file !== undefined ? pictureUrl(file) : bot !== undefined ? imageUrl(botAt(bot)!) : undefined,
+    });
+    // Its text is escaped, and this document runs no script.
+    const { body } = new DOMParser().parseFromString(html, "text/html");
+    for (const a of body.querySelectorAll("a")) Object.assign(a, { target: "_blank", rel: "noreferrer" });
+    view.replaceChildren(...body.childNodes);
+  };
+  const changed = () => { isChanged = true; clearTimeout(timer); timer = window.setTimeout(() => void saveNow(), 500); show(); };
+  const pictureUrl = (file: string) => `/api/page/picture?${new URLSearchParams({ world: state.root, file })}`;
+  /** Draws the form again, and gives the focus back to the button that was used. */
+  const redraw = (focus = "") => { changed(); render(); if (focus) form.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus(); };
+  const button = (label: string, key: string, onclick: () => unknown, props: Partial<HTMLButtonElement> = {}) => {
+    const b = h("button", { type: "button", onclick: () => void attempt(async () => { await onclick(); }), ...props }, label);
+    b.dataset.key = key;
+    return b;
+  };
+
+  const pictureField = (key: string, name: string, now: Picture | undefined, set: (next: Picture | undefined) => void, own?: string): HTMLElement => {
+    const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/*", hidden: true });
+    const change = async (next: Picture | undefined) => {
+      set(next);
+      redraw(`${key} choose`);
+      if (typeof now !== "string") return;
+      await saveNow(); // first, so that the page never names a file that is gone
+      if (!isChanged) await api("page/picture/remove", { file: now });
+    };
+    input.onchange = () => void attempt(async () => {
+      const chosen = input.files?.[0];
+      if (chosen) await change((await api<{ file: string }>("page/picture/add", { name, jpeg: await toJpeg(chosen) })).file);
+    });
+    const shown = typeof now === "string" ? pictureUrl(now) : now ? own : undefined;
+    return h("div", { className: "page-picture" },
+      shown !== undefined && h("img", { src: shown, alt: "" }),
+      now === true && shown === undefined && h("span", { className: "hint" }, "A text keeps its place."),
+      button(shown !== undefined ? "Another picture…" : now ? "Choose the picture…" : "Add a picture…", `${key} choose`, () => input.click()),
+      now === undefined ? button(own !== undefined ? "Its own image" : "Only keep its place", `${key} place`, () => change(true)) : button("Without", `${key} without`, () => change(undefined)),
+      input);
+  };
+  const box = (text: string, rows: number, placeholder: string, set: (text: string) => void) => {
+    const area = h("textarea", { value: text, rows, placeholder });
+    area.oninput = () => { set(area.value); changed(); };
+    return area;
+  };
+  const move = <T>(list: T[], from: number, to: number) => { const next = [...list]; [next[from], next[to]] = [next[to]!, next[from]!]; return next; };
+  const arrows = (key: string, name: string, at: number, count: number, go: (to: number) => void) => [
+    button("↑", `${key} up`, () => { go(at - 1); redraw(`${key} ${at === 1 ? "down" : "up"}`); }, { className: "icon", disabled: at === 0, ariaLabel: `Move ${name} up`, title: "Move up" }),
+    button("↓", `${key} down`, () => { go(at + 1); redraw(`${key} ${at === count - 2 ? "up" : "down"}`); }, { className: "icon", disabled: at === count - 1, ariaLabel: `Move ${name} down`, title: "Move down" }),
+  ];
+  const keyOf = (item: PageItem) => item.bot !== undefined ? `bot ${item.bot}` : `card ${item.card}`;
+  const drop = async (item: PageItem) => {
+    choices.items = choices.items.filter((i) => i !== item);
+    redraw();
+    if (typeof item.picture !== "string") return;
+    await saveNow();
+    if (!isChanged) await api("page/picture/remove", { file: item.picture });
+  };
+  /** The text of a card or a bot, to start from. */
+  const textFor = (item: PageItem) => {
+    const bot = botAt(item.bot), card = cardAt(item.card);
+    return bot ? forReaders(botText(bot, "description"), botName(bot)) : card ? forReaders(withoutEmptyHeadings(card.body)) : "";
+  };
+  const fromCard = (key: string, text: string, isEmpty: boolean, set: (text: string) => void) => isEmpty && text !== ""
+    && button(key.startsWith("bot") ? "Start from its description" : "Start from the text of the card", `${key} text`, () => { set(text); redraw(); toast("This text was written for the AI. Read it again, and take out what a reader should not know."); });
+
+  let isPicking = !choices.items.length;
+  const picker = () => {
+    const tick = (item: PageItem, label: string) => {
+      const there = choices.items.find((i) => keyOf(i) === keyOf(item)), input = h("input", { type: "checkbox", checked: there !== undefined });
+      input.dataset.key = `pick ${keyOf(item)}`;
+      input.onchange = () => void attempt(async () => {
+        if (there) await drop(there);
+        else { choices.items = [...choices.items, { ...item, ...(item.bot !== undefined && { picture: true }) }]; redraw(); }
+        form.querySelector<HTMLElement>(`[data-key="${CSS.escape(`pick ${keyOf(item)}`)}"]`)?.focus();
+      });
+      return h("label", { className: "checkbox" }, input, label);
+    };
+    const cards = state.cards.filter((c) => c.path !== WORLD_CARD), isKept = (c: CardView) => isDraft(c.path) || isOff(c) || isSecret(c.path);
+    const list = (some: CardView[]) => {
+      const groups = new Map<string, CardView[]>();
+      for (const c of [...some].sort((a, b) => typeOf(tagsOf(a)).rank - typeOf(tagsOf(b)).rank || nameOf(a).localeCompare(nameOf(b)))) groups.set(typeOf(tagsOf(c)).label, [...groups.get(typeOf(tagsOf(c)).label) ?? [], c]);
+      return [...groups].map(([label, of]) => h("fieldset", {}, h("legend", {}, label), ...of.map((c) => tick({ card: c.path }, `${iconOf(c)} ${nameOf(c)}`))));
+    };
+    const kept = cards.filter(isKept), open = cards.filter((c) => !isKept(c));
+    const details = h("details", { open: isPicking }, h("summary", {}, "Choose what goes on the page"),
+      h("div", { className: "page-pick" },
+        state.bots.length > 0 && h("fieldset", {}, h("legend", {}, "Bots"), ...state.bots.map((b) => tick({ bot: b.file }, `💬 ${botName(b)}`))),
+        ...list(open),
+        kept.length > 0 && h("details", { open: kept.some((c) => choices.items.some((i) => i.card === c.path)) }, h("summary", {}, `Secrets, drafts and cards that are off (${kept.length})`),
+          h("p", { className: "hint" }, "Readers would see them."), ...list(kept))));
+    details.ontoggle = () => { isPicking = details.open; };
+    return details;
+  };
+
+  const render = () => {
+    const title = h("input", { value: choices.title ?? "", placeholder: state.name });
+    title.oninput = () => { choices.title = title.value; changed(); };
+    const world = cardAt(WORLD_CARD), start = world ? forReaders(withoutEmptyHeadings(world.body)) : "";
+    const headings = headingsOf(choices, source), gone = choices.items.filter((i) => !resolve(i, source));
+    const inGroup = (heading: string) => choices.items.filter((i) => resolve(i, source)?.heading === heading);
+    const tick = (label: string, checked: boolean, set: (on: boolean) => void) => { const input = h("input", { type: "checkbox", checked }); input.onchange = () => { set(input.checked); changed(); }; return h("label", { className: "checkbox" }, input, label); };
+    form.replaceChildren(
+      field("Title", title),
+      h("div", { className: "field" }, h("label", {}, "Introduction"),
+        box(choices.intro ?? "", 4, "What a reader should know first", (text) => { choices.intro = text; }),
+        fromCard("card", start, !choices.intro?.trim(), (text) => { choices.intro = text; })),
+      h("div", { className: "field" }, h("span", {}, "Map, or another picture of the world"), pictureField("map", `map ${state.name}`, choices.picture, (next) => { choices.picture = next; })),
+      picker(),
+      ...headings.map((heading, at) => {
+        const group = inGroup(heading), name = h("input", { value: choices.headings?.[heading] ?? "", placeholder: heading, ariaLabel: `Heading: ${heading}` });
+        name.oninput = () => { choices.headings = { ...choices.headings, [heading]: name.value }; changed(); };
+        return h("section", {},
+          h("div", { className: "with-button" }, name, ...arrows(`group ${heading}`, heading, at, headings.length, (to) => { choices.items = [...move(headings, at, to).flatMap(inGroup), ...gone]; })),
+          ...group.map((item, n) => {
+            const key = keyOf(item), { name: itemName, usual } = resolve(item, source)!, bot = botAt(item.bot);
+            const swap = (to: number) => { choices.items = move(choices.items, choices.items.indexOf(item), choices.items.indexOf(group[to]!)); };
+            return h("div", { className: "page-item" },
+              h("div", { className: "with-button" }, h("strong", {}, itemName), ...arrows(key, itemName, n, group.length, swap),
+                button("✕", `${key} drop`, () => drop(item), { className: "icon", title: "Take it off the page", ariaLabel: `Take ${itemName} off the page` })),
+              box(item.text ?? "", 3, usual || "A few words for the readers", (text) => { item.text = text; }),
+              fromCard(key, textFor(item), !item.text?.trim(), (text) => { item.text = text; }),
+              pictureField(key, itemName, item.picture, (next) => { item.picture = next; }, bot?.image !== undefined ? imageUrl(bot) : undefined));
+          }));
+      }),
+      ...gone.map((item) => h("p", { className: "hint" }, `No longer in the world, so not on the page: ${item.card ?? item.bot} `, button("Forget it", keyOf(item), () => drop(item)))),
+      tick("With a link to Lore Builder at the bottom", !choices.noCredit, (on) => { choices.noCredit = !on; }),
+      ...(state.git.repo !== "" ? [tick("Make it the README of this world on git, at the next Publish", choices.readme === true, (on) => { choices.readme = on; })] : []));
+  };
+
+  const copy = async (what: "HTML" | "Markdown") => {
+    await saveNow();
+    const blocks = pageBlocks(choices, source), count = blocks.filter((b) => b.kind === "picture").length;
+    if (await copyText((what === "HTML" ? toHtml : toMarkdown)(blocks, TO_ADD), `the ${what}`)) toast(`The ${what} is copied.${count ? ` Add ${count === 1 ? "the picture" : `the ${count} pictures`} on the site, in place of each [Image: …].` : ""}`);
+  };
+  const download = async () => {
+    await saveNow();
+    if (isChanged) return;
+    downloadFile(pageFileName(state.name), (await api<{ html: string }>("page/file", {})).html, "text/html");
+    const missing = pageBlocks(choices, source).filter((b) => b.kind === "picture" && b.file === undefined && b.bot === undefined).length;
+    toast(`The page is downloaded, with its pictures inside.${missing ? ` ${countOf(missing, "picture")} to add still: ${missing === 1 ? "its place does" : "their places do"} not show there.` : ""}`);
+  };
+
+  render();
+  show();
+  form.onkeydown = (e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); }; // it would close the window
+  const dialog = $<HTMLDialogElement>("dialog");
+  dialog.classList.add("wide");
+  await choose("Page of the world", [{ label: "Close", value: true }],
+    h("p", { className: "hint" }, "A page that presents your world to readers. Only what you choose goes on it. Your choices are saved as you make them."), error,
+    h("div", { className: "page-maker" }, form, view),
+    h("div", { className: "actions" }, button("Copy the HTML", "html", () => copy("HTML")), button("Copy the Markdown", "markdown", () => copy("Markdown")), button("Download the page", "file", download)));
+  dialog.classList.remove("wide");
+  await saveNow();
+  if (isChanged) toast(error.textContent ?? "");
 }
 
 // --- Writing with AI ---

@@ -17,6 +17,7 @@ menu:
   - { url: /checkup.html, title: Check a whole world }
   - { url: /try.html, title: Try a bot }
   - { url: /share.html, title: Share or get a world }
+  - { url: /page.html, title: Present your world }
   - { url: /library.html, title: Worlds inside an image }
   - { url: /devices.html, title: Open it on your phone }
   - { url: /help.html, title: Something doesn't work? }

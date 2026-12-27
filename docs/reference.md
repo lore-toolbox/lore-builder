@@ -21,6 +21,7 @@ You do not need this page to use Lore Builder. It describes the files, for those
         _inbox/*.md                         imported, to be sorted
         _drafts/*.md                        exported as disabled
       bots/*.yaml                           the bots, one file each, and a .png of the same name for their image
+      page/page.yaml                        what the page of the world shows, with its pictures next to it
       dist/lorebook.json                    the generated export for JanitorAI
       dist/sillytavern/*.json               the one for SillyTavern
       dist/ids.json                         the known ids

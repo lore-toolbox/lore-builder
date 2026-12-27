@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync } fro
 import { dirname, join } from "node:path";
 import { Card, CHILDREN, DEFAULTS, LOGIC, LoreError, type Meta, parseCard, sameValue, slug } from "./card.js";
 import { childrenOf, isOn } from "./export.js";
+import { followOnPage } from "./page.js";
 import { addList, CHARACTERS, LIST, listOf, LOCATIONS, mainTag, sectionIn, sectionOf, withMainTag } from "./sections.js";
 import { ancestorsOf, DRAFTS, folderOf, INBOX, insideOf, isCardPath, isInside, placeOf, topOf, WORLD_CARD } from "./tree.js";
 import { hash, type Universe } from "./universe.js";
@@ -118,6 +119,7 @@ export function moveTree(universe: Universe, rel: string, target: string, change
     if (!sameValue(meta, c.meta)) universe.save(new Card(to, meta, c.body));
   }
   tidy(universe, folderOf(rel));
+  followOnPage(universe, moved);
   return moved;
 }
 

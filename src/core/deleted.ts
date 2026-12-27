@@ -11,7 +11,7 @@ import { type DeletedWorld, type DemoCopy, openDemo, type RecentWorlds } from ".
 
 const FOLDER = "Deleted worlds";
 /** All that this tool writes in the folder of a world. The settings go last: a folder with them is a complete world. */
-const PARTS = ["world", "bots", "dist/lorebook.json", "dist/ids.json", "dist/sync.json", "dist/sillytavern", ".trash", ".backup", ".restoring", "world.yaml"];
+const PARTS = ["world", "bots", "page", "dist/lorebook.json", "dist/ids.json", "dist/sync.json", "dist/sillytavern", ".trash", ".backup", ".restoring", "world.yaml"];
 
 const partsIn = (root: string) => PARTS.filter((p) => existsSync(join(root, p)));
 

@@ -28,6 +28,7 @@ import { checkUp, conflictsNow, findConflicts, hideFinding, planConflicts, settl
 import { type NewShareId, shareId } from "./core/shared-world.js";
 import { acceptProposal, exportLearning, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal, resetLearning } from "./core/learn.js";
 import { lookAtTry, tryBot } from "./core/try-bot.js";
+import { addPicture, pageFile, picturePath, readPage, removePicture, savePage } from "./core/page.js";
 import { importJson } from "./core/import.js";
 import { lint } from "./core/lint.js";
 import { simulate } from "./core/sim.js";
@@ -50,6 +51,7 @@ const STATIC: Record<string, [file: string, type: string]> = {
   "/core/mentions.js": [join(LIB, "core", "mentions.js"), "text/javascript"],
   "/core/languages.js": [join(LIB, "core", "languages.js"), "text/javascript"],
   "/core/names.js": [join(LIB, "core", "names.js"), "text/javascript"],
+  "/core/page-format.js": [join(LIB, "core", "page-format.js"), "text/javascript"],
   "/core/chat.js": [join(LIB, "core", "chat.js"), "text/javascript"],
   "/core/world-info-format.js": [join(LIB, "core", "world-info-format.js"), "text/javascript"],
 };
@@ -360,6 +362,11 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/library/save": (u, b) => folder.saveBot(u, libraryFileOf(u, b.file, b.withOff === true, shareAs(u)), { withOff: b.withOff === true }),
     "/api/character/add": (u, b) => { const added = addCharacter(u, characterOf(b), { lore: b.lore === true, flat: b.flat === true }); folder.forget(u.root, added.file); return added; },
     "/api/world-info/add": (u, b) => ({ cards: addWorldInfo(u, readWorldInfo(b.data), b.skipTwins === true) }),
+    "/api/page": (u) => readPage(u),
+    "/api/page/save": (u, b) => savePage(u, b.hash, b.choices),
+    "/api/page/picture/add": (u, b) => ({ file: addPicture(u, b.name, b.jpeg) }),
+    "/api/page/picture/remove": (u, b) => { removePicture(u, b.file); return {}; },
+    "/api/page/file": (u) => ({ html: pageFile(u) }),
     "/api/backup": (u) => ({ folder: backUp(u) }),
     "/api/backups": (u) => listBackups(u),
     "/api/backup/restore": (u, b) => ({ folder: restoreBackup(u, b.name) }),
@@ -441,6 +448,12 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       if (!existsSync(image)) return send(res, 404, { error: "not found" });
       res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff" });
       return void res.end(readFileSync(image));
+    }
+    if (path === "/api/page/picture") {
+      const file = searchParams.get("file") ?? "", picture = picturePath(worldOf(encodeURIComponent(searchParams.get("world") ?? "")), file);
+      if (!existsSync(picture)) return send(res, 404, { error: "not found" });
+      res.writeHead(200, { "Content-Type": /\.png$/i.test(file) ? "image/png" : "image/jpeg", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff" });
+      return void res.end(readFileSync(picture));
     }
     if (path === "/api/events") {
       const universe = worldOf(encodeURIComponent(searchParams.get("world") ?? ""));

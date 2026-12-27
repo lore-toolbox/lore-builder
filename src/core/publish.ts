@@ -11,6 +11,7 @@ import { compare, LoreError, parseCard, sameValue } from "./card.js";
 import { git, type GitOptions } from "./git.js";
 import { describe, type Identified, type Images, imagesIn, matchImages, MAX_IMAGE } from "./library.js";
 import { folderName } from "./names.js";
+import { isOurReadme, missingOnPage, README, README_PICTURES, readmeOf } from "./page.js";
 import { checkRepo, webAddress } from "./repo-address.js";
 import { settingsFolder } from "./settings-folder.js";
 import { type Universe, writeAtomic } from "./universe.js";
@@ -50,6 +51,8 @@ export interface PublishPlan {
   outgoing: Change[]; incoming: Change[];
   /** The files that changed on both sides, in a way that cannot be put together. */
   conflicts: string[];
+  /** The README made from the page of the world. `theirs`: there is one that someone wrote, which stays. `incomplete`: something on the page is not here, so it stays too. Missing if there is none. */
+  readme?: "ours" | "theirs" | "incomplete";
   /** Whether the folder has another world, or this one published from elsewhere: it would be replaced. */
   replaces: boolean;
   /** Identifies this plan, so that only what was shown is sent. */
@@ -109,7 +112,8 @@ export function libraryPath(name: string, was: string | undefined, files: Iterab
   }
 }
 
-const isText = (path: string) => !path.endsWith(".png");
+const isText = (path: string) => /\.(md|yaml)$/.test(path);
+const isReadmeFile = (path: string) => path === README || path.startsWith(README_PICTURES);
 
 function changes(from: Tree, to: Tree): Change[] {
   return [...new Set([...from.keys(), ...to.keys()])].sort(compare).flatMap((path): Change[] => {
@@ -181,7 +185,7 @@ export class Publisher {
   /** Does what a plan said. Refuses if something changed since. */
   publish(universe: Universe, defaultRepo: string, options: PublishOptions, id: string, note = ""): Promise<PublishResult> {
     return this.with(universe, defaultRepo, async (copy, world) => {
-      const { plan, merged, local, tip, branch } = await prepare(copy, world, options);
+      const { plan, merged, local, tip, branch, withReadme } = await prepare(copy, world, options);
       if (plan.id !== id) throw new LoreError("The world or the repo changed in the meantime. Look at what goes out again, then publish.");
       if (plan.outgoing.length && !plan.signer) throw new LoreError("Choose the name and email that sign the changes first.");
       if (plan.conflicts.length) throw new LoreError("Some files changed on both sides. Nothing was sent.");
@@ -192,7 +196,7 @@ export class Publisher {
       const incoming = await Promise.all(plan.incoming.map(async ({ path }) => ({ path, content: merged.has(path) ? await copy.blob(merged.get(path)!) : undefined })));
       let commit = tip;
       if (plan.outgoing.length) {
-        const tree = await copy.write(tip, plan.folder, merged);
+        const tree = await copy.write(tip, plan.folder, merged, withReadme);
         const message = String(note ?? "").trim() || `Update ${universe.name}`;
         // No branch keeps it before the repo has it: after a refusal, the next one is made anew from `tip`.
         commit = (await copy.git(["commit-tree", tree, ...(tip ? ["-p", tip] : []), "-F", "-"], { input: message + "\n" })).toString().trim();
@@ -282,7 +286,7 @@ export class Publisher {
     // What someone added next to it follows it.
     const to = path.slice(0, path.lastIndexOf("/")), beside = from === undefined || from === to ? []
       : [...there].flatMap(([p, { id }]) => (p !== was && p.startsWith(`${from}/`) ? [[p, undefined] as const, [to + p.slice(from.length), id] as const] : []));
-    const blob = (await copy.git(["hash-object", "-w", "--no-filters", "--stdin"], { input: image })).toString().trim();
+    const blob = await copy.store(image);
     const web = webAddress(copy.repo)?.replace(/\.git$/, ""), isMoved = was !== undefined && was !== path;
     const plan: Omit<LibraryPlan, "id"> = {
       repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }), path, size: image.length,
@@ -352,13 +356,14 @@ class Copy {
     return isKnown && (await git(["--git-dir", this.dir, "merge-base", "--is-ancestor", commit, tip], { accept: (c) => c < 2 })).code === 0;
   }
 
-  /** The files of the world in a state of the repo. */
-  async tree(commit: string, folder: string): Promise<Tree> {
+  /** The files of the world in a state of the repo. Its README is only one of them `withReadme`. */
+  async tree(commit: string, folder: string, withReadme = false): Promise<Tree> {
     const tree: Tree = new Map(), start = folder && `${folder}/`;
     if (!commit) return tree;
     for (const line of (await this.git(["ls-tree", "-r", "-z", commit])).toString().split("\0")) {
       const m = /^100\d{3} blob ([0-9a-f]+)\t([\s\S]+)$/.exec(line);
-      if (m && m[2]!.startsWith(start) && isWorldFile(m[2]!.slice(start.length))) tree.set(m[2]!.slice(start.length), m[1]!);
+      const path = m?.[2]!.startsWith(start) ? m[2]!.slice(start.length) : "";
+      if (m && (isWorldFile(path) || (withReadme && isReadmeFile(path)))) tree.set(m[2]!.slice(start.length), m[1]!);
     }
     return tree;
   }
@@ -393,6 +398,9 @@ class Copy {
     return new Map(there.map((p, i) => [p, ids[i]!]));
   }
 
+  /** Keeps a content, and gives its id. */
+  async store(content: Buffer) { return (await this.git(["hash-object", "-w", "--no-filters", "--stdin"], { input: content })).toString().trim(); }
+
   blob(id: string) { return this.git(["cat-file", "blob", id]); }
 
   /** Puts both sides of a text together. Undefined if the same lines changed. */
@@ -406,13 +414,13 @@ class Copy {
       }));
       const { code, out } = await git(["merge-file", "-p", ...files], { accept: () => true });
       if (code !== 0) return undefined;
-      return { id: (await this.git(["hash-object", "-w", "--no-filters", "--stdin"], { input: out })).toString().trim(), text: out.toString("utf8") };
+      return { id: await this.store(out), text: out.toString("utf8") };
     } finally { rmSync(work, { recursive: true, force: true }); }
   }
 
   /** The repo as in `tip`, with these files for the world. Everything else in it stays. */
-  async write(tip: string, folder: string, files: Tree): Promise<string> {
-    const start = folder && `${folder}/`, gone = [...(await this.tree(tip, folder)).keys()].filter((p) => !files.has(p));
+  async write(tip: string, folder: string, files: Tree, withReadme: boolean): Promise<string> {
+    const start = folder && `${folder}/`, gone = [...(await this.tree(tip, folder, withReadme)).keys()].filter((p) => !files.has(p));
     return this.put(tip, [...gone.map((p) => [start + p, undefined] as const), ...[...files].map(([p, id]) => [start + p, id] as const)]);
   }
 
@@ -471,15 +479,22 @@ async function prepare(copy: Copy, { universe, isOwn, known }: World, options: P
     }
     if (result) merged.set(path, result);
   }
-  const incoming = conflicts.length ? [] : changes(local, merged), outgoing = conflicts.length ? [] : changes(remote, merged);
+  // The README is made anew each time, and never comes from the repo. One that someone wrote or changed there stays as it is.
+  const readme = readmeOf(universe), full = await copy.tree(tip, folder, true), there = full.get(README);
+  const isTheirs = there !== undefined && !isOurReadme((await copy.blob(there)).toString("utf8"));
+  const incoming = conflicts.length ? [] : changes(local, merged);
+  // What comes from the repo can change the page: its README then waits for the next time.
+  const isComplete = !readme || missingOnPage(universe).length === 0, withReadme = !isTheirs && isComplete && !incoming.length;
+  if (withReadme) for (const [path, content] of readme ?? []) merged.set(path, await copy.store(content));
+  const outgoing = conflicts.length ? [] : changes(withReadme ? full : remote, merged);
   const web = webAddress(repo)?.replace(/\.git$/, "");
   const plan: Omit<PublishPlan, "id"> = {
     repo, ...(web && { web }), folder, isNew, visibility, ...(signer && { signer }), bots, drafts,
     botCount: files.filter((p) => /^bots\/.+\.yaml$/.test(p)).length, draftCount: files.filter(isDraftFile).length,
-    outgoing, incoming, conflicts: conflicts.sort(compare), replaces: isNew && remote.size > 0 && outgoing.length > 0,
+    outgoing, incoming, conflicts: conflicts.sort(compare), ...(readme && { readme: isTheirs ? "theirs" as const : isComplete ? "ours" as const : "incomplete" as const }), replaces: isNew && remote.size > 0 && outgoing.length > 0,
   };
   const id = createHash("sha256").update(JSON.stringify([plan, tip, [...merged]])).digest("hex").slice(0, 16);
-  return { plan: { ...plan, id }, merged, local, tip, branch };
+  return { plan: { ...plan, id }, merged, local, tip, branch, withReadme };
 }
 
 /** Two changes that git puts together can still make a card that nobody can read. */

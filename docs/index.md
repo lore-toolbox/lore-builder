@@ -29,6 +29,7 @@ You already have a lorebook? Bring it from [JanitorAI](janitorai.md) or from [Si
 - [Check a whole world](checkup.md): names without a card, cards that never come up, contradictions.
 - [Try a bot](try.md): a short chat, with the cards that each message brings.
 - [Keep your bots and their worlds as images](library.md), in a library on your computer.
+- [Present your world](page.md): a page with your bot, its world and your pictures, for readers.
 - [Share a world, or get one](share.md) that someone else made.
 - [Open it on your phone](devices.md), or on another computer at home.
 - [Something doesn't work?](help.md)

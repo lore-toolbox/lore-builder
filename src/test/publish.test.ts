@@ -7,15 +7,19 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { downloadWorld, parseLink } from "../core/download.js";
+import { setBotImage } from "../core/bots.js";
+import { addPicture, readPage, savePage } from "../core/page.js";
 import { Publisher, type PublishOptions, type Visibility, visibilityOf } from "../core/publish.js";
 import { checkRepo, webAddress } from "../core/repo-address.js";
 import { Universe } from "../core/universe.js";
+import { writeWorld } from "../core/worlds.js";
 import { isWorldFile } from "../core/world-files.js";
 
 const DEMO = fileURLToPath(new URL("../../demo", import.meta.url)), dir = mkdtempSync(join(tmpdir(), "lore-publish-"));
 Object.assign(process.env, { GIT_AUTHOR_NAME: "Demo", GIT_AUTHOR_EMAIL: "demo@example.invalid", GIT_COMMITTER_NAME: "Demo", GIT_COMMITTER_EMAIL: "demo@example.invalid" });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
+const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]).toString("base64");
 const run = (repo: string, ...args: string[]) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
 let made = 0;
 function newRepo() {
@@ -37,6 +41,11 @@ const filesIn = (repo: string) => run(repo, "ls-tree", "-r", "--name-only", "mai
 async function publish(p: Publisher, u: Universe, repo: string, options: PublishOptions = {}) {
   const plan = await p.plan(u, repo, options);
   return { plan, ...await p.publish(u, repo, options, plan.id) };
+}
+/** The world of a repo, copied to another folder. */
+async function copyOf(repo: string, folder: string) {
+  const files = run(repo, "ls-tree", "-r", "--name-only", "main", `${folder}/`).trim().split("\n");
+  return writeWorld("Twin", files.map((f) => [f.slice(folder.length + 1), execFileSync("git", ["-C", repo, "show", `main:${f}`])] as const), join(dir, `twin-${++made}`));
 }
 const BRAM = "characters/bram-tillery.md", ODILE = "characters/odile-marsh.md", FOLDER = "Saltmere";
 const edit = (u: Universe, path: string, from: string, to: string) => {
@@ -204,4 +213,49 @@ test("a world comes from the archive of a public repo", async () => {
   assert.deepEqual(parseLink("https://github.com/a/b.git"), { owner: "a", repo: "b", ref: "HEAD", folder: "" });
   assert.deepEqual(parseLink("https://github.com/a/b/tree/main/My%20world?x=1"), { owner: "a", repo: "b", ref: "main", folder: "My world" });
   assert.throws(() => parseLink("https://example.com/a/b"), /GitHub/);
+});
+
+test("the page of the world is its README on git, and one that someone wrote stays", async () => {
+  const repo = newRepo(), u = newWorld(), p = computer(), readme = () => run(repo, "show", `main:${FOLDER}/README.md`), choose = (choices: object, of = u) => savePage(of, readPage(of).hash, choices);
+  setBotImage(u, "odile-marsh.yaml", PIXEL);
+  const items = [{ bot: "odile-marsh.yaml", picture: true }], page = { picture: addPicture(u, "map", JPEG), items, readme: true };
+  choose(page);
+  assert.equal((await publish(p, u, repo, { bots: false })).plan.readme, "ours");
+  assert.deepEqual(filesIn(repo).filter((f) => !f.includes("/world")), [`${FOLDER}/README.md`, `${FOLDER}/page/map.jpg`, `${FOLDER}/page/page.yaml`, `${FOLDER}/page/readme/odile-marsh.png`]);
+  assert.match(readme(), /^# Saltmere\n\n!\[Map of Saltmere\]\(page\/map\.jpg\)/);
+  assert.ok(!existsSync(join(u.root, "README.md")));
+  assert.deepEqual((await p.plan(u, repo)).outgoing, []);
+
+  // It follows the page, also from another computer.
+  const q = computer(), twin = new Universe((await copyOf(repo, FOLDER)));
+  assert.ok(existsSync(join(twin.root, "page", "map.jpg")));
+  choose({ ...page, title: "The island" }, twin);
+  assert.equal((await publish(q, twin, repo)).plan.readme, "incomplete"); // its bot is not there
+  assert.match(readme(), /^# Saltmere/);
+  const back = await publish(p, u, repo);
+  assert.deepEqual([back.plan.incoming.map((c) => c.path), back.plan.outgoing], [["page/page.yaml"], []]);
+  await publish(p, u, repo);
+  assert.match(readme(), /^# The island/);
+
+  // Changed on git by its author, it is theirs.
+  const work = join(dir, `readme-${++made}`), push = (text: string) => { writeFileSync(join(work, FOLDER, "README.md"), text); for (const args of [["add", "."], ["commit", "-qm", "Mine"], ["push", "-q", "origin", "main"]]) run(work, ...args); };
+  execFileSync("git", ["clone", "-q", repo, work]);
+  push(readme().replace("The island", "My island"));
+  choose({ ...page, title: "Another" });
+  assert.equal((await publish(p, u, repo)).plan.readme, "theirs");
+  assert.match(readme(), /^# My island/);
+  choose({ ...page, readme: false });
+  await publish(p, u, repo);
+  assert.match(readme(), /^# My island/);
+  // Ours leaves with the choice.
+  run(work, "pull", "-q");
+  run(work, "rm", "-q", `${FOLDER}/README.md`);
+  run(work, "commit", "-qm", "Gone");
+  run(work, "push", "-q", "origin", "main");
+  choose(page);
+  await publish(p, u, repo);
+  assert.match(readme(), /^# Saltmere/);
+  choose({ ...page, readme: false });
+  await publish(p, u, repo);
+  assert.deepEqual(filesIn(repo).filter((f) => /readme/i.test(f)), []);
 });
