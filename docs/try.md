@@ -1,7 +1,7 @@
 ---
 title: Try a bot
 description: Chat with a bot for a moment, and see which cards each message brings
-since: "0.6"
+since: "0.5"
 ---
 
 # Try a bot

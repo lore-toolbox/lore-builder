@@ -1,7 +1,7 @@
 ---
 title: Check a whole world
 description: Find the names without a card, the cards that never come up, and the contradictions
-since: "0.6"
+since: "0.5"
 ---
 
 # Check a whole world

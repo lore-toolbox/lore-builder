@@ -18,9 +18,9 @@
 - Publish a world to a git repo, and get one from a public repo on GitHub.
 - Draft a card with AI: a text, a short description and keys, in the language of your choice.
 - Cards that mention each other are linked, in both directions.
-- Learn from a chat of SillyTavern: AI proposes lasting facts, one by one (0.6).
-- World check-up: names without a card, cards that are hard to trigger, and contradictions with AI (0.6).
-- Try a bot: a short chat that is not saved, with the cards each message triggers (0.6).
+- Learn from a chat of SillyTavern: AI proposes lasting facts, one by one (0.5).
+- World check-up: names without a card, cards that are hard to trigger, and contradictions with AI (0.5).
+- Try a bot: a short chat that is not saved, with the cards each message triggers (0.5).
 - A settings page, with everything in `~/.lore-builder`.
 - A user guide, at https://vmorsiani.github.io/lore-builder/.
 
