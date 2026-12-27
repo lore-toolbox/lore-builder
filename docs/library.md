@@ -47,7 +47,7 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 - **Send one to a friend**: click **Open the folder**, and take the file.
 - **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder. Saving the bot does not bring it back, but **Save to library** does.
 
-![My library: each image with its world, and whether it is on git](images/library.png)
+![My library: a grid of images, one showing its world, scenario and date, and one bot without an image](images/library.png)
 
 A bot without an image gets a drawing with a question mark. It is only there to hold the bot: it does not become its image, here or when someone imports the file.
 
@@ -67,6 +67,8 @@ Create an empty repo for your library. In Lore Builder, open **File**, **Setting
 - **✓ On git**: it is there, and the same. Click to take it off git, and keep it on your computer.
 - **↑ Update**: it changed since it was sent. Click to send the new version. Nothing goes to git when you save.
 - **↓ Copy here**: it is only on git, for example because you published it with version 0.4 or from another computer. Click to have it in your folder too.
+
+![My library with a repo: each image has a button that says whether it is on git](images/library-git.png)
 
 When you remove an image that is on git, a box lets you take it off git too. It is not ticked for you.
 

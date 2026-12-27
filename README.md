@@ -11,6 +11,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
 - **Back and forth with JanitorAI**: every setting is kept, and if a text changed on both sides, you choose.
 - **SillyTavern too**, for the lorebook and for the characters you chat with.
 - **Optional: AI drafts a card** from your idea, with your own API key or a model on your computer.
+- **A library of images**: each bot is a PNG that holds its whole world, to keep or to send to a friend.
 - **Get a world from a link**, or publish yours with git.
 - **No account and no database**: your worlds are folders on your computer.
 

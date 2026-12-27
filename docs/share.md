@@ -24,7 +24,7 @@ A link can also open a **library**: a grid of images, each with a world inside. 
 
 ## Share yours with a friend
 
-The simple way, if your world has a bot with an image: export it, and send the PNG. It [holds the whole world](library.md).
+The simple way, if your world has a bot: export it as an image, and send the PNG. It [holds the whole world](library.md).
 
 For everything at once: zip the folder of your world and send it. The start screen shows where that folder is. Your friend extracts the zip, then uses **Open existing world**.
 
