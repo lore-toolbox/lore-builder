@@ -18,7 +18,7 @@ The guide, with pictures: https://vmorsiani.github.io/lore-builder/
              or run ./start.sh in a terminal.
 
 3. Lore Builder opens in your browser. The first time, click "Create new
-   world", or "Explore the demo world" to look around first. Keep the small
+   world", or "Load the demo world" to look around first. Keep the small
    window open while you work, and close it when you are done.
 
 To bring your lorebook: copy its JSON in JanitorAI, then click "Import JSON"
@@ -31,11 +31,11 @@ and extract the new zip: your worlds stay where they are, and so do the settings
 in ".lore-builder" in your home folder. If you come from version 0.2 and changed
 config.yaml, copy it from the old folder to the new one before you start it.
 
-Before a big change, open the menu under the world's name, at the top left, and
-click "Back up world". "Restore backup" brings a copy back.
+Before a big change, open the menu under the world's name, at the top left, then
+"Backup", and click "Save backup". "Load backup" brings a copy back.
 
 To open the editor from your phone, or to let AI draft cards with your own API
-key, open the menu at the top left, then "Settings".
+key, open the "File" menu, then "Settings".
 
 Lore Builder only runs on your computer, and only that computer can open it
 unless you change the settings. Your texts are not sent anywhere, except to the

@@ -51,7 +51,7 @@ Right-click `start.sh`, then **Run as a program**. In a terminal, `./start.sh` d
 - A **small black window**, which runs Lore Builder. Keep it open while you work, and close it when you are done.
 - A **page in your browser**, where you do everything.
 
-![The start screen: create a new world, open one, get one from a link, or explore the demo world](images/home.png)
+![The start screen: create a new world, open one, get one from a link, or load the demo world](images/home.png)
 
 If the page does not open by itself, the small window gives its address. It is usually <http://localhost:4545>.
 

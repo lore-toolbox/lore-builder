@@ -1755,17 +1755,16 @@ async function newWorld() {
   ], async () => openInPage((await api<{ root: string }>("world/create", { name: name.value, folder: folder.value })).root));
 }
 
-async function openDemo() {
-  const { root, isOld, isEdited } = await api<DemoCopy>("world/demo", {}), unsaved = root === state.root && drafts.size + botDrafts.size > 0;
+/** From the start screen. The copy is then a world like any other. */
+async function loadDemo() {
+  const { root, isOld, isEdited } = await api<DemoCopy>("world/demo", {});
   if (!isOld) return openInPage(root);
-  if (isEdited || unsaved) {
+  if (isEdited) {
     const wantsNew = await choose("The demo world has changed", [{ label: "Get the new one", value: true }, { label: "Keep mine", value: false }],
-      h("p", {}, "Your copy comes from an earlier version of Lore Builder. With the new one, yours goes to the trash can, with your changes. You can restore it from there."),
-      unsaved && h("p", {}, "The changes you have not saved are lost."));
+      h("p", {}, "Your copy comes from an earlier version of Lore Builder. With the new one, yours goes to the trash can, with your changes. You can restore it from there."));
     if (wantsNew === undefined) return;
     if (!wantsNew) return openInPage(root);
   }
-  if (root === state.root) { stopWatching(); drafts.clear(); botDrafts.clear(); }
   openInPage((await api<DemoCopy>("world/demo", { renew: true })).root);
 }
 
@@ -2425,7 +2424,6 @@ function renderFileMenu({ recent, deleted, deletedImages }: Pick<Home, "recent" 
   $("file-menu").replaceChildren(
     menuItem("New world…", newWorld), menuItem("Open world…", openWorld),
     ...(others.length ? submenu("Recent worlds", ...others.map((w) => menuItem(w.name, () => openInPage(w.root), folderNote(w, recent)))) : []),
-    menuItem("Explore the demo world", openDemo),
     ...(worldOpen() ? [menuItem("Close current world", closeWorld)] : []),
     h("hr"),
     ...(worldOpen() ? [] : [menuItem(`Trash can${removed ? ` (${removed})` : ""}`, worldTrash)]),
@@ -2508,8 +2506,8 @@ async function showHome() {
       h("small", {}, "The PNG of a character, or a lorebook of SillyTavern (JSON).")),
     ...(images ? [h("button", { className: "big", onclick: () => void attempt(openLibrary) }, "Open my library",
       h("small", {}, `${countOf(images, "image")} on this computer, each with what it holds.`))] : []),
-    h("button", { className: "big", onclick: () => void attempt(openDemo) }, "Explore the demo world",
-      h("small", {}, "A small finished world. You get your own copy, so try anything.")),
+    h("button", { className: "big", onclick: () => void attempt(loadDemo) }, "Load the demo world",
+      h("small", {}, "A small finished world, copied into your folder of worlds. Try anything.")),
     ...(recent.length ? [h("h3", {}, "Recent worlds")] : []),
     ...recent.map((w) => h("button", { className: "recent", onclick: () => openInPage(w.root) }, w.name,
       h("small", {}, `${editedOn(w)} · ${w.root}`))),
