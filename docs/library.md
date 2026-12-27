@@ -40,7 +40,7 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 
 - **Your bots go there when you save them.** The new version takes the place of the former one. When you change the cards of the world, the images follow the next time you open the library.
 - **The name of a file** is the one of the bot, then the one of its world: `Odile Marsh - Saltmere.png`. If you rename one of them, the file follows.
-- **For a bot that you already have**, open it in the **Bots** tab, and click **Save to library**.
+- **The bots that you already have** get there when you open **My library…**, if their world is in **Recent worlds**. To put one there yourself, open it in the **Bots** tab, and click **Save to library**.
 - **Add an image that someone sent you**: open **My library…**, in the **Library** menu, and drop the PNG on the page. You can also put it in the folder yourself.
 - **Move the mouse over an image** for its world, the start of its scenario, and when it was last updated. On a phone, tap **i**.
 - **See what is inside** an image, or import it: click it.
@@ -66,7 +66,7 @@ Create an empty repo for your library. In Lore Builder, open **File**, **Setting
 - **+ Publish**: it is not on git. Click to send it. You first see what goes out: the image, the cards, and the recommended persona if there is one.
 - **✓ On git**: it is there, and the same. Click to take it off git, and keep it on your computer.
 - **↑ Update**: it changed since it was sent. Click to send the new version. Nothing goes to git when you save.
-- **↓ Copy here**: it is only on git, for example because you published it with version 0.4 or from another computer. Click to have it in your folder too.
+- **↓ Copy here**: it is only on git, for example because you published it from another computer. Click to have it in your folder too.
 
 ![My library with a repo: each image has a button that says whether it is on git](images/library-git.png)
 

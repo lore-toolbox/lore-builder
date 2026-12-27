@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -13,11 +13,14 @@ import { readCharacter } from "../core/character-file.js";
 import { downloadWorld } from "../core/download.js";
 import { colorsOf, isNoImage, noImage } from "../core/no-image.js";
 import { chunksOf } from "../core/png.js";
-import { describe, Library, matchImages } from "../core/library.js";
+import { contentId, describe, Library, matchImages } from "../core/library.js";
 import { LibraryFolder } from "../core/library-folder.js";
 import { type LibraryFile, Publisher } from "../core/publish.js";
 import { exportBot } from "../core/sillytavern.js";
 import { Universe } from "../core/universe.js";
+import { RecentWorlds } from "../core/worlds.js";
+import { DEFAULTS } from "../core/config.js";
+import { createLoreServer } from "../server.js";
 
 const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", ODILE = "odile-marsh.yaml", PATH = "Odile Marsh - Saltmere.png";
 const DEMO = fileURLToPath(new URL("../../demo", import.meta.url)), dir = mkdtempSync(join(tmpdir(), "lore-library-"));
@@ -302,4 +305,67 @@ test("an empty library says so", async () => {
   assert.throws(() => new Library().open(others), /no image with a character/);
   await assert.rejects(computer().libraryState("", []), /Choose a git repo/);
   assert.ok(!readFileSync(join(DEMO, "world.yaml"), "utf8").includes("share_id"));
+});
+
+test("the library gets the image of each bot made before it, and the worlds stay as they are", async () => {
+  const home = join(dir, `home-${++made}`), folder = new LibraryFolder(join(home, "Library"), home), recent = new RecentWorlds(join(home, "recent.json"));
+  const old = newWorld(), other = newWorld(), broken = newWorld(), given = newWorld();
+  const settle = (u: Universe, name: string) => writeFileSync(u.settings, readFileSync(u.settings, "utf8").replace(/^name: .*/m, `name: ${name}`).replace(/^share_id: .*\n/m, ""));
+  settle(old, "Old"); settle(other, "Other"); settle(broken, "Broken"); settle(given, "Given");
+  writeFileSync(broken.settings, "name: [");
+  for (const u of [old, other, broken, given]) recent.add(u.root);
+  // Version 0.4 published one, and a friend sent another, which is now a world here.
+  folder.addFromGit("Odile Marsh.png", imageOf(old).image);
+  const sent = readCharacter(imageOf(given).image);
+  assert.ok(sent.world);
+  folder.add("From a friend.png", imageOf(given).image);
+  const all = () => [old, other, broken, given].map((u) => (readdirSync(u.root, { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
+    .map((f) => join(f.parentPath, f.name)).sort().map((f) => `${f} ${contentId(readFileSync(f))}`)));
+  const before = all(), start = async () => {
+    const server = createLoreServer(recent, { ...DEFAULTS }, { configFile: join(home, "config.yaml"), folder });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const url = `http://localhost:${(server.address() as AddressInfo).port}/api`;
+    return { files: async () => (await (await fetch(`${url}/library`)).json() as { images: { path: string }[] }).images.map((i) => i.path),
+      post: async (path: string, u: Universe, body: unknown) => (await fetch(`${url}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", "X-World": encodeURIComponent(u.root) }, body: JSON.stringify(body) })).json() as Promise<any>,
+      stop: () => { server.close(); server.closeAllConnections(); } };
+  };
+  let page = await start();
+  try {
+    const files = ["From a friend.png", "Odile Marsh - Old.png", "Odile Marsh - Other.png"];
+    assert.deepEqual((await page.files()).sort(), files);
+    assert.deepEqual(all(), before);
+    assert.equal(folder.list().identified.find((i) => i.path === files[0])!.isOurs, false);
+    page.stop(); page = await start(); // nothing is made twice
+    assert.deepEqual((await page.files()).sort(), files);
+    edit(other, "It smells of tar.");
+    assert.deepEqual((await page.files()).sort(), files);
+    // Its world gets the id of that image, which is then still the same one.
+    assert.equal((await page.post("library/save", other, { file: ODILE })).kind, "same");
+    assert.match(readFileSync(other.settings, "utf8"), new RegExp(`share_id: ${folder.shareIds()[other.root]}`));
+    folder.remove(files[2]);
+    folder.emptyTrash();
+    edit(other, "Gulls everywhere.");
+    assert.deepEqual((await page.files()).sort(), files.slice(0, 2));
+  } finally { page.stop(); }
+});
+
+test("an image of the repo that was removed here does not come back by itself", () => {
+  const u = newWorld(), folder = folderOf(), first = { isAuto: true, isFirst: true };
+  folder.addFromGit(PATH, imageOf(u).image);
+  folder.remove(PATH);
+  assert.deepEqual([folder.saveBot(u, imageOf(u), first).kind, folder.saveBot(u, imageOf(u), { isAuto: true }).kind, folder.count()], ["removed", "removed", 0]);
+  folder.forget(u.root, ODILE); // another bot has its file
+  assert.equal(folder.saveBot(u, imageOf(u), first).kind, "added");
+});
+
+test("the first image of a bot that is already on git is a version of that one", async () => {
+  const u = newWorld(), elsewhere = folderOf(), here = folderOf(), p = computer(), first = { isAuto: true, isFirst: true };
+  const { file } = elsewhere.saveBot(u, imageOf(u));
+  const { path } = await publish(p, elsewhere, file);
+  assert.equal(here.saveBot(u, imageOf(u), first).kind, "added");
+  assert.deepEqual((await stateOf(p, here)).images, { [PATH]: `same ${path}` });
+  edit(u, "It smells of tar.");
+  here.saveBot(u, imageOf(u), { isAuto: true });
+  const { images, others } = await stateOf(p, here);
+  assert.deepEqual([images, others.includes(path)], [{ [PATH]: `changed ${path}` }, false]);
 });

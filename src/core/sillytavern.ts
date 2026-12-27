@@ -12,7 +12,7 @@ import { lint, type Problem } from "./lint.js";
 import { botFile, sillyTavernFile } from "./names.js";
 import { noImage } from "./no-image.js";
 import { withCharacter } from "./png.js";
-import { EXTENSION, sealOf, shareWorld } from "./shared-world.js";
+import { EXTENSION, sealOf, shareWorld, type NewShareId } from "./shared-world.js";
 import { type Universe, writeAtomic } from "./universe.js";
 import { IN_A_BOOK, ONLY_THERE } from "./world-info.js";
 
@@ -134,7 +134,7 @@ export function creatorNotes(fields: Meta): string {
  * about the same character: its entry is left out, since it would repeat the description. What is inside it stays.
  * With the lorebook, the world goes along too, see shared-world.ts. `withOff` adds the drafts and the cards that are off.
  */
-export function exportBot(universe: Universe, file: string, withLorebook: boolean, chain = false, ownCard?: string, withOff = false): BotExport {
+export function exportBot(universe: Universe, file: string, withLorebook: boolean, chain = false, ownCard?: string, withOff = false, given?: NewShareId): BotExport {
   const bot = listBots(universe).bots.find((b) => b.file === file);
   if (!bot) throw new LoreError(`${file} is no longer there, or cannot be read.`);
   const lorebook = withLorebook ? worldInfo(universe, chain, ownCard, withOff) : undefined;
@@ -155,7 +155,7 @@ export function exportBot(universe: Universe, file: string, withLorebook: boolea
   const text = (key: string) => String(bot.fields[key] ?? "");
   const main = { name: bot.name, ...Object.fromEntries(["description", "personality", "scenario", "first_mes", "mes_example"].map((k) => [k, text(k)])) };
   const entries = lorebook && Object.values(JSON.parse(lorebook.json!).entries as Record<string, Meta>).map(toBookEntry);
-  const shared = entries && shareWorld(universe, { file, fields: bot.fields }, universe.loadAll(), withOff, sealOf(entries));
+  const shared = entries && shareWorld(universe, { file, fields: bot.fields }, universe.loadAll(), withOff, sealOf(entries), given);
   // SillyTavern replaces the world of the same name: without a card, it must not take the place of the whole one.
   const world = universe.config().name, bookName = ownCard === undefined ? world : `${world} for ${bot.name}`;
   const list = (key: string) => { const v = bot.fields[key]; return Array.isArray(v) ? v.filter((t) => typeof t === "string") : []; };

@@ -25,6 +25,7 @@ import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
 import { acceptGone, idProblems } from "./core/ids.js";
 import { checkUp, conflictsNow, findConflicts, hideFinding, planConflicts, settleConflict } from "./core/checkup.js";
+import { type NewShareId, shareId } from "./core/shared-world.js";
 import { acceptProposal, exportLearning, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal, resetLearning } from "./core/learn.js";
 import { lookAtTry, tryBot } from "./core/try-bot.js";
 import { importJson } from "./core/import.js";
@@ -138,8 +139,8 @@ function worldOf(encoded: unknown): Universe {
 }
 
 /** The image of a bot as the library gets it: with the world inside but not its own card, and without what is not ready, unless asked. */
-function libraryFileOf(universe: Universe, file: string, withOff: boolean): LibraryFile {
-  const { json, png, errors } = exportBot(universe, file, true, false, ownCardOf(universe, file), withOff);
+function libraryFileOf(universe: Universe, file: string, withOff: boolean, given?: NewShareId): LibraryFile {
+  const { json, png, errors } = exportBot(universe, file, true, false, ownCardOf(universe, file), withOff, given);
   if (!json || !png) throw new LoreError(`Correct this first: ${errors.map((e) => `${e.path}: ${e.message}`).join(", ")}`);
   return { bot: file, name: png.fileName, image: Buffer.from(png.data, "base64") };
 }
@@ -237,26 +238,33 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   let gitDates: Record<string, number> = {};
   /** A new world has nothing to do with the one that was in its folder before. */
   const fresh = (root: string) => { publisher.forget(root); folder.forget(root); learnt.forget(root); return { root }; };
+  const shareAs = (u: Universe, write = true): NewShareId | undefined => (shareId(u) ? undefined : { id: folder.shareIdFor(u.root), write });
   /** The library follows a bot that is saved. The bot itself is saved in any case, so an error is only told. */
-  const keepInLibrary = (u: Universe, bot: string): BotSaved["library"] => {
+  const keepInLibrary = (u: Universe, bot: string, isFirst = false): BotSaved["library"] => {
     try {
       const withOff = folder.savedAs(u, bot)?.withOff === true;
-      return { kind: folder.saveBot(u, libraryFileOf(u, bot, withOff), { isAuto: true, withOff }).kind };
+      return { kind: folder.saveBot(u, libraryFileOf(u, bot, withOff, shareAs(u, !isFirst)), { isAuto: true, isFirst, withOff }).kind };
     } catch (e) { return { problem: (e as Error).message }; }
   };
   /** The state of each world when its images were last made. */
   const madeFrom = new Map<string, string>();
-  /** The cards of a world are inside its images: they are made again when the library opens, for the worlds that changed. */
+  /**
+   * When the library opens. The cards of a world are inside its images: they are made again for the worlds that changed.
+   * A bot made before there was a library, and not saved since, gets its first image. Nothing changes in the worlds.
+   */
   const refreshLibrary = () => {
-    for (const [root, bots] of Object.entries(folder.savedBots())) {
+    const roots = new Set([...recent.list().map((w) => w.root), ...Object.keys(folder.savedBots())]);
+    for (const root of roots) {
       try {
-        const u = new Universe(root), files = Object.keys(bots);
-        if (!files.length || !u.exists()) continue;
-        const now = `${signature(u)}\n${JSON.stringify(bots)}`;
+        const u = new Universe(root), saved = folder.savedBots()[root] ?? {};
+        if (!u.exists()) continue;
+        const now = `${signature(u)}\n${JSON.stringify(saved)}`;
         if (madeFrom.get(root) === now) continue;
-        const there = listBots(u).bots.map((b) => b.file);
-        for (const file of files) if (there.includes(file)) keepInLibrary(u, file);
-        madeFrom.set(root, `${signature(u)}\n${JSON.stringify(folder.savedBots()[root])}`);
+        for (const { file } of listBots(u).bots) {
+          const isFirst = !folder.savedAs(u, file);
+          if (isFirst || saved[file]) keepInLibrary(u, file, isFirst);
+        }
+        madeFrom.set(root, `${signature(u)}\n${JSON.stringify(folder.savedBots()[root] ?? {})}`);
       } catch { /* a world that cannot be read keeps its images */ }
     }
   };
@@ -275,7 +283,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     // A PNG or a JSON with a character, in base64.
     "/api/character/look": (b) => {
       const character = characterOf(b);
-      return { ...viewOf(character), copies: knownCopies(character, recent.list().map((w) => w.root), defaultFolder()) };
+      return { ...viewOf(character), copies: knownCopies(character, recent.list().map((w) => w.root), defaultFolder(), folder.shareIds()) };
     },
     "/api/character/world": (b) => fresh(worldFromCharacter(characterOf(b), defaultFolder(), b.flat === true)),
     // A World Info file of SillyTavern, already read as JSON.
@@ -348,8 +356,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/bot/image": (u, b): Omit<BotSaved, "hash"> => { setBotImage(u, b.file, b.png); return { library: keepInLibrary(u, b.file) }; },
     "/api/bot/remove": (u, b) => { removeBot(u, b.file, b.hash); return {}; },
     "/api/bot/restore": (u, b) => ({ file: restoreBot(u, b.file) }),
-    "/api/bot/export": (u, b) => exportBot(u, b.file, b.withLorebook === true, b.chain === true, typeof b.ownCard === "string" ? b.ownCard : undefined, b.withOff === true),
-    "/api/library/save": (u, b) => folder.saveBot(u, libraryFileOf(u, b.file, b.withOff === true), { withOff: b.withOff === true }),
+    "/api/bot/export": (u, b) => exportBot(u, b.file, b.withLorebook === true, b.chain === true, typeof b.ownCard === "string" ? b.ownCard : undefined, b.withOff === true, shareAs(u)),
+    "/api/library/save": (u, b) => folder.saveBot(u, libraryFileOf(u, b.file, b.withOff === true, shareAs(u)), { withOff: b.withOff === true }),
     "/api/character/add": (u, b) => { const added = addCharacter(u, characterOf(b), { lore: b.lore === true, flat: b.flat === true }); folder.forget(u.root, added.file); return added; },
     "/api/world-info/add": (u, b) => ({ cards: addWorldInfo(u, readWorldInfo(b.data), b.skipTwins === true) }),
     "/api/backup": (u) => ({ folder: backUp(u) }),

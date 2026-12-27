@@ -132,9 +132,9 @@ export function differencesWith(universe: Universe, { world }: Character): numbe
 /** A world of this computer that is a copy of the one in the file. */
 export interface KnownCopy { root: string; name: string; /** How many cards of the file it does not have, or has with another text. */ differences: number; /** It has a bot of this name. */ hasBot: boolean }
 
-export function knownCopies(character: Character, roots: string[], folder: string): KnownCopy[] {
+export function knownCopies(character: Character, roots: string[], folder: string, given?: Record<string, string>): KnownCopy[] {
   const name = String(character.fields.name).toLowerCase();
-  return copiesOf(character.world?.shared.id ?? "", roots, folder).map((u) => ({
+  return copiesOf(character.world?.shared.id ?? "", roots, folder, given).map((u) => ({
     root: u.root, name: u.name, differences: differencesWith(u, character), hasBot: listBots(u).bots.some((b) => b.name.trim().toLowerCase() === name),
   }));
 }

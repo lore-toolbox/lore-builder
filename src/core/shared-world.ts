@@ -43,22 +43,26 @@ export function shareId(universe: Universe): string {
   try { return idIn(readFileSync(universe.settings, "utf8")); } catch { return ""; }
 }
 
-/** The same, given to the world if it has none. */
-function giveShareId(universe: Universe): string {
-  const known = shareId(universe);
-  if (known) return known;
+/** The id for a world that has none yet. Without `write`, it only goes in the image, and the world stays as it is. */
+export interface NewShareId { id: string; write: boolean }
+
+/** The id of a world and its settings with it, given to the world if it has none. */
+function giveShareId(universe: Universe, given: NewShareId = { id: randomUUID(), write: true }): { id: string; settings: string } {
+  const text = readFileSync(universe.settings, "utf8"), known = shareId(universe), { id } = given;
+  if (known) return { id: known, settings: text };
   universe.config(); // refuses to touch an unreadable file
-  const text = readFileSync(universe.settings, "utf8"), doc = parseDocument(text), id = randomUUID();
+  const doc = parseDocument(text);
   if (doc.contents !== null && !isMap(doc.contents)) throw new LoreError("world.yaml has no settings.");
-  if (doc.has("share_id")) { doc.set("share_id", id); writeAtomic(universe.settings, doc.toString({ lineWidth: 0 })); }
-  else writeAtomic(universe.settings, `${text.trimEnd()}\n# Recognizes this world in the images that share it\nshare_id: ${id}\n`);
-  if (shareId(universe) !== id) throw new LoreError("world.yaml is written in a way that cannot be changed from here.");
-  return id;
+  let settings = `${text.trimEnd()}\n# Recognizes this world in the images that share it\nshare_id: ${id}\n`;
+  if (doc.has("share_id")) { doc.set("share_id", id); settings = doc.toString({ lineWidth: 0 }); }
+  if (idIn(settings) !== id) throw new LoreError("world.yaml is written in a way that cannot be changed from here.");
+  if (given.write) writeAtomic(universe.settings, settings);
+  return { id, settings };
 }
 
 /** The world as it goes in the file of a bot. The drafts and the cards that are off stay out, unless `withOff`. */
-export function shareWorld(universe: Universe, bot: { file: string; fields: Meta }, cards: Card[], withOff: boolean, seal: string): SharedWorld {
-  const id = giveShareId(universe), files: Record<string, string> = { "world.yaml": readFileSync(universe.settings, "utf8") };
+export function shareWorld(universe: Universe, bot: { file: string; fields: Meta }, cards: Card[], withOff: boolean, seal: string, given?: NewShareId): SharedWorld {
+  const { id, settings } = giveShareId(universe, given), files: Record<string, string> = { "world.yaml": settings };
   for (const c of cards) {
     const path = `world/${c.rel}`;
     if (!isWorldFile(path) || !(withOff || isOn(c, cards))) continue;
@@ -98,10 +102,13 @@ export function checkShared(raw: unknown): { shared: SharedWorld; cards: Card[];
   };
 }
 
-/** The worlds of this computer that are copies of a shared one: among `roots`, and in the folder of new worlds. */
-export function copiesOf(id: string, roots: string[], folder: string): Universe[] {
+/**
+ * The worlds of this computer that are copies of a shared one: among `roots`, and in the folder of new worlds.
+ * `given` are the ids of those that have an image, but do not have it in their settings yet.
+ */
+export function copiesOf(id: string, roots: string[], folder: string, given: Record<string, string> = {}): Universe[] {
   if (!id) return [];
   let near: string[] = [];
   try { near = existsSync(folder) ? readdirSync(folder).map((d) => join(folder, d)) : []; } catch { /* cannot be read */ }
-  return [...new Set([...roots, ...near])].map((r) => new Universe(r)).filter((u) => u.exists() && shareId(u) === id);
+  return [...new Set([...roots, ...near])].map((r) => new Universe(r)).filter((u) => u.exists() && (shareId(u) || given[u.root]) === id);
 }
