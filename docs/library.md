@@ -65,7 +65,7 @@ Create an empty repo for your library. In Lore Builder, open **File**, **Setting
 
 - **+ Publish**: it is not on git. Click to send it. You first see what goes out: the image, the cards, and the recommended persona if there is one.
 - **✓ On git**: it is there, and the same. Click to take it off git, and keep it on your computer.
-- **↑ Update**: it changed since it was sent. Click to send the new version. Nothing goes to git when you save.
+- **↑ Update**: it changed since it was sent, or it does not have [its folder](#one-folder-for-each-bot) yet. Click to send the new version. Nothing goes to git when you save.
 - **↓ Copy here**: it is only on git, for example because you published it from another computer. Click to have it in your folder too.
 
 ![My library with a repo: each image has a button that says whether it is on git](images/library-git.png)
@@ -74,7 +74,11 @@ When you remove an image that is on git, a box lets you take it off git too. It 
 
 > **In a public library, anyone can read everything inside an image**, and it stays in the history of the repo, even after you take it off. Only publish an image that you have the right to share.
 
-The images that version 0.4 published have the two names the other way round. They get the new name on git at their next **↑ Update**.
+### One folder for each bot
+
+*From version 0.5.1.* In the repo, each image has a folder of its own, with the same name: `Odile Marsh - Saltmere/Odile Marsh - Saltmere.png`. If you rename the bot or its world, the folder follows at the next **↑ Update**, with anything that you added in it. On your computer, the library stays a simple folder of images.
+
+The images that an earlier version published are at the root of the repo, and still work there. They show **↑ Update**: click it to move one to its folder. If you put images in folders yourself, for example `Sea/`, they stay there: `Sea/Odile Marsh - Saltmere/`.
 
 **In version 0.4**, there is no folder: **Publish to library…**, on a bot, sends its image straight to the repo, and **My library…** shows what is there.
 

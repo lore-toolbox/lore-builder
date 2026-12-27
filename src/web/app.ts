@@ -1974,7 +1974,7 @@ function renderLibrary() {
       return tile(image, storedUrl(image), false, `Last updated on ${shortDate(image.updatedAt)}`,
         git && (!there ? tool("+ Publish", `${name}: not on git. Publish it`, () => publishImage(image))
           : there.isSame ? tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
-          : tool("↑ Update", `${name}: changed since it was sent. Publish it again`, () => publishImage(image), "changed")),
+          : tool("↑ Update", `${name}: the one on git is not up to date. Publish it again`, () => publishImage(image), "changed")),
         tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
     }),
     ...away.map((image) => tile(image, remoteUrl(git!.others.id, image), true, image.publishedAt === undefined ? "" : `Published on ${shortDate(image.publishedAt)}`,
@@ -2127,8 +2127,8 @@ async function publishImage(image: Stored) {
       !image.isOurs && h("p", { className: "banner" }, "This file does not come from one of your worlds on this computer. If it comes from someone else, ask them before you publish it."),
       h("div", { className: "found" }, h("img", { src: storedUrl(image), alt: `Image of ${image.name}` }), h("div", {},
         h("p", {}, h("strong", {}, path)),
-        h("p", {}, isDone ? "It is already on git, as it is now." : kind === "added" ? "New on git." : kind === "same" ? "The same image, with a new name." : "Replaces the version that is on git."),
-        was !== undefined && h("p", {}, `It was named ${was}.`),
+        h("p", {}, isDone ? "It is already on git, as it is now." : kind === "added" ? "New on git." : kind === "same" ? "The same image, in a new place." : "Replaces the version that is on git."),
+        was !== undefined && h("p", {}, `It leaves ${was}.`),
         h("p", { className: "hint" }, `${Math.max(1, Math.round(size / 1000))} kB`))),
       h("p", {}, inside.world !== undefined ? `Inside: the bot, and the world ${inside.world} with ${countOf(inside.cards.length, "card")}.`
         : inside.cards.length ? `Inside: the character, and a lorebook of ${countOf(inside.cards.length, "card")}.` : "Inside: the character, without a lorebook."),

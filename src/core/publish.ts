@@ -63,7 +63,7 @@ export interface LibraryPlan {
   path: string;
   /** `same`: the repo already has it as it is. */
   kind: "added" | "changed" | "same";
-  /** Its former name in the repo, which goes away. */
+  /** Its former path in the repo, which goes away. */
   was?: string;
   size: number;
   id: string;
@@ -71,7 +71,7 @@ export interface LibraryPlan {
 /** The image of a bot, and the name it should have. */
 export interface LibraryFile { bot: string; name: string; image: Buffer }
 /** Where an image of this computer is in the repo, and the id of what is there. */
-export interface OnGit { path: string; id: string; isSame: boolean }
+export interface OnGit { path: string; id: string; /** Whether there is nothing to update: the same content, in a folder of its own. */ isSame: boolean }
 /** The repo of the library, next to the images of this computer. */
 export interface LibraryState {
   repo: string; web?: string; visibility: Visibility; signer?: Signer;
@@ -81,6 +81,33 @@ export interface LibraryState {
 
 /** The path of each file, from the folder of the world, with the id of its content in git. */
 type Tree = Map<string, string>;
+type RepoFiles = Map<string, { id: string; size: number }>;
+
+const titleOf = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.png$/i, "");
+
+/** Two paths that are the same file on Windows and Mac give the same text. */
+const plain = (path: string) => path.normalize("NFC").toLowerCase();
+
+/** The folder of an image that has the same name: its own. */
+function ownFolder(path: string): string | undefined {
+  const folder = path.slice(0, Math.max(path.lastIndexOf("/"), 0));
+  return folder && plain(folder.slice(folder.lastIndexOf("/") + 1)) === plain(titleOf(path)) ? folder : undefined;
+}
+
+/**
+ * Where an image goes in the repo of a library: in a folder of its own with the same name, <name>/<name>.png.
+ * `was` is where it is now: at the root for the first versions, or in a folder that someone made, which stays around it.
+ * `others` are the other images with a character: each keeps its own folder.
+ */
+export function libraryPath(name: string, was: string | undefined, files: Iterable<string>, others: string[]): { path: string; /** Its own folder now, if it has one. */ from?: string } {
+  const parts = was?.split("/").slice(0, -1) ?? [], from = was === undefined ? undefined : ownFolder(was);
+  const around = (from === undefined ? parts : parts.slice(0, -1)).map((part) => `${part}/`).join(""), base = around + name.replace(/\.png$/i, "");
+  const there = new Set([...files].filter((p) => p !== was).map(plain)), images = others.filter((p) => p !== was).map(plain);
+  for (let n = 1; ; n++) {
+    const folder = n === 1 ? base : `${base} ${n}`, path = `${folder}/${folder.slice(around.length)}.png`;
+    if (!there.has(plain(folder)) && !there.has(plain(path)) && !images.some((p) => p.startsWith(`${plain(folder)}/`))) return { path, ...(from !== undefined && { from }) };
+  }
+}
 
 const isText = (path: string) => !path.endsWith(".png");
 
@@ -191,7 +218,7 @@ export class Publisher {
   libraryState(library: string, local: Identified[], signal?: AbortSignal): Promise<{ state: LibraryState; others: Images; ids: Record<string, string>; dates: Record<string, number> }> {
     return this.open(library, async (copy) => {
       const [{ tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]);
-      const remote = await this.identify(copy, await copy.images(tip)), matches = matchImages(local, remote), web = webAddress(copy.repo)?.replace(/\.git$/, "");
+      const remote = await this.identify(copy, await copy.files(tip)), matches = matchImages(local, remote), web = webAddress(copy.repo)?.replace(/\.git$/, "");
       const dates = await copy.dates(tip);
       const matched = new Set([...matches.values()].map((m) => m.path)), idOf = new Map(local.map((l) => [l.path, l.id])), others: Images = [], ids: Record<string, string> = {};
       for (const { path, id } of remote) if (!matched.has(path)) { others.push([path, await copy.blob(id)]); ids[path] = id; }
@@ -199,7 +226,7 @@ export class Publisher {
         others: imagesIn(others), ids, dates,
         state: {
           repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }),
-          images: Object.fromEntries([...matches].map(([file, { path, id }]) => [file, { path, id, isSame: idOf.get(file) === id }])),
+          images: Object.fromEntries([...matches].map(([file, { path, id }]) => [file, { path, id, isSame: idOf.get(file) === id && ownFolder(path) !== undefined }])),
         },
       };
     });
@@ -213,11 +240,10 @@ export class Publisher {
   /** Sends the image as a plan said. Refuses if something changed since. */
   publishImage(library: string, file: Omit<LibraryFile, "bot">, local: Identified[], id: string): Promise<{ web?: string }> {
     return this.open(library, async (copy) => {
-      const { plan, blob, tip, branch } = await this.prepareImage(copy, file, local);
+      const { plan, files, tip, branch } = await this.prepareImage(copy, file, local);
       if (plan.id !== id) throw new LoreError("The image or the repo changed in the meantime. Look at what goes out again, then publish.");
       if (plan.kind !== "same" || plan.was) {
-        const files = [...(plan.was ? [[plan.was, undefined] as const] : []), [plan.path, blob] as const];
-        await copy.send(tip, branch, files, `${plan.kind === "added" ? "Add" : "Update"} ${plan.path.replace(/\.png$/i, "")}`, plan.signer);
+        await copy.send(tip, branch, files, `${plan.kind === "added" ? "Add" : "Update"} ${titleOf(plan.path)}`, plan.signer);
       }
       return plan.web ? { web: plan.web } : {};
     });
@@ -226,20 +252,20 @@ export class Publisher {
   /** Takes an image off the repo, if it is still the one that was shown. It stays in the history. */
   removeImage(library: string, path: string, id: string): Promise<void> {
     return this.open(library, async (copy) => {
-      const [{ tip, branch }, signer] = await Promise.all([copy.fetch(), signerOf(copy)]), there = (await copy.images(tip)).get(path);
+      const [{ tip, branch }, signer] = await Promise.all([copy.fetch(), signerOf(copy)]), there = (await copy.files(tip)).get(path);
       if (!there) return; // already done, maybe from another computer
       if (there.id !== id) throw new LoreError("This image changed on git in the meantime. Open the library again to see it.");
-      await copy.send(tip, branch, [[path, undefined]], `Remove ${path.replace(/\.png$/i, "")}`, signer);
+      await copy.send(tip, branch, [[path, undefined]], `Remove ${titleOf(path)}`, signer);
     });
   }
 
   /** What was found in the images of the repos, by id of their content: they are only read once. */
   private readonly keys = new Map<string, string | undefined>();
   /** The images of a repo that have a character. */
-  private async identify(copy: Copy, images: Map<string, { id: string; size: number }>): Promise<Identified[]> {
+  private async identify(copy: Copy, files: RepoFiles): Promise<Identified[]> {
     const found: Identified[] = [];
-    for (const [path, { id, size }] of images) {
-      if (size > MAX_IMAGE) continue;
+    for (const [path, { id, size }] of files) {
+      if (!/\.png$/i.test(path) || size > MAX_IMAGE) continue;
       if (!this.keys.has(id)) this.keys.set(id, describe(path, await copy.blob(id))?.key);
       const key = this.keys.get(id);
       if (key !== undefined) found.push({ path, id, key });
@@ -250,12 +276,12 @@ export class Publisher {
   private async prepareImage(copy: Copy, { name, image }: Omit<LibraryFile, "bot">, local: Identified[], signal?: AbortSignal) {
     if (image.length > MAX_IMAGE) throw new LoreError("This image is too large for a library.");
     const [{ branch, tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]);
-    const there = await copy.images(tip), was = matchImages(local, await this.identify(copy, there)).get(name)?.path;
+    const there = await copy.files(tip), images = await this.identify(copy, there), was = matchImages(local, images).get(name)?.path;
     // The image of another world or bot is never replaced, even with the same name.
-    const taken = new Set([...there.keys()].filter((p) => p !== was).map((p) => p.toLowerCase()));
-    const base = `${was?.includes("/") ? was.slice(0, was.lastIndexOf("/") + 1) : ""}${name.replace(/\.png$/i, "")}`;
-    let path = `${base}.png`;
-    for (let n = 2; taken.has(path.toLowerCase()); n++) path = `${base} ${n}.png`;
+    const { path, from } = libraryPath(name, was, there.keys(), images.map((i) => i.path));
+    // What someone added next to it follows it.
+    const to = path.slice(0, path.lastIndexOf("/")), beside = from === undefined || from === to ? []
+      : [...there].flatMap(([p, { id }]) => (p !== was && p.startsWith(`${from}/`) ? [[p, undefined] as const, [to + p.slice(from.length), id] as const] : []));
     const blob = (await copy.git(["hash-object", "-w", "--no-filters", "--stdin"], { input: image })).toString().trim();
     const web = webAddress(copy.repo)?.replace(/\.git$/, ""), isMoved = was !== undefined && was !== path;
     const plan: Omit<LibraryPlan, "id"> = {
@@ -263,7 +289,7 @@ export class Publisher {
       kind: was === undefined ? "added" : there.get(was)!.id === blob ? "same" : "changed", ...(isMoved && { was }),
     };
     const id = createHash("sha256").update(JSON.stringify([plan, tip, blob])).digest("hex").slice(0, 16);
-    return { plan: { ...plan, id }, blob, tip, branch };
+    return { plan: { ...plan, id }, files: [...(isMoved ? [[was, undefined] as const] : []), ...beside, [path, blob] as const], tip, branch };
   }
 
   private with<T>(universe: Universe, defaultRepo: string, action: (copy: Copy, world: World) => Promise<T>): Promise<T> {
@@ -337,11 +363,11 @@ class Copy {
     return tree;
   }
 
-  /** The images in a state of the repo. */
-  async images(commit: string): Promise<Map<string, { id: string; size: number }>> {
+  /** All the files in a state of the repo. */
+  async files(commit: string): Promise<RepoFiles> {
     const said = commit ? (await this.git(["ls-tree", "-r", "-l", "-z", commit])).toString().split("\0") : [];
     return new Map(said.flatMap((line) => {
-      const m = /^100\d{3} blob ([0-9a-f]+) +(\d+)\t([\s\S]+\.png)$/i.exec(line);
+      const m = /^100\d{3} blob ([0-9a-f]+) +(\d+)\t([\s\S]+)$/.exec(line);
       return m ? [[m[3]!, { id: m[1]!, size: Number(m[2]) }] as const] : [];
     }));
   }
