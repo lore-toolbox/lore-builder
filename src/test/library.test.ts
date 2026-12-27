@@ -30,7 +30,7 @@ let made = 0;
 const repo = join(dir, "library.git");
 execFileSync("git", ["init", "-q", "--bare", "-b", "main", repo]);
 const git = (...args: string[]) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
-const filesIn = () => git("ls-tree", "-r", "--name-only", "main").split("\n");
+const filesIn = () => git("ls-tree", "-r", "--name-only", "main").split("\n").filter((f) => !f.endsWith("README.md"));
 const computer = () => new Publisher(join(dir, `home-${++made}`), async () => "private");
 function newWorld() {
   const u = new Universe(join(dir, `world-${++made}`));
@@ -136,7 +136,7 @@ test("an image copied from the repo is replaced by the next version of its bot",
 test("a renamed bot or world, and a name of version 0.4, never leave a second file, here or on git", async () => {
   const own = join(dir, "names.git"), u = newWorld(), folder = folderOf(), p = computer(), old = "Saltmere - Odile Marsh.png";
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", own]);
-  const files = () => execFileSync("git", ["-C", own, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "main"], { encoding: "utf8" }).trim().split("\n");
+  const files = () => execFileSync("git", ["-C", own, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "main"], { encoding: "utf8" }).trim().split("\n").filter((f) => !f.endsWith("/README.md"));
   folder.addFromGit(old, imageOf(u).image);
   // As the first versions did: at the root, next to a file of the owner.
   const work = join(dir, "names");
@@ -194,7 +194,45 @@ test("what someone added next to an image follows it when it gets another name",
   saveBot(u, ODILE, listBots(u).bots[0]!.hash, { name: "Odile" });
   folder.saveBot(u, imageOf(u));
   await publish(p, folder, "Odile - Saltmere.png", own);
-  assert.deepEqual(execFileSync("git", ["-C", own, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "main"], { encoding: "utf8" }).trim().split("\n"), ["Odile - Saltmere/Odile - Saltmere.png", "Odile - Saltmere/README.md"]);
+  assert.deepEqual(execFileSync("git", ["-C", own, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "main"], { encoding: "utf8" }).trim().split("\n"), ["Odile - Saltmere/Odile - Saltmere.png", "Odile - Saltmere/README.md", "README.md"]);
+});
+
+test("the repo presents its images, and what someone wrote there stays", async () => {
+  const own = join(dir, "gallery.git"), work = join(dir, "gallery"), u = newWorld(), folder = folderOf(), p = computer(), wren = createBot(u, "Wren <Ashby>");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", own]);
+  const read = (path: string) => execFileSync("git", ["-C", own, "show", `main:${path}`], { encoding: "utf8" });
+  const files = () => execFileSync("git", ["-C", own, "ls-tree", "-r", "--name-only", "main"], { encoding: "utf8" }).trim().split("\n");
+  folder.saveBot(u, imageOf(u));
+  assert.equal((await publish(p, folder, PATH, own)).gallery, "ours");
+  const home = "Odile Marsh - Saltmere/README.md";
+  assert.deepEqual(files(), [inRepo(PATH), home, "README.md"]);
+  assert.match(read(home), /^# Odile Marsh\n\n!\[Odile Marsh\]\(Odile%20Marsh%20-%20Saltmere\.png\)\n\n\*\*Saltmere, 13 cards\*\*/);
+  folder.saveBot(u, imageOf(u, wren));
+  const other = folder.list().images.find((i) => i.name.startsWith("Wren"))!.path;
+  await publish(p, folder, other, own);
+  assert.match(read("README.md"), /href="Odile%20Marsh%20-%20Saltmere"><img src="Odile%20Marsh%20-%20Saltmere\/Odile%20Marsh%20-%20Saltmere\.png"[\s\S]*Wren &lt;Ashby&gt;/);
+
+  // One that its owner changed stays, and moves with its image. The others follow.
+  const as = ["-c", "user.name=A", "-c", "user.email=a@example.org"];
+  execFileSync("git", ["clone", "-q", own, work]);
+  writeFileSync(join(work, home), "Mine");
+  for (const args of [["commit", "-qam", "Mine"], ["push", "-q", "origin", "main"]]) execFileSync("git", ["-C", work, ...as, ...args]);
+  saveBot(u, ODILE, listBots(u).bots.find((b) => b.file === ODILE)!.hash, { name: "Odile" });
+  folder.saveBot(u, imageOf(u));
+  await publish(p, folder, "Odile - Saltmere.png", own);
+  assert.equal(read("Odile - Saltmere/README.md"), "Mine");
+  assert.ok(!files().some((f) => f.startsWith("Odile Marsh")) && !read("README.md").includes("Odile Marsh"));
+
+  // Without its image, a README made here leaves too.
+  const { ids } = await p.libraryState(own, []);
+  await p.removeImage(own, inRepo(other), ids[inRepo(other)]!);
+  await p.removeImage(own, "Odile - Saltmere/Odile - Saltmere.png", ids["Odile - Saltmere/Odile - Saltmere.png"]!);
+  assert.deepEqual(files(), ["Odile - Saltmere/README.md"]);
+  execFileSync("git", ["-C", work, "pull", "-q"]);
+  writeFileSync(join(work, "README.md"), "My bots");
+  for (const args of [["add", "."], ["commit", "-qm", "Mine"], ["push", "-q", "origin", "main"]]) execFileSync("git", ["-C", work, ...as, ...args]);
+  assert.equal((await publish(p, folder, "Odile - Saltmere.png", own)).gallery, "theirs");
+  assert.equal(read("README.md"), "My bots");
 });
 
 test("a bot without an image gets a drawing, which never becomes its image", () => {
@@ -265,7 +303,7 @@ test("an image tells its scenario, and when it last changed", async () => {
   folder.add("Élodie \"two\".png", imageOf(newWorld()).image);
   await dated("2026-02-03T04:05:06Z", "Élodie two.png");
   const { others, dates } = await p.libraryState(own, []), first = Date.parse("2026-01-02T03:04:05Z");
-  assert.deepEqual(dates, { [inRepo(PATH)]: first, [inRepo("Élodie two.png")]: Date.parse("2026-02-03T04:05:06Z") });
+  assert.deepEqual(Object.fromEntries(Object.entries(dates).filter(([f]) => !f.endsWith("README.md"))), { [inRepo(PATH)]: first, [inRepo("Élodie two.png")]: Date.parse("2026-02-03T04:05:06Z") });
   // Copied here, it keeps that date, until its content changes. A new name is not a change.
   const copy = folderOf(), shown = () => copy.list().images.map((i) => [i.path, i.updatedAt === first]);
   copy.addFromGit("Old name.png", others.find(([path]) => path === inRepo(PATH))![1], dates[inRepo(PATH)]);

@@ -38,7 +38,7 @@ export type Block =
 
 export const BOTS_HEADING = "Who you chat with";
 const OTHERS_HEADING = "More";
-const TOOL = "https://github.com/vmorsiani/lore-builder";
+export const TOOL = "https://github.com/vmorsiani/lore-builder";
 
 /** A text of the world as readers should see it: without the lists of cards nor the placeholders of the chat. */
 export const forReaders = (text: string, bot = "") => text.replace(new RegExp(LIST, "gi"), "")
@@ -82,7 +82,7 @@ export interface Pictures { address: (picture: PictureBlock) => string | undefin
 /** For a site that keeps its own pictures. */
 export const TO_ADD: Pictures = { address: () => undefined, missing: "show" };
 
-const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+export const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const marks = (html: string) => html.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>").replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
 /** One line. Bold, italics and links to websites are the only marks. */
 const lineToHtml = (line: string) => escapeHtml(line).split(/(\[[^\][\n]+\]\(https?:\/\/[^\s()]+\))/).map((part, i) => {
@@ -125,7 +125,7 @@ export function toHtml(blocks: Block[], { address, missing }: Pictures): string 
   }).join("\n") + "\n";
 }
 
-const plainMarkdown = (text: string) => text.replace(/[\\`*_[\]<>]/g, "\\$&");
+export const plainMarkdown = (text: string) => text.replace(/[\\`*_[\]<>]/g, "\\$&");
 const LEVELS = { title: "#", heading: "##", name: "###" } as const;
 
 export function toMarkdown(blocks: Block[], { address, missing }: Pictures): string {

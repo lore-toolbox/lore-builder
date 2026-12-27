@@ -2137,6 +2137,8 @@ async function publishImage(image: Stored) {
       inside.cards.length > 0 && h("details", {}, h("summary", {}, "See the cards"), messageList(inside.cards.map((c) => c.name + (c.isOff ? " (draft or off)" : "")))),
       inside.persona !== "" && h("details", { open: true }, h("summary", {}, "The recommended persona is inside too"), h("pre", {}, inside.persona)),
       inside.notes !== "" && h("details", {}, h("summary", {}, "Creator’s notes"), h("pre", {}, inside.notes)),
+      !isDone && h("p", { className: "hint" }, plan.gallery === "ours" ? "README.md, at the root of the repo, shows all its images. Each folder has one too. They follow by themselves."
+        : "The repo has a README.md that you wrote or changed there. It stays as it is, so it does not show the new images."),
       !isDone && (canSend
         ? h("p", {}, "Signed ", h("strong", {}, `${signer!.name} <${signer!.email}>`), " ", h("button", { type: "button", onclick: () => { isSigning = true; reload(); } }, "Change…"))
         : h("fieldset", {}, h("legend", {}, "Who signs the changes"), why, ...fields.content, h("button", { type: "button", onclick: saveSigner }, "Sign with these"))));

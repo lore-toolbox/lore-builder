@@ -78,6 +78,8 @@ When you remove an image that is on git, a box lets you take it off git too. It 
 
 *From version 0.5.1.* In the repo, each image has a folder of its own, with the same name: `Odile Marsh - Saltmere/Odile Marsh - Saltmere.png`. If you rename the bot or its world, the folder follows at the next **↑ Update**, with anything that you added in it. On your computer, the library stays a simple folder of images.
 
+*From version 0.6.* Each folder also has a page, `README.md`, with the image, its world and its scenario. The one at the root of the repo shows all the images, as a gallery. GitHub shows these pages by itself. They follow each time you publish or take off an image. If you write or change a `README.md` yourself, Lore Builder leaves it as it is: remove it from the repo to have the automatic one back.
+
 The images that an earlier version published are at the root of the repo, and still work there. They show **↑ Update**: click it to move one to its folder. If you put images in folders yourself, for example `Sea/`, they stay there: `Sea/Odile Marsh - Saltmere/`.
 
 **In version 0.4**, there is no folder: **Publish to library…**, on a bot, sends its image straight to the repo, and **My library…** shows what is there.

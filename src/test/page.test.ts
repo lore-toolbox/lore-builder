@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 import { backUp } from "../core/backup.js";
 import { setBotImage } from "../core/bots.js";
 import { moveCard } from "../core/edit.js";
-import { addPicture, isOurReadme, pageFile, picturePath, readmeOf, readPage, removePicture, savePage, sourceOf } from "../core/page.js";
+import { addPicture, pageFile, picturePath, readmeOf, readPage, removePicture, savePage, sourceOf } from "../core/page.js";
+import { isOurReadme } from "../core/readme.js";
 import { forReaders, pageBlocks, type PageChoices, toHtml, toMarkdown, TO_ADD } from "../core/page-format.js";
 import { hash, Universe } from "../core/universe.js";
 import { isWorldFile, worldFiles } from "../core/world-files.js";
@@ -89,5 +90,6 @@ test("a README made here is known, until someone changes it", () => {
   const files = readmeOf(u)!, text = files.get("README.md")!.toString();
   assert.deepEqual([...files.keys()], ["page/readme/odile-marsh.png", "README.md"]);
   assert.ok(text.includes("![Odile Marsh](page/readme/odile-marsh.png)") && !text.includes("[Image:"));
-  assert.deepEqual([isOurReadme(text), isOurReadme(text.replaceAll("\n", "\r\n")), isOurReadme(text.replace("Odile", "Odette")), isOurReadme("# Mine"), isOurReadme(`${text}\nMore`)], [true, true, false, false, false]);
+  assert.ok(!isOurReadme(text, "library"));
+  assert.deepEqual([text, text.replaceAll("\n", "\r\n"), text.replace("Odile", "Odette"), "# Mine", `${text}\nMore`].map((t) => isOurReadme(t, "page")), [true, true, false, false, false]);
 });

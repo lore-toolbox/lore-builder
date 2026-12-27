@@ -9,9 +9,10 @@ import { join } from "node:path";
 import { backUp } from "./backup.js";
 import { compare, LoreError, parseCard, sameValue } from "./card.js";
 import { git, type GitOptions } from "./git.js";
-import { describe, type Identified, type Images, imagesIn, matchImages, MAX_IMAGE } from "./library.js";
+import { contentId, describe, type Identified, type Images, imagesIn, type LibraryImage, matchImages, MAX_IMAGE } from "./library.js";
 import { folderName } from "./names.js";
-import { isOurReadme, missingOnPage, README, README_PICTURES, readmeOf } from "./page.js";
+import { missingOnPage, README_PICTURES, readmeOf } from "./page.js";
+import { isOurReadme, libraryReadmes, README } from "./readme.js";
 import { checkRepo, webAddress } from "./repo-address.js";
 import { settingsFolder } from "./settings-folder.js";
 import { type Universe, writeAtomic } from "./universe.js";
@@ -69,6 +70,8 @@ export interface LibraryPlan {
   /** Its former path in the repo, which goes away. */
   was?: string;
   size: number;
+  /** The README of the repo, with a small picture of each image. `theirs`: someone wrote it, so it stays. */
+  gallery: "ours" | "theirs";
   id: string;
 }
 /** The image of a bot, and the name it should have. */
@@ -85,6 +88,14 @@ export interface LibraryState {
 /** The path of each file, from the folder of the world, with the id of its content in git. */
 type Tree = Map<string, string>;
 type RepoFiles = Map<string, { id: string; size: number }>;
+
+/** An image of the repo, with what it holds. */
+type Found = Identified & { image: LibraryImage };
+const MAX_README = 1_000_000;
+
+/** What to change in a repo to go from some files to others. */
+const differences = (from: RepoFiles, to: RepoFiles) => [...new Set([...from.keys(), ...to.keys()])]
+  .filter((p) => from.get(p)?.id !== to.get(p)?.id).map((p) => [p, to.get(p)?.id] as const);
 
 const titleOf = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.png$/i, "");
 
@@ -256,25 +267,43 @@ export class Publisher {
   /** Takes an image off the repo, if it is still the one that was shown. It stays in the history. */
   removeImage(library: string, path: string, id: string): Promise<void> {
     return this.open(library, async (copy) => {
-      const [{ tip, branch }, signer] = await Promise.all([copy.fetch(), signerOf(copy)]), there = (await copy.files(tip)).get(path);
+      const [{ tip, branch }, signer] = await Promise.all([copy.fetch(), signerOf(copy)]), files = await copy.files(tip), there = files.get(path);
       if (!there) return; // already done, maybe from another computer
       if (there.id !== id) throw new LoreError("This image changed on git in the meantime. Open the library again to see it.");
-      await copy.send(tip, branch, [[path, undefined]], `Remove ${titleOf(path)}`, signer);
+      const after = new Map(files);
+      after.delete(path);
+      await this.addReadmes(copy, after, await this.identify(copy, after));
+      await copy.send(tip, branch, differences(files, after), `Remove ${titleOf(path)}`, signer);
     });
   }
 
   /** What was found in the images of the repos, by id of their content: they are only read once. */
-  private readonly keys = new Map<string, string | undefined>();
+  private readonly known = new Map<string, ReturnType<typeof describe>>();
   /** The images of a repo that have a character. */
-  private async identify(copy: Copy, files: RepoFiles): Promise<Identified[]> {
-    const found: Identified[] = [];
+  private async identify(copy: Copy, files: RepoFiles): Promise<Found[]> {
+    const found: Found[] = [];
     for (const [path, { id, size }] of files) {
       if (!/\.png$/i.test(path) || size > MAX_IMAGE) continue;
-      if (!this.keys.has(id)) this.keys.set(id, describe(path, await copy.blob(id))?.key);
-      const key = this.keys.get(id);
-      if (key !== undefined) found.push({ path, id, key });
+      if (!this.known.has(id)) this.known.set(id, describe(path, await copy.blob(id)));
+      const known = this.known.get(id);
+      if (known) found.push({ path, id, key: known.key, image: { ...known.image, path } });
     }
     return found;
+  }
+
+  /** Brings the README files up to date with the images. Those that someone wrote stay as they are. */
+  private async addReadmes(copy: Copy, files: RepoFiles, images: Found[]): Promise<LibraryPlan["gallery"]> {
+    const wanted = libraryReadmes(images.map((i) => i.image), ownFolder);
+    let gallery: LibraryPlan["gallery"] = "ours";
+    for (const path of new Set([...wanted.keys(), ...[...files.keys()].filter((p) => p === README || p.endsWith(`/${README}`))])) {
+      const text = wanted.get(path), there = files.get(path), content = Buffer.from(text ?? "");
+      if (there && there.id === contentId(content)) continue;
+      if (there && !(there.size < MAX_README && isOurReadme((await copy.blob(there.id)).toString("utf8"), "library"))) {
+        if (path === README) gallery = "theirs";
+      } else if (text === undefined) files.delete(path); // its image is gone
+      else files.set(path, { id: await copy.store(content), size: content.length });
+    }
+    return gallery;
   }
 
   private async prepareImage(copy: Copy, { name, image }: Omit<LibraryFile, "bot">, local: Identified[], signal?: AbortSignal) {
@@ -284,16 +313,18 @@ export class Publisher {
     // The image of another world or bot is never replaced, even with the same name.
     const { path, from } = libraryPath(name, was, there.keys(), images.map((i) => i.path));
     // What someone added next to it follows it.
-    const to = path.slice(0, path.lastIndexOf("/")), beside = from === undefined || from === to ? []
-      : [...there].flatMap(([p, { id }]) => (p !== was && p.startsWith(`${from}/`) ? [[p, undefined] as const, [to + p.slice(from.length), id] as const] : []));
-    const blob = await copy.store(image);
+    const to = path.slice(0, path.lastIndexOf("/")), after: RepoFiles = new Map(there), blob = await copy.store(image);
+    if (from !== undefined && from !== to) for (const [p, file] of there) if (p.startsWith(`${from}/`)) { after.delete(p); after.set(to + p.slice(from.length), file); }
+    if (was !== undefined) { after.delete(was); if (from !== undefined) after.delete(to + was.slice(from.length)); }
+    after.set(path, { id: blob, size: image.length });
+    const gallery = await this.addReadmes(copy, after, await this.identify(copy, after));
     const web = webAddress(copy.repo)?.replace(/\.git$/, ""), isMoved = was !== undefined && was !== path;
     const plan: Omit<LibraryPlan, "id"> = {
-      repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }), path, size: image.length,
+      repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }), path, size: image.length, gallery,
       kind: was === undefined ? "added" : there.get(was)!.id === blob ? "same" : "changed", ...(isMoved && { was }),
     };
     const id = createHash("sha256").update(JSON.stringify([plan, tip, blob])).digest("hex").slice(0, 16);
-    return { plan: { ...plan, id }, files: [...(isMoved ? [[was, undefined] as const] : []), ...beside, [path, blob] as const], tip, branch };
+    return { plan: { ...plan, id }, files: differences(there, after), tip, branch };
   }
 
   private with<T>(universe: Universe, defaultRepo: string, action: (copy: Copy, world: World) => Promise<T>): Promise<T> {
@@ -481,7 +512,7 @@ async function prepare(copy: Copy, { universe, isOwn, known }: World, options: P
   }
   // The README is made anew each time, and never comes from the repo. One that someone wrote or changed there stays as it is.
   const readme = readmeOf(universe), full = await copy.tree(tip, folder, true), there = full.get(README);
-  const isTheirs = there !== undefined && !isOurReadme((await copy.blob(there)).toString("utf8"));
+  const isTheirs = there !== undefined && !isOurReadme((await copy.blob(there)).toString("utf8"), "page");
   const incoming = conflicts.length ? [] : changes(local, merged);
   // What comes from the repo can change the page: its README then waits for the next time.
   const isComplete = !readme || missingOnPage(universe).length === 0, withReadme = !isTheirs && isComplete && !incoming.length;

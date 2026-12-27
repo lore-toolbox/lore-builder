@@ -1,5 +1,4 @@
 /** The page that presents a world: what the author chose for it, in page/page.yaml, with its pictures next to it. */
-import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parse, stringify } from "yaml";
@@ -7,6 +6,7 @@ import { imagePath, listBots } from "./bots.js";
 import { LoreError, slug } from "./card.js";
 import { ConflictError } from "./edit.js";
 import { type Block, pageBlocks, type PageChoices, type PageItem, type PageSource, type Picture, resolve, toFile, toMarkdown } from "./page-format.js";
+import { README, sealed } from "./readme.js";
 import { typeOf } from "./sections.js";
 import { hash, type Universe, writeAtomic } from "./universe.js";
 
@@ -110,17 +110,8 @@ export function pageFile(universe: Universe): string {
 
 // --- The README of a published world ---
 
-export const README = "README.md";
 /** Copies of the images of the bots, for the README: the bots themselves can stay out of the repo. */
 export const README_PICTURES = "page/readme/";
-
-const seal = (text: string) => createHash("sha256").update(text.trim()).digest("hex").slice(0, 16);
-const SEAL = /\n<!-- Made by Lore Builder from the page of the world\. If you change this file, Lore Builder leaves it as it is\. ([0-9a-f]{16}) -->\s*$/;
-/** Whether a README was made here, and nobody changed it since. */
-export function isOurReadme(text: string): boolean {
-  const lines = text.replace(/\r\n?/g, "\n"), m = SEAL.exec(lines);
-  return m !== null && seal(lines.slice(0, m.index)) === m[1];
-}
 
 /** What the page names and is not in this copy of the world, such as a bot that stayed out of the repo. */
 export function missingOnPage(universe: Universe): PageItem[] {
@@ -141,8 +132,8 @@ export function readmeOf(universe: Universe): Map<string, Buffer> | undefined {
       files.set(copy, readFileSync(path));
       return copy;
     },
-  }).trim();
-  return files.set(README, Buffer.from(`${text}\n\n<!-- Made by Lore Builder from the page of the world. If you change this file, Lore Builder leaves it as it is. ${seal(text)} -->\n`));
+  });
+  return files.set(README, Buffer.from(sealed(text, "page")));
 }
 
 /** The files of the page that go with the world: its choices and its pictures. */
