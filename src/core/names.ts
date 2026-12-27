@@ -12,4 +12,5 @@ export const botFile = (bot: string, world: string) => `${folderName(folderName(
  * then shows an empty world.
  */
 export const sillyTavernFile = (world: string) => `${folderName(world) || "world"} - SillyTavern.json`;
+export const proposalsFile = (world: string, date: string) => `${folderName(folderName(world).slice(0, 80)) || "world"} - proposals - ${date}.json`;
 export const janitorFile = (world: string) => `${folderName(world) || "world"} - JanitorAI.json`;

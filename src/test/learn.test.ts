@@ -10,6 +10,7 @@ import { listBots } from "../core/bots.js";
 import { placeFact, readChat } from "../core/chat.js";
 import { acceptProposal, exportLearning, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal, resetLearning } from "../core/learn.js";
 import { importJson } from "../core/import.js";
+import { proposalsFile } from "../core/names.js";
 import { Universe } from "../core/universe.js";
 import { createWorld, exampleChat } from "../core/worlds.js";
 
@@ -325,4 +326,8 @@ test("the example chat of the demo world can be read", () => {
   const view = lookAtChat(demoWorld, new LearnStore(join(dir, "learned-demo")), settings, { chat: read });
   assert.deepEqual([view.you, view.others, view.bots], [["Robin"], ["Odile Marsh", "Bram Tillery"], ["Odile Marsh"]]);
   assert.ok(view.messages > 40 && view.parts.length >= 1);
+});
+
+test("the file of the proposals starts with the name of the world", () => {
+  assert.deepEqual([proposalsFile("Isle: the/end?", "2026-01-02"), proposalsFile("??", "2026-01-02")], ["Isle the end - proposals - 2026-01-02.json", "world - proposals - 2026-01-02.json"]);
 });

@@ -15,7 +15,7 @@ import type { LibraryImage, LibraryView } from "../core/library.js";
 import type { Change, LibraryPlan, PublishOptions, PublishPlan, PublishResult, Signer } from "../core/publish.js";
 import type { BotExport, SillyTavernResult } from "../core/sillytavern.js";
 import type { ImportOptions, ImportResult, Side } from "../core/import.js";
-import { folderName, janitorFile, sillyTavernFile } from "../core/names.js";
+import { folderName, janitorFile, proposalsFile, sillyTavernFile } from "../core/names.js";
 import type { Added, CharacterView, KnownCopy } from "../core/character-file.js";
 import type { LearnView, Proposals, ProposalView } from "../core/learn.js";
 import { LANGUAGES } from "../core/languages.js";
@@ -2950,7 +2950,7 @@ async function showProposals(given?: Proposals, reading?: Reading) {
     h("p", {}, "This file helps to find out why the proposals are not good. It has all of them, the answers of the AI and the model you use. Your key and the folders of your computer are not in it, and {{user}} takes the place of your name."),
     h("p", { className: "warning" }, "⚠ It quotes your chat. If the chat is private, do not post this file in public."),
     h("div", { className: "actions" }, h("button", { type: "button", className: "primary", onclick: () => void attempt(async () => {
-      downloadFile(`proposals-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await api<object>("learn/export", {}), null, 2));
+      downloadFile(proposalsFile(state.name, new Date().toISOString().slice(0, 10)), JSON.stringify(await api<object>("learn/export", {}), null, 2));
       bar.replaceChildren(...usual());
     }) }, "Download"), h("button", { type: "button", onclick: () => bar.replaceChildren(...usual()) }, "Cancel")),
   ];
