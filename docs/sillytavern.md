@@ -71,6 +71,20 @@ To keep your chats, do not import it as a new character. In SillyTavern, open th
 
 What you changed in this character in SillyTavern is lost.
 
+## The bot forgets what just happened
+
+The bot ignores what you said two messages ago? The context of SillyTavern may be too small, often about 4,000 tokens. The character, the cards of the world and the summary go in first. What is left is for the chat, and that can be your last message only.
+
+**To check**, click **…** on the latest reply of the bot, then the **Prompt** button. Look at **Chat History**: if it is only a few hundred tokens in a long chat, this is the cause.
+
+**To fix it**, with a Chat Completion API:
+
+1. Click **AI Response Configuration**, the sliders icon at the top left.
+2. Raise **Context Size (tokens)**, for example to 32,000 or more, if your model accepts it. If the slider stops too early, tick **Unlocked Context Size**.
+3. Click **Save preset as**, at the top of the same panel, and give it a new name. Otherwise the old size comes back when you choose the preset again.
+
+With a Text Completion API, the slider is named **Context (tokens)**, and its box **Unlocked**. A larger context sends more with each message, so it costs more if you pay by the token.
+
 ## Words in double braces
 
 {% raw %}`{{char}}` and `{{user}}`{% endraw %} work on both sides. The pronouns of JanitorAI, such as {% raw %}`{{sub}}` or `{{poss}}`{% endraw %}, do not exist in SillyTavern. After an export, Lore Builder lists where they are: replace them with words. If you like extensions, [SillyTavern-Pronouns](https://github.com/SillyTavern/SillyTavern-Pronouns) can also handle them, with its JanitorAI compatibility macros and the Experimental Macro Engine turned on.
