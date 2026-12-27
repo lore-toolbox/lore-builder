@@ -232,3 +232,18 @@ test("a reset forgets the chats, and changes no card", async () => {
   assert.deepEqual(universe.paths(), paths);
   assert.equal((await read()).added, 1);
 });
+
+test("reading a whole chat again also forgets what was refused from it", async () => {
+  const { universe, store } = fresh(), other = readChat(jsonl([["Odile Marsh", "x"]], "other"), "Another.jsonl")!, refused = () => proposals(universe, store).refused.map((p) => p.name);
+  answers = [NEW, fact({ entry: "Harbor", text: "From another chat.", message: 1 }), "<none/>", NEW];
+  await readPart(universe, store, settings, { chat: chat(), from: 1, to: 4 });
+  await readPart(universe, store, settings, { chat: other, from: 1, to: 1 });
+  for (const p of proposals(universe, store).open) refuseProposal(universe, store, p.id);
+  const look = (from: number) => lookAtChat(universe, store, settings, { chat: chat(), from, replace: true });
+  assert.deepEqual([look(1).refused, look(2).refused], [1, 0]);
+  assert.doesNotMatch(look(1).first, /Tobias Wren: Tobias/);
+  await readPart(universe, store, settings, { chat: chat(), from: 2, to: 4, replace: true });
+  assert.deepEqual(refused(), ["Harbor", "Tobias Wren"]);
+  assert.equal((await readPart(universe, store, settings, { chat: chat(), from: 1, to: 4, replace: true })).added, 1);
+  assert.deepEqual(refused(), ["Harbor"]);
+});

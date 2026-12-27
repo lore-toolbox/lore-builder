@@ -2836,8 +2836,9 @@ async function readWithAi(chat: Chat) {
     size.textContent = !isNew ? "You already read this chat to its end. To read some of it again, choose from which message."
       : `About ${about(total)} tokens will go to ${view.host}, in ${countOf(view.parts.length, "request")}, for the model ${view.model}. Its answers are added to that.`;
     sent.textContent = view.first;
-    replaceLine.hidden = !isNew || !view.waiting;
-    replaceText.textContent = `Replace the ${countOf(view.waiting, "proposal")} that ${view.waiting === 1 ? "waits" : "wait"} from these messages`;
+    replaceLine.hidden = !isNew || !(view.waiting || view.refused);
+    const old = [view.waiting && `${view.waiting} waiting`, view.refused && `${view.refused} refused`].filter(Boolean).join(" and ");
+    replaceText.textContent = `Start afresh: forget the proposals that these messages gave before (${old})`;
     whole.hidden = !view.readUpTo || from.value === "1";
     from.disabled = replace.disabled = whole.disabled = busy;
     language.disable(busy);
@@ -2865,7 +2866,7 @@ async function readWithAi(chat: Chat) {
   dialog.oncancel = (e) => { e.preventDefault(); if (running) running.abort(); else close(); };
   cancel.onclick = () => { if (running) running.abort(); else close(); };
   const start = async () => {
-    const mine = running = new AbortController(), parts = view.parts, isReplacing = replace.checked && view.waiting > 0;
+    const mine = running = new AbortController(), parts = view.parts, isReplacing = replace.checked && view.waiting + view.refused > 0;
     let cut = 0, done = 0;
     error.textContent = "";
     show();

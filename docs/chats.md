@@ -18,7 +18,7 @@ It uses the same provider as [Write with AI](ai.md#what-you-need), so set that u
 
 A long chat is read in parts, one request after the other. **Stop** keeps what was already read. **See the first ones** shows what was found so far, while the rest is read.
 
-Next time, export the same chat again: only the new messages are read. To read an older part again, change **Read from message**, or click **Read it all again**. The proposals that still wait from these messages are then replaced, unless you untick the box.
+Next time, export the same chat again: only the new messages are read. To read an older part again, change **Read from message**, or click **Read it all again**. The proposals that still wait from these messages are then replaced, unless you untick the box. When you read it all again, the ones you refused from this chat are forgotten too.
 
 > **The text of your chat goes to your AI provider**, with the cards that the chat is about. The window shows it before you send it. If that is a problem, use [a model on your own computer](ai.md#without-a-provider), set to read at least 16,000 tokens at once.
 
@@ -31,7 +31,7 @@ AI only proposes what was **already true before the first message**, and that yo
 Each proposal is a new card, or something to write in a card that you have. When a fact replaces a sentence that is no longer true, you see both. Under it is the passage of the chat that it comes from.
 
 - **Change the text** if you want, then click **Accept**. It is written at once.
-- **Refuse** it, and it is not proposed again. **Put back**, at the bottom, takes that back.
+- **Refuse** it, and it is not proposed again when you read what is new. **Put back**, at the bottom, takes that back.
 - **Read a chat…**, at the top, reads another chat, or a newer export of the same one.
 - **Reset…**, next to it, forgets all the proposals, the refused ones too, the stories, and up to where your chats were read. Your cards and bots do not change.
 - **Close** the window whenever you like. What you did not answer waits in **Learn from a chat…**.

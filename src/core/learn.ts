@@ -73,7 +73,7 @@ const MENTIONED = 20, REMEMBERED = 60, MAX_REFUSED = 500, MAX_MESSAGES = 200_000
 /** What the page sends: a chat that it read, and from which message on. The first one is 1. */
 export interface LearnRequest {
   chat: Chat; from?: number; language?: string;
-  /** The proposals that wait from these messages make room for the new ones. */
+  /** The proposals that wait from these messages make room for the new ones. From the first message on, the refused ones do too. */
   replace?: boolean;
 }
 export interface Part { from: number; to: number; tokens: number }
@@ -89,6 +89,8 @@ export interface LearnView {
   parts: Part[];
   /** How many proposals wait from these messages. */
   waiting: number;
+  /** How many refused ones a reading from the first message forgets. */
+  refused: number;
   /** What is sent in the first request. */
   first: string;
   /** Where it goes. */
@@ -118,6 +120,14 @@ const textOf = (story: Story | undefined, before = Infinity) => (story?.parts ??
 
 /** Whether a proposal comes only from these messages. */
 const isFrom = (p: Proposal, chat: Chat, from: number) => p.passages.length > 0 && p.passages.every((q) => q.chat === chat.name && q.message >= from);
+
+/** What a new reading from this message on replaces. */
+const replacedBy = (known: Known, chat: Chat, from: number) => ({ open: known.open.filter((p) => isFrom(p, chat, from)), refused: from === 1 ? known.refused.filter((p) => isFrom(p, chat, from)) : [] });
+function forgetFrom(known: Known, chat: Chat, from: number) {
+  const { open, refused } = replacedBy(known, chat, from);
+  known.open = known.open.filter((p) => !open.includes(p));
+  known.refused = known.refused.filter((p) => !refused.includes(p));
+}
 
 function partsOf(messages: ChatMessage[], from: number): { from: number; to: number }[] {
   const parts: { from: number; to: number }[] = [];
@@ -228,11 +238,11 @@ export function lookAtChat(universe: Universe, store: LearnStore, settings: AiSe
   checked(settings);
   const chat = chatOf(request.chat), known = store.read(universe.root), scene = sceneOf(universe, chat), read = readUpTo(chat, known);
   const from = Math.max(1, Math.min(Math.floor(Number(request.from) || read + 1), chat.messages.length + 1)), language = languageOf(scene, request.language);
-  const waiting = known.open.filter((p) => isFrom(p, chat, from));
-  if (request.replace) known.open = known.open.filter((p) => !waiting.includes(p));
+  const old = replacedBy(known, chat, from);
+  if (request.replace) forgetFrom(known, chat, from);
   const parts = partsOf(chat.messages, from).map((p) => ({ ...p, messages: requestFor(scene, known, chat, p, language) }));
   return {
-    messages: chat.messages.length, hidden: chat.hidden, readUpTo: read, from, you: scene.you, others: scene.others, bots: scene.bots.map((b) => b.name), waiting: waiting.length,
+    messages: chat.messages.length, hidden: chat.hidden, readUpTo: read, from, you: scene.you, others: scene.others, bots: scene.bots.map((b) => b.name), waiting: old.open.length, refused: old.refused.length,
     parts: parts.map(({ from: a, to, messages }) => ({ from: a, to, tokens: messages.reduce((sum, m) => sum + tokens(m.content), 0) })),
     first: parts[0]?.messages[1]!.content ?? "", host: new URL(settings.url).host, model: settings.model,
   };
@@ -328,7 +338,7 @@ export async function readPart(universe: Universe, store: LearnStore, settings: 
   /** What is there, without what this reading replaces. The story of the messages that are read again is always told anew. */
   const read = () => {
     const known = store.read(universe.root);
-    if (request.replace) known.open = known.open.filter((p) => !isFrom(p, chat, part.from));
+    if (request.replace) forgetFrom(known, chat, part.from);
     return known;
   };
   const { text, cut } = await complete(settings, requestFor(scene, read(), chat, part, languageOf(scene, request.language)), "low", signal);
