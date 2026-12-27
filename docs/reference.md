@@ -132,6 +132,7 @@ They are in the folder `.lore-builder` of your home folder, which is hidden on m
 - `config.yaml`: the limit of tokens, the network, the git repo of the worlds (`git_repo`) and of the library (`library_repo`), and who signs what is published (`git_name`, `git_email`). You can edit it by hand, and start Lore Builder again.
 - `ai.json`: the provider, the model and the API key, readable. Keep it to yourself.
 - `recent.json`, `git.json`, `library.json` and `repos/`: the worlds opened lately, what was published where, and the image of each bot in the library.
+- `learned/`: for each world, how far each chat was read, and the proposals of AI with the passages of the chat they come from.
 
 Until version 0.2, `config.yaml` was next to the start script. If you changed it, copy it next to the new one before you start it: Lore Builder brings it over, once.
 

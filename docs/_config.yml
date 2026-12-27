@@ -13,6 +13,7 @@ menu:
   - { url: /janitorai.html, title: Put it on JanitorAI }
   - { url: /sillytavern.html, title: Use it in SillyTavern }
   - { url: /ai.html, title: Write with AI }
+  - { url: /chats.html, title: Learn from a chat }
   - { url: /share.html, title: Share or get a world }
   - { url: /library.html, title: Worlds inside an image }
   - { url: /devices.html, title: Open it on your phone }

@@ -321,3 +321,14 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .stored-tools button:last-child { margin-left: auto; padding: 5px; }
 .stored-tools .same { color: var(--accent); border-color: transparent; background: none; }
 .stored-tools .changed { color: var(--warning); }
+
+/* What AI learnt from a chat */
+.proposals, .proposals details { display: flex; flex-direction: column; gap: 14px; }
+.proposal { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+.proposal h3 { margin: 0; display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; }
+.proposal .row, .proposal .actions { margin: 0; }
+.proposal blockquote { margin: 0; padding-left: 10px; border-left: 3px solid var(--line); overflow-wrap: anywhere; white-space: pre-line; }
+.proposal blockquote small { display: block; color: var(--muted); }
+.proposal .version[hidden] + .version { grid-column: 1 / -1; }
+.proposal .version mark { background: light-dark(#d3efd8, #1f4a2c); text-decoration-color: light-dark(#1e7a35, #7fd694); }
+.proposal .version:has(+ .version) mark { background: light-dark(#fbdcd9, #5a2b28); text-decoration-color: var(--error); }

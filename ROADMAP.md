@@ -18,6 +18,7 @@
 - Publish a world to a git repo, and get one from a public repo on GitHub.
 - Draft a card with AI: a text, a short description and keys, in the language of your choice.
 - Cards that mention each other are linked, in both directions.
+- Learn from a chat of SillyTavern: AI proposes lasting facts, one by one (0.6).
 - A settings page, with everything in `~/.lore-builder`.
 - A user guide, at https://vmorsiani.github.io/lore-builder/.
 

@@ -26,7 +26,7 @@ export interface AiView { provider: AiSettings["provider"]; url: string; model: 
 export interface AiChange { provider?: unknown; url?: unknown; model?: unknown; key?: unknown; removeKey?: unknown }
 
 /** A provider on one's own computer often needs no key. */
-const isReady = (s: AiSettings) => s.model !== "" && (s.key !== "" || s.provider === "other");
+export const isReady = (s: AiSettings) => s.model !== "" && (s.key !== "" || s.provider === "other");
 
 export class AiStore {
   constructor(private readonly file = join(settingsFolder(), "ai.json")) {}
@@ -149,7 +149,7 @@ const headingsOf = (card: Card, sections: boolean) => (sections && !card.isWorld
 const isToSort = (card: Card, headings: Heading[]) => headings.length > 0 && beforeHeadings(card.body) !== "";
 
 /** The first lines of a text, without its headings. */
-function excerpt(text: string): string {
+export function excerpt(text: string): string {
   const plain = text.replace(/^#.*$/gm, "").replace(/\s+/g, " ").trim();
   return plain.length > EXCERPT ? `${plain.slice(0, EXCERPT).replace(/\s\S*$/, "")}…` : plain;
 }
@@ -226,7 +226,7 @@ export interface Suggestion {
 /** How many other cards a word comes up in before it is too common. */
 const COMMON = 3;
 
-function suggestedKeys(lines: string, card: Card, cards: Card[], generic: Set<string>): SuggestedKey[] {
+export function suggestedKeys(lines: string, card: Card, cards: Card[], generic: Set<string>): SuggestedKey[] {
   const seen = new Set(card.keys.map((k) => k.toLowerCase())), others = cards.filter((c) => c !== card && !c.isDraft), found: SuggestedKey[] = [];
   for (const line of lines.split(/[\n,]/)) {
     const [, word = "", mark] = /^\s*(?:[-*•]\s+)?["“'`]?(.*?)["”'`]?\s*(!)?\s*$/.exec(line)!, key = word.trim(), low = key.toLowerCase();

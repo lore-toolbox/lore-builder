@@ -4,6 +4,7 @@ import type { Meta } from "../core/card.js";
 import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA } from "../core/bot-fields.js";
 import type { Bot } from "../core/bots.js";
 import type { Backup } from "../core/backup.js";
+import { type Chat, type Fact, placeFact, readChat } from "../core/chat.js";
 import { diffWords, type Piece } from "../core/diff.js";
 import type { TrashedWorld } from "../core/deleted.js";
 import type { InsideTo, Moved, NewCard, Placed } from "../core/edit.js";
@@ -15,6 +16,7 @@ import type { BotExport, SillyTavernResult } from "../core/sillytavern.js";
 import type { ImportOptions, ImportResult, Side } from "../core/import.js";
 import { folderName, janitorFile, sillyTavernFile } from "../core/names.js";
 import type { Added, CharacterView, KnownCopy } from "../core/character-file.js";
+import type { LearnView, Proposals, ProposalView } from "../core/learn.js";
 import { LANGUAGES } from "../core/languages.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
@@ -104,7 +106,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -2434,7 +2436,9 @@ function renderLibraryMenu() {
 function renderWorldMenu() {
   const publish = menuItem("Publish…", publishWorld);
   publish.classList.toggle("dimmed", !state.git.repo || !state.ai.canSetUp);
-  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), publish,
+  const learn = menuItem("Learn from a chat…", () => learnFromChat());
+  learn.classList.toggle("dimmed", !state.ai.ready);
+  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), learn, publish,
     ...submenu("Backup", menuItem("Save backup", backUpWorld), menuItem("Load backup…", restoreWorld)));
 }
 
@@ -2642,13 +2646,17 @@ async function publishWorld() {
 // --- Writing with AI ---
 
 /** Asks for a text, shows it next to the current one, and puts it in the form if the user takes it. Nothing is saved. */
+/** Whether AI is set up. If not, says what it would do here, and how to set it up. */
+async function hasAi(title: string, what: string): Promise<boolean> {
+  if (state.ai.ready) return true;
+  const about = h("p", {}, `${what} It needs an API key from an AI provider, or a model on your own computer.`);
+  if (!state.ai.canSetUp) await ask(title, "OK", about, h("p", {}, "Set it up on the computer that runs Lore Builder: File, then Settings, then AI."));
+  else if (await choose(title, [{ label: "Set up AI", value: true }, { label: "Not now", value: false }], about)) await openSettings("AI");
+  return false;
+}
+
 async function writeWithAi(card: CardView) {
-  if (!state.ai.ready) {
-    const about = h("p", {}, "Describe your idea in one sentence, and AI drafts the card for you. It needs an API key from an AI provider, or a model on your own computer.");
-    if (!state.ai.canSetUp) return void await ask("Write with AI", "OK", about, h("p", {}, "Set it up on the computer that runs Lore Builder: File, then Settings, then AI."));
-    if (await choose("Write with AI", [{ label: "Set up AI", value: true }, { label: "Not now", value: false }], about)) await openSettings("AI");
-    return;
-  }
+  if (!await hasAi("Write with AI", "Describe your idea in one sentence, and AI drafts the card for you.")) return;
   const { path } = card, text = bodyOf(card), isEmpty = !withoutEmptyHeadings(text).trim();
   // As with "Insert sections": those of its type that it does not have yet are written too.
   const hasSections = path !== WORLD_CARD && headingsToFill(text, tagsOf(card)).length > 0, toSort = hasSections && beforeHeadings(text) !== "";
@@ -2759,6 +2767,205 @@ async function writeWithAi(card: CardView) {
     versions, extras, note, error,
     h("div", { className: "actions" }, use, write, cancel)));
   dialog.showModal();
+}
+
+// --- Learn from a chat ---
+
+/** Reads a chat of SillyTavern with AI, or shows the proposals that wait for an answer. */
+async function learnFromChat(file?: File) {
+  if (!worldOpen()) throw new Error("This is a chat. Open the world it takes place in first, then drop it again.");
+  if (!file) {
+    const waiting = await api<Proposals>("learn/proposals", {});
+    if (waiting.open.length) return showProposals(waiting);
+  }
+  if (!await hasAi("Learn from a chat", "AI reads a chat of SillyTavern, and proposes what your world should remember of it: new people and places, promises, what changed.")) return;
+  if (!file) return chooseChat();
+  if (file.size > MAX_FILE * 4) throw new Error("This chat is too large.");
+  const chat = readChat(await file.text(), file.name);
+  if (!chat) throw new Error("This is not a chat of SillyTavern in the JSONL format.");
+  await readWithAi(chat);
+}
+
+async function chooseChat() {
+  const input = h("input", { type: "file", accept: ".jsonl", hidden: true });
+  input.onchange = () => void attempt(async () => { const file = input.files?.[0]; if (file) await learnFromChat(file); });
+  await ask("Learn from a chat", "Close",
+    h("p", {}, `AI reads a chat that takes place in ${state.name}, and proposes what the world should remember of it. You accept, change or refuse each proposal.`),
+    h("p", {}, "In SillyTavern, open the menu at the bottom left, then Manage chat files. Next to the chat, click the icon to export it as JSONL."),
+    h("p", { className: "hint" }, "You can also drop the file on this page. Nothing is sent before you see how much."),
+    input, h("div", {}, h("button", { type: "button", onclick: () => input.click() }, "Choose a file…")));
+}
+
+const about = (n: number) => (n < 1000 ? n : Math.round(n / 100) * 100).toLocaleString();
+
+/** Says what goes to the provider, then reads the chat part by part. */
+async function readWithAi(chat: Chat) {
+  dismiss();
+  // Only what is read goes to the server: not the other versions of each message.
+  const look = (from?: number) => api<LearnView>("learn/look", { chat, from, language: language.value() });
+  const language = languageInput("Language of the proposals", state.language);
+  let view = await look();
+  const dialog = $<HTMLDialogElement>("dialog"), error = h("p", { className: "form-error", role: "alert" }), note = h("p", { role: "status" });
+  const from = h("input", { type: "number", min: "1", max: String(view.messages), value: String(Math.min(view.from, view.messages)) });
+  const size = h("p"), sent = h("pre"), read = h("button", { className: "primary push" }, "Read"), cancel = h("button", { type: "button" }, "Cancel");
+  let running: AbortController | undefined, isNew = view.parts.length > 0, added = 0;
+  const see = h("button", { type: "button", hidden: true, onclick: () => { close(); void attempt(async () => showProposals()); } }, "See the proposals");
+  const show = () => {
+    const busy = running !== undefined, total = view.parts.reduce((sum, p) => sum + p.tokens, 0);
+    size.textContent = !isNew ? "You already read this chat to its end. To read some of it again, choose from which message."
+      : `About ${about(total)} tokens will go to ${view.host}, in ${countOf(view.parts.length, "request")}, for the model ${view.model}. Its answers are added to that.`;
+    sent.textContent = view.first;
+    from.disabled = busy;
+    language.disable(busy);
+    read.disabled = busy || !isNew;
+    see.hidden = busy || !added;
+    cancel.textContent = busy ? "Stop" : added ? "Close" : "Cancel";
+  };
+  let timer = 0;
+  const again = () => {
+    clearTimeout(timer);
+    read.disabled = true;
+    timer = window.setTimeout(() => void attempt(async () => {
+      if (!from.checkValidity() || !dialog.contains(from)) return;
+      view = await look(from.valueAsNumber || undefined);
+      isNew = true;
+      show();
+    }), 400);
+  };
+  from.oninput = again;
+  language.element.addEventListener("change", again);
+  const close = () => { running?.abort(); dismiss = () => {}; dialog.close(); };
+  dismiss = close;
+  dialog.oncancel = (e) => { e.preventDefault(); if (running) running.abort(); else close(); };
+  cancel.onclick = () => { if (running) running.abort(); else close(); };
+  const start = async () => {
+    const mine = running = new AbortController(), parts = view.parts;
+    let cut = 0, done = 0;
+    error.textContent = "";
+    show();
+    try {
+      for (const part of parts) {
+        note.textContent = `Reading messages ${part.from} to ${part.to} of ${view.messages}…${parts.length > 1 ? ` Part ${done + 1} of ${parts.length}.` : ""}${added ? ` ${countOf(added, "proposal")} so far.` : ""}`;
+        const result = await api<{ added: number; cut: boolean }>("learn/read", { chat, from: part.from, to: part.to, language: language.value() }, mine.signal);
+        added += result.added;
+        cut += Number(result.cut);
+        done++;
+      }
+    } catch (e) {
+      if (!mine.signal.aborted) error.textContent = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message;
+    }
+    running = undefined;
+    if (!dialog.contains(note)) return; // another window took the place of this one
+    if (done === parts.length && added && !cut) { close(); return showProposals(); }
+    note.textContent = [done < parts.length ? `Read up to message ${done ? parts[done - 1]!.to : view.from - 1}. What was read is kept, and the next time starts after it.` : added ? "" : "Nothing lasting was found in these messages.",
+      cut ? "An answer was cut before its end: some facts can be missing." : "", added ? `${countOf(added, "proposal")} to look at.` : ""].filter(Boolean).join(" ");
+    if (done) { view = await look(); from.value = String(Math.min(view.from, view.messages)); isNew = view.parts.length > 0; }
+    show();
+  };
+  show();
+  const fresh = view.messages - view.readUpTo;
+  dialog.replaceChildren(h("form", { onsubmit: (e: Event) => { e.preventDefault(); if (!read.disabled) void attempt(start); } },
+    helpLink("chats.html"), h("h2", {}, `Learn from a chat: ${chat.name}`),
+    h("p", {}, `${countOf(view.messages, "message")}${view.others.length ? `, with ${listed(view.others.slice(0, 6))}` : ""}.${view.readUpTo && fresh ? ` You read it up to message ${view.readUpTo}: ${fresh} ${fresh === 1 ? "is" : "are"} new.` : ""}${view.hidden ? ` ${countOf(view.hidden, "more message")} hidden in SillyTavern ${view.hidden === 1 ? "is" : "are"} left out.` : ""}`),
+    view.bots.length > 0 && h("p", { className: "hint" }, `What concerns ${listed(view.bots)} is proposed for the bot, not for a card.`),
+    field("Read from message", from), language.element, size,
+    h("details", {}, h("summary", {}, "See what is sent first"), sent),
+    h("p", { className: "hint" }, "The text of the chat goes to your AI provider. Nothing is written in your world before you accept it."),
+    note, error,
+    h("div", { className: "actions" }, read, see, cancel)));
+  dialog.showModal();
+}
+
+/** The parts of a text around what changed. */
+const aroundChanges = (pieces: Piece[]) => pieces.map((p, i) => {
+  const { length } = p.text, first = i === 0, last = i === pieces.length - 1, KEEP = 160;
+  if (p.changed || length <= KEEP * (first || last ? 1 : 2) + 20) return p;
+  return { ...p, text: `${first ? "" : p.text.slice(0, KEEP).replace(/\S*$/, "")}…${last ? "" : p.text.slice(-KEEP).replace(/^\S*\s/, "")}` };
+});
+
+/** The proposals that wait for an answer. Each one is written, or put aside, as soon as it is answered. */
+async function showProposals(given?: Proposals) {
+  let now = given ?? await api<Proposals>("learn/proposals", {});
+  const list = h("div", { className: "proposals" }), forms = new Map<string, { version: string; element: HTMLElement }>();
+  // Enter in a field must not close the window.
+  list.onkeydown = (e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); };
+  const formOf = (p: ProposalView) => {
+    const version = `${p.kind}:${p.hash}`, known = forms.get(p.id);
+    if (known?.version === version) return known.element;
+    // The card changed: the comparison is made again, and what was typed stays.
+    const element = proposalForm(p, known?.element.querySelector("textarea")?.value, (next) => { now = next; render(); });
+    forms.set(p.id, { version, element });
+    return element;
+  };
+  const render = () => {
+    const world = now.open.filter((p) => !p.isYou), you = now.open.filter((p) => p.isYou), wasOpen = (name: string) => list.querySelector<HTMLDetailsElement>(`details.${name}`)?.open === true;
+    const [youOpen, refusedOpen] = [wasOpen("you"), wasOpen("refused")];
+    list.replaceChildren(...[
+      !now.open.length && h("p", { className: "empty" }, "Every proposal has its answer."),
+      ...world.map(formOf),
+      you.length > 0 && h("details", { className: "you", open: youOpen }, h("summary", {}, `About you: ${you.length}`),
+        h("p", { className: "hint" }, "These say something about {{user}}, the player. Accept them only if they stay true whoever you play."), ...you.map(formOf)),
+      now.refused.length > 0 && h("details", { className: "refused", open: refusedOpen }, h("summary", {}, `Refused: ${now.refused.length}. They are not proposed again`),
+        ...now.refused.map((p) => h("div", { className: "trashed" }, h("div", {}, p.name, h("small", {}, p.text)),
+          h("button", { type: "button", ariaLabel: `Put back the proposal for ${p.name}`, onclick: () => void attempt(async () => { now = await api<Proposals>("learn/refuse", { id: p.id, undo: true }); render(); }) }, "Put back")))),
+    ].filter((c) => c !== false));
+  };
+  render();
+  const answer = choose("Proposals from your chats", [{ label: "Close", value: false }, { label: "Read a chat…", value: true }],
+    h("p", { className: "hint" }, "Accept writes at once in the world. What you do not answer waits here: World menu, then Learn from a chat."), list);
+  const dialog = $<HTMLDialogElement>("dialog");
+  dialog.classList.add("wide");
+  const more = await answer;
+  dialog.classList.remove("wide");
+  if (more && await hasAi("Learn from a chat", "AI reads a chat of SillyTavern, and proposes what your world should remember of it.")) await chooseChat();
+}
+
+function proposalForm(p: ProposalView, typed: string | undefined, done: (next: Proposals) => void): HTMLElement {
+  const text = h("textarea", { rows: 3, value: typed ?? p.text, ariaLabel: `What to write for ${p.name}` }), error = h("p", { className: "form-error", role: "alert" });
+  const isNew = p.kind === "new", name = h("input", { value: p.name }), keys = h("input", { value: p.keys.join(", ") }), summary = h("input", { value: p.summary ?? "" });
+  const type = h("select", {}, ...SECTIONS.map((s) => h("option", { value: s.dir }, `${s.icon} ${s.tag.charAt(0).toUpperCase()}${s.tag.slice(1)}`)));
+  type.value = p.type;
+  const before = h("pre"), next = h("pre"), was = h("div", { className: "version" }, h("span", { className: "name" }, "Now"), before), marked = (pieces: Piece[]) => aroundChanges(pieces).map((x) => (x.changed ? h("mark", {}, x.text) : x.text));
+  const compare = () => {
+    const [left, right] = diffWords(p.before, placeFact(p.before, { ...(p as Fact), text: text.value }));
+    was.hidden = !left.some((x) => x.changed); // only an addition: there is nothing to compare
+    before.replaceChildren(...marked(left));
+    next.replaceChildren(...marked(right));
+  };
+  if (!isNew) { text.oninput = compare; compare(); }
+  const unsaved = () => (p.path !== undefined && drafts.has(p.path)) || (p.bot !== undefined && botDrafts.has(p.bot));
+  const act = (action: () => Promise<Proposals>) => async () => {
+    error.textContent = "";
+    buttons.forEach((b) => { b.disabled = true; });
+    try { done(await action()); }
+    catch (e) {
+      error.textContent = (e as Error).message;
+      if (e instanceof ApiError && e.status === 409) toast((e as Error).message), done(await api<Proposals>("learn/proposals", {}));
+    }
+    buttons.forEach((b) => { b.disabled = false; });
+  };
+  const accept = act(async () => {
+    if (unsaved()) throw new Error(`${p.name} has changes that are not saved. Close this window, save or revert them, and come back.`);
+    const result = await api<Proposals & { library?: BotSaved["library"] }>("learn/accept", { id: p.id, hash: p.hash, text: text.value, ...(isNew && { name: name.value, type: type.value, keys: splitKeys(keys.value), summary: summary.value }) });
+    await refresh();
+    const problem = result.library?.problem;
+    toast(problem ? `Written. Its image in the library could not be updated: ${problem}` : `Written: ${isNew ? name.value : p.name}`);
+    return result;
+  });
+  const refuse = act(() => api<Proposals>("learn/refuse", { id: p.id }));
+  const buttons = [h("button", { type: "button", className: "primary", ariaLabel: `Accept the proposal for ${p.name}`, onclick: () => void accept() }, "Accept"),
+    h("button", { type: "button", ariaLabel: `Refuse the proposal for ${p.name}`, onclick: () => void refuse() }, "Refuse")];
+  return h("section", { className: "proposal" },
+    h("h3", {}, p.name, h("span", { className: "badge" }, isNew ? "new card" : p.kind === "bot" ? "bot, in its description" : "change")),
+    isNew && h("div", { className: "row" }, field("Name", name), field("Type", type)),
+    text,
+    !isNew && h("div", { className: "versions" },
+      was, h("div", { className: "version" }, h("span", { className: "name" }, "After"), next)),
+    isNew && h("div", { className: "row" }, field("Keys, separated by commas", keys), field("Short description", summary)),
+    ...p.passages.map((q) => h("blockquote", {}, q.text, h("small", {}, `${q.name || "Someone"}, message ${q.message} of ${q.chat}`),
+      !q.isExact && h("span", { className: "warning" }, "⚠ The AI quoted words that are not in the chat. This is the start of the message it named: check that the fact is true."))),
+    !p.passages.length && h("p", { className: "warning" }, "⚠ The AI gave no passage of the chat for this. Check that it is true."),
+    error, h("div", { className: "actions" }, ...buttons));
 }
 
 const listed = (names: string[], and = "and") => names.length < 2 ? names.join() : `${names.slice(0, -1).join(", ")} ${and} ${names.at(-1)}`;
@@ -2950,12 +3157,13 @@ document.addEventListener("dragover", (e) => {
   $("editor").classList.toggle("dropping", hasFiles(e) && botForm !== undefined && tab === "bots" && !trashOpen && $("editor").contains(e.target as Node));
 });
 for (const type of ["dragleave", "drop"] as const) document.addEventListener(type, () => $("editor").classList.remove("dropping"));
-/** On the form of a bot, a file becomes its image. Anywhere else, it is a character to import. */
+/** On the form of a bot, a file becomes its image. Anywhere else, it is a character to import, or a chat to read. */
 document.addEventListener("drop", (e) => {
   const file = botForm?.file, dropped = e.dataTransfer?.files[0], isForm = worldOpen() && $("editor").contains(e.target as Node) && !libraryOpen && !document.body.classList.contains("in-settings");
   if (!dropped) return;
   if (libraryOpen && !document.body.classList.contains("in-settings") && /\.png$/i.test(dropped.name)) return void attempt(() => addToLibrary([...e.dataTransfer!.files].filter((f) => /\.png$/i.test(f.name))));
   if (isForm && file && tab === "bots" && !trashOpen) void attempt(() => setImage(file, dropped));
+  else if (/\.jsonl$/i.test(dropped.name)) void attempt(() => learnFromChat(dropped));
   else if (/\.(png|json)$/i.test(dropped.name)) void attempt(async () => { await importCharacter(dropped); });
 });
 

@@ -24,6 +24,7 @@ import { cardFromBot } from "./core/bot-cards.js";
 import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "./core/world-info.js";
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
 import { acceptGone, idProblems } from "./core/ids.js";
+import { acceptProposal, LearnStore, lookAtChat, proposals, readPart, refuseProposal } from "./core/learn.js";
 import { importJson } from "./core/import.js";
 import { lint } from "./core/lint.js";
 import { simulate } from "./core/sim.js";
@@ -46,6 +47,7 @@ const STATIC: Record<string, [file: string, type: string]> = {
   "/core/mentions.js": [join(LIB, "core", "mentions.js"), "text/javascript"],
   "/core/languages.js": [join(LIB, "core", "languages.js"), "text/javascript"],
   "/core/names.js": [join(LIB, "core", "names.js"), "text/javascript"],
+  "/core/chat.js": [join(LIB, "core", "chat.js"), "text/javascript"],
   "/core/world-info-format.js": [join(LIB, "core", "world-info-format.js"), "text/javascript"],
 };
 const { version } = JSON.parse(readFileSync(join(LIB, "..", "package.json"), "utf8")) as { version: string };
@@ -144,9 +146,9 @@ function refuse(req: IncomingMessage, res: ServerResponse, message: string) {
 }
 
 /** Where the settings of the tool are. */
-export interface Files { configFile: string; ai?: AiStore; publisher?: Publisher; folder?: LibraryFolder }
+export interface Files { configFile: string; ai?: AiStore; publisher?: Publisher; folder?: LibraryFolder; learnt?: LearnStore }
 
-export function createLoreServer(recent = new RecentWorlds(), startConfig: Config = DEFAULTS, { configFile, ai = new AiStore(), publisher = new Publisher(), folder = new LibraryFolder() }: Files = { configFile: "config.yaml" }) {
+export function createLoreServer(recent = new RecentWorlds(), startConfig: Config = DEFAULTS, { configFile, ai = new AiStore(), publisher = new Publisher(), folder = new LibraryFolder(), learnt = new LearnStore() }: Files = { configFile: "config.yaml" }) {
   const config = { ...startConfig };
   Universe.defaultMaxTokens = config.max_tokens;
   const useSigner = () => { publisher.signer = { name: config.git_name, email: config.git_email }; };
@@ -224,7 +226,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   const library = new Library(), onGit = new Library();
   let gitDates: Record<string, number> = {};
   /** A new world has nothing to do with the one that was in its folder before. */
-  const fresh = (root: string) => { publisher.forget(root); folder.forget(root); return { root }; };
+  const fresh = (root: string) => { publisher.forget(root); folder.forget(root); learnt.forget(root); return { root }; };
   /** The library follows a bot that is saved. The bot itself is saved in any case, so an error is only told. */
   const keepInLibrary = (u: Universe, bot: string): BotSaved["library"] => {
     try {
@@ -279,12 +281,27 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/library/remove": (b) => { folder.remove(b.file); return {}; },
     "/api/library/restore": (b) => folder.restore(b.item),
     "/api/library/empty-trash": () => { folder.emptyTrash(); return {}; },
-    "/api/world/erase": (b) => { for (const folder of Array.isArray(b.folders) ? b.folders : []) eraseWorld(folder, recent); return {}; },
+    "/api/world/erase": (b) => {
+      for (const deleted of Array.isArray(b.folders) ? b.folders : []) {
+        const from = recent.deleted().find((d) => d.folder === deleted)?.from;
+        eraseWorld(deleted, recent);
+        if (from && !new Universe(from).exists()) learnt.forget(from); // it quotes the chats of that world
+      }
+      return {};
+    },
     "/api/world/restore": (b) => ({ root: restoreWorld(b.folder, recent) }),
   };
   const worldActions: Record<string, (universe: Universe, b: any, signal: AbortSignal) => unknown> = {
     "/api/ai/context": (u, b) => aiContext(u, b),
     "/api/ai/suggest": (u, b, signal) => suggestText(u, ai.read(), b, signal),
+    "/api/learn/look": (u, b) => lookAtChat(u, learnt, ai.read(), b),
+    "/api/learn/read": (u, b, signal) => readPart(u, learnt, ai.read(), b, signal),
+    "/api/learn/proposals": (u) => proposals(u, learnt),
+    "/api/learn/accept": (u, b) => {
+      const { path, bot } = acceptProposal(u, learnt, b), library = bot && keepInLibrary(u, bot);
+      return { path, bot, ...(library && { library }), ...proposals(u, learnt) };
+    },
+    "/api/learn/refuse": (u, b) => { refuseProposal(u, learnt, String(b.id), b.undo === true); return proposals(u, learnt); },
     "/api/preview": preview,
     "/api/save": (u, b) => saveCard(u, b.path, b.hash, b.edit),
     "/api/move": (u, b) => moveCard(u, b.path, b.hash, b.to),

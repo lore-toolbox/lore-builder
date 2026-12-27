@@ -25,6 +25,7 @@ You already have a lorebook? Bring it from [JanitorAI](janitorai.md) or from [Si
 ## Then, if you want
 
 - [Write with AI](ai.md): describe an idea in one sentence, and get a draft of the card.
+- [Learn from a chat](chats.md): AI proposes what your world should remember of it.
 - [Share a world, or get one](share.md) that someone else made.
 - [Open it on your phone](devices.md), or on another computer at home.
 - [Something doesn't work?](help.md)

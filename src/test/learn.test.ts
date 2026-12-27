@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import type { AiSettings } from "../core/ai.js";
+import { listBots } from "../core/bots.js";
+import { placeFact, readChat } from "../core/chat.js";
+import { acceptProposal, LearnStore, lookAtChat, proposals, readPart, refuseProposal } from "../core/learn.js";
+import { Universe } from "../core/universe.js";
+
+const dir = mkdtempSync(join(tmpdir(), "lore-learn-")), demo = fileURLToPath(new URL("../../demo", import.meta.url));
+/** A provider that answers in turn, and keeps what it got. */
+let answers: string[] = [], got: { role: string; content: string }[][] = [];
+const provider: Server = createServer(async (req, res) => {
+  let text = "";
+  for await (const chunk of req) text += chunk;
+  got.push(JSON.parse(text).messages);
+  res.end(JSON.stringify({ choices: [{ message: { content: answers.shift() ?? "<none/>" }, finish_reason: "stop" }] }));
+});
+let settings: AiSettings;
+before(async () => {
+  await new Promise<void>((done) => provider.listen(0, "127.0.0.1", done));
+  settings = { provider: "other", url: `http://127.0.0.1:${(provider.address() as { port: number }).port}/v1`, key: "", model: "m" };
+});
+after(() => { provider.close(); provider.closeAllConnections(); rmSync(dir, { recursive: true, force: true }); });
+
+let count = 0;
+function fresh() {
+  const root = join(dir, `world-${++count}`);
+  cpSync(demo, root, { recursive: true });
+  answers = []; got = [];
+  return { universe: new Universe(root), store: new LearnStore(join(dir, `learned-${count}`)) };
+}
+
+type Line = [name: string, text: string, more?: object];
+const jsonl = (lines: Line[], id = "chat-1") => [JSON.stringify({ chat_metadata: { integrity: id }, user_name: "unused", character_name: "unused" }),
+  ...lines.map(([name, mes, more]) => JSON.stringify({ name, is_user: name === "Nell Ashby", is_system: false, mes, send_date: "2026-01-01", swipes: [mes, "another version"], ...more }))].join("\n");
+const LINES: Line[] = [
+  ["Odile Marsh", "\"Last ferry's gone. You'll want the spare room.\""],
+  ["Nell Ashby", "Thank you. I am Nell, a painter."],
+  ["Odile Marsh", "*She hands you a brass key.* \"The spare room is yours every winter, Nell. My word on it.\""],
+  ["Odile Marsh", "\"Tobias Wren tunes the bell buoys. He lost an ear to one of them.\""],
+];
+const chat = (lines = LINES, id?: string) => readChat(jsonl(lines, id), "Odile - evening.jsonl")!;
+const fact = (parts: Record<string, string | number>) => `<fact>\n${Object.entries(parts).map(([k, v]) => `<${k}>${v}</${k}>`).join("\n")}\n</fact>`;
+const NEW = fact({ entry: "Tobias Wren", type: "character", text: "Tobias Wren tunes the bell buoys, and lost an ear to one of them.", short: "tunes the bell buoys", keys: "Tobias, buoy tuner, boat", message: 4, quote: "Tobias Wren tunes the bell buoys." });
+
+test("a chat of SillyTavern is read without its hidden messages", () => {
+  const read = chat([...LINES, ["Odile Marsh", "An old one", { is_system: true }], ["System", "", { is_system: true }]]);
+  assert.deepEqual([read.name, read.id, read.messages.length, read.hidden], ["Odile - evening", "chat-1", 4, 1]);
+  assert.deepEqual(read.messages[1], { name: "Nell Ashby", isUser: true, text: "Thank you. I am Nell, a painter." });
+  for (const other of ["", "Odile: Hello\n\nNell: Hi", "[{\"name\":\"x\"}]", "{\"entries\":{}}"]) assert.equal(readChat(other), undefined);
+});
+
+test("a fact goes where it belongs, and nothing else changes", () => {
+  assert.equal(placeFact("She has a cat.\nShe is 61.", { text: "She has two cats.", replaces: "She  has a cat." }), "She has two cats.\nShe is 61.");
+  assert.equal(placeFact("One.", { text: "Two.", replaces: "Not there" }), "One.\n\nTwo.");
+  assert.equal(placeFact("## Identity\nA keeper.\n\n## Ties\n- Bram\n\n## Other\nx", { text: "Ines", section: "ties" }), "## Identity\nA keeper.\n\n## Ties\n- Bram\n- Ines\n\n## Other\nx");
+  assert.equal(placeFact("## Identity\nA keeper.", { text: "Knows Bram.", section: "Ties" }), "## Identity\nA keeper.\n\n## Ties\nKnows Bram.");
+  assert.equal(placeFact("A harbor.\n\nPlaces:\n{{children}}", { text: "It smells of tar." }), "A harbor.\n\nIt smells of tar.\n\nPlaces:\n{{children}}");
+  assert.equal(placeFact("", { text: "First." }), "First.");
+  assert.equal(placeFact("Costs $5.", { text: "Costs $& now.", replaces: "Costs $5." }), "Costs $& now.");
+});
+
+test("before anything is sent, one sees how much, and to whom", () => {
+  const { universe, store } = fresh(), long = Array.from({ length: 40 }, (_, i): Line => ["Odile Marsh", `${i} ${"word ".repeat(400)}`]);
+  const view = lookAtChat(universe, store, settings, { chat: chat([...LINES, ...long]) });
+  assert.deepEqual([view.messages, view.readUpTo, view.from, view.you, view.bots, view.model], [44, 0, 1, ["Nell Ashby"], ["Odile Marsh"], "m"]);
+  assert.equal(view.parts[0]!.from, 1);
+  assert.equal(view.parts.at(-1)!.to, 44);
+  assert.ok(view.parts.length > 1 && view.parts.every((p, i) => i === 0 || p.from === view.parts[i - 1]!.to + 1));
+  assert.ok(view.parts.every((p) => p.tokens > 100 && p.tokens < 12000));
+  assert.match(view.first, /\[2\] \{\{user\}\}: Thank you/);
+  assert.equal(got.length, 0);
+});
+
+test("a chat gives proposals, and only what is accepted is written", async () => {
+  const { universe, store } = fresh(), paths = universe.paths();
+  answers = [[NEW,
+    fact({ entry: "Odile Marsh", text: "Odile promised Nell the spare room every winter.", message: 3, quote: "The spare room is yours every winter, Nell." }),
+    fact({ entry: "odile marsh", text: "She has a second lamp hidden in the cellar.", message: 1, quote: "words that nobody said" }),
+    fact({ entry: "Harbor", text: "Its bell buoys are tuned by hand.", message: 99, quote: "never said either" }),
+    fact({ entry: "Nell Ashby", type: "character", text: "Nell is a painter.", message: 2, quote: "I am Nell" }),
+    fact({ entry: "{{user}}", text: "A painter." })].join("\n")];
+  const request = { chat: chat(), from: 1, to: 4 };
+  assert.deepEqual(await readPart(universe, store, settings, request), { added: 4, cut: false });
+  assert.deepEqual(universe.paths(), paths);
+  const { open } = proposals(universe, store), [wren, promise, lamp, harbor] = open as [typeof open[0], typeof open[0], typeof open[0], typeof open[0]];
+  assert.deepEqual([wren.kind, wren.type, wren.summary], ["new", "characters", "tunes the bell buoys"]);
+  assert.deepEqual(wren.keys, ["Tobias Wren", "Tobias", "buoy tuner"]); // "boat" is too common in this world
+  assert.deepEqual([wren.passages[0]!.message, wren.passages[0]!.isExact, wren.isYou], [4, true, false]);
+  // What is about the character goes to its bot, and the persona is not named.
+  assert.deepEqual([promise.kind, promise.bot, promise.isYou, promise.text], ["bot", "odile-marsh.yaml", true, "Odile promised {{user}} the spare room every winter."]);
+  assert.deepEqual([lamp.passages[0]!.isExact, lamp.passages[0]!.message, harbor.passages.length, harbor.kind], [false, 1, 0, "card"]);
+
+  const made = acceptProposal(universe, store, { id: wren.id, text: "Tobias tunes the buoys.", name: "Tobias Wren", type: "characters", keys: ["Tobias Wren", "Tobias"], summary: "a tuner" });
+  const card = universe.loadAll().find((c) => c.rel === made.path)!;
+  assert.deepEqual([card.rel, card.body, card.keys, card.summary], ["characters/tobias-wren.md", "Tobias tunes the buoys.", ["Tobias Wren", "Tobias"], "a tuner"]);
+
+  const own = readFileSync(universe.file("characters/odile-marsh.md"), "utf8");
+  acceptProposal(universe, store, { id: lamp.id, text: lamp.text, hash: lamp.hash });
+  assert.ok(String(listBots(universe).bots[0]!.fields.description).endsWith("mostly over tea.\n\nShe has a second lamp hidden in the cellar."));
+  assert.equal(readFileSync(universe.file("characters/odile-marsh.md"), "utf8"), own);
+  // The bot changed since this one was shown.
+  assert.throws(() => acceptProposal(universe, store, { id: promise.id, text: promise.text, hash: promise.hash }), /changed in the meantime/);
+
+  acceptProposal(universe, store, { id: harbor.id, text: harbor.text, hash: harbor.hash });
+  assert.match(universe.read("locations/harbor.md"), /Its bell buoys are tuned by hand\./);
+  assert.match(universe.read("locations/harbor.md"), /\{\{children/);
+  assert.throws(() => acceptProposal(universe, store, { id: harbor.id, text: "x" }), /already answered/);
+  assert.equal(proposals(universe, store).open.length, 1);
+});
+
+test("what was refused does not come back, and can be taken back", async () => {
+  const { universe, store } = fresh();
+  answers = [NEW, NEW.replace("lost an ear to one of them", "lost one ear to one of them")];
+  await readPart(universe, store, settings, { chat: chat(), from: 1, to: 4 });
+  const [wren] = proposals(universe, store).open;
+  refuseProposal(universe, store, wren!.id);
+  assert.equal((await readPart(universe, store, settings, { chat: chat(), from: 1, to: 4 })).added, 0);
+  assert.match(got[1]![1]!.content, /Refused by the author\.[^\n]*\n- Tobias Wren: Tobias Wren tunes/);
+  refuseProposal(universe, store, wren!.id, true);
+  const now = proposals(universe, store);
+  assert.deepEqual([now.open.length, now.refused.length], [1, 0]);
+});
+
+test("the next reading starts after the last one, also in a branch of the chat", async () => {
+  const { universe, store } = fresh(), more: Line[] = [["Nell Ashby", "And the bells?"], ["Odile Marsh", "Tobias drinks here on Sundays."]], look = (c = chat()) => lookAtChat(universe, store, settings, { chat: c });
+  answers = [NEW, fact({ entry: "Tobias Wren", type: "character", text: "He drinks at the lighthouse on Sundays.", message: 6, quote: "drinks here on Sundays" })];
+  await readPart(universe, store, settings, { chat: chat(), from: 1, to: 4 });
+  assert.deepEqual([look().readUpTo, look().parts], [4, []]);
+  for (const id of ["chat-1", "a-branch"]) {
+    const view = look(chat([...LINES, ...more], id));
+    assert.deepEqual([view.readUpTo, view.from, view.parts.map((p) => [p.from, p.to])], [4, 5, [[5, 6]]]);
+  }
+  assert.equal(look(chat([["Odile Marsh", "Another chat"]], "other")).readUpTo, 0);
+  // The end of what was read was edited since.
+  assert.equal(look(chat([...LINES.slice(0, 3), ["Odile Marsh", "Edited"], ...more])).readUpTo, 4);
+  await readPart(universe, store, settings, { chat: chat([...LINES, ...more]), from: 5, to: 6 });
+  assert.match(got[1]![1]!.content, /<before>\n\[3\] Odile Marsh: [\s\S]*<chat>\n\[5\] \{\{user\}\}: And the bells\?/);
+  // More on a new card that still waits goes with it.
+  const { open } = proposals(universe, store);
+  assert.deepEqual([open.length, open[0]!.passages.map((p) => p.message)], [1, [4, 6]]);
+  assert.match(open[0]!.text, /one of them\.\n\nHe drinks/);
+});
+
+test("an answer in another form is an error, and that part is not counted as read", async () => {
+  const { universe, store } = fresh();
+  answers = ["Once upon a time…"];
+  await assert.rejects(readPart(universe, store, settings, { chat: chat(), from: 1, to: 4 }), /not read/);
+  assert.equal(lookAtChat(universe, store, settings, { chat: chat() }).readUpTo, 0);
+  await assert.rejects(readPart(universe, store, settings, { chat: chat(), from: 3, to: 9 }), /not in the chat/);
+});
