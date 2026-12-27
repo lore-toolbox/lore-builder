@@ -9,7 +9,7 @@ import { imagePath, listBots } from "./bots.js";
 import { type Card, DEFAULTS, LoreError, type Meta, sameValue, tokens } from "./card.js";
 import { isOn, ordered, toJson } from "./export.js";
 import { lint, type Problem } from "./lint.js";
-import { folderName, sillyTavernFile } from "./names.js";
+import { botFile, sillyTavernFile } from "./names.js";
 import { noImage } from "./no-image.js";
 import { withCharacter } from "./png.js";
 import { EXTENSION, sealOf, shareWorld } from "./shared-world.js";
@@ -142,7 +142,7 @@ export function exportBot(universe: Universe, file: string, withLorebook: boolea
   if (!bot) throw new LoreError(`${file} is no longer there, or cannot be read.`);
   const lorebook = withLorebook ? worldInfo(universe, chain, ownCard, withOff) : undefined;
   const result: BotExport = {
-    fileName: `${folderName(bot.name) || "bot"}.json`, count: lorebook?.count ?? 0, disabled: lorebook?.disabled ?? 0,
+    fileName: `${botFile(bot.name, universe.name)}.json`, count: lorebook?.count ?? 0, disabled: lorebook?.disabled ?? 0,
     tokens: lorebook?.tokens ?? 0, errors: lorebook?.errors ?? [], notKept: lorebook?.notKept ?? [],
     pronouns: [
       // Not the notes of the creator, which the model does not get.

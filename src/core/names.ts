@@ -4,8 +4,8 @@ export function folderName(name: string): string {
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(clean) ? `${clean}_` : clean;
 }
 
-/** The image of a bot in a library, where every world is together. */
-export const libraryFile = (world: string, bot: string) => `${folderName(`${folderName(world)} - ${folderName(bot)}`).slice(0, 120).trim() || "world"}.png`;
+/** The file of a bot, in the library or downloaded: the same bot can be in several worlds. */
+export const botFile = (bot: string, world: string) => `${folderName(folderName(bot).slice(0, 80)) || "bot"} - ${folderName(folderName(world).slice(0, 80)) || "world"}`;
 
 /**
  * The files downloaded for a world. Each says where it goes: SillyTavern imports a JanitorAI file without any error,

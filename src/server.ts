@@ -19,7 +19,6 @@ import { downloadWorld } from "./core/download.js";
 import { GitError } from "./core/git.js";
 import { Library } from "./core/library.js";
 import { LibraryFolder } from "./core/library-folder.js";
-import { libraryFile } from "./core/names.js";
 import { type LibraryFile, Publisher } from "./core/publish.js";
 import { cardFromBot } from "./core/bot-cards.js";
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
@@ -130,7 +129,7 @@ function worldOf(encoded: unknown): Universe {
 function libraryFileOf(universe: Universe, file: string, withOff: boolean): LibraryFile {
   const { json, png, errors } = exportBot(universe, file, true, false, ownCardOf(universe, file), withOff);
   if (!json || !png) throw new LoreError(`Correct this first: ${errors.map((e) => `${e.path}: ${e.message}`).join(", ")}`);
-  return { bot: file, name: libraryFile(universe.name, png.fileName.replace(/\.png$/, "")), image: Buffer.from(png.data, "base64") };
+  return { bot: file, name: png.fileName, image: Buffer.from(png.data, "base64") };
 }
 
 const characterOf = ({ data }: { data?: unknown }) => readCharacter(Buffer.from(typeof data === "string" ? data : "", "base64"));

@@ -39,6 +39,7 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 *From version 0.5.* Your library is a folder of images on your computer: **Library**, next to your worlds. You need no account, and nothing is sent.
 
 - **Your bots go there when you save them.** The new version takes the place of the former one. When you change the cards of the world, the images follow the next time you open the library.
+- **The name of a file** is the one of the bot, then the one of its world: `Odile Marsh - Saltmere.png`. If you rename one of them, the file follows.
 - **For a bot that you already have**, open it in the **Bots** tab, and click **Save to library**.
 - **Add an image that someone sent you**: open **My library…**, in the **Library** menu, and drop the PNG on the page. You can also put it in the folder yourself.
 - **See what is inside** an image, or import it: click it.
@@ -69,6 +70,8 @@ Create an empty repo for your library. In Lore Builder, open **File**, **Setting
 When you remove an image that is on git, a box lets you take it off git too. It is not ticked for you.
 
 > **In a public library, anyone can read everything inside an image**, and it stays in the history of the repo, even after you take it off. Only publish an image that you have the right to share.
+
+The images that version 0.4 published have the two names the other way round. They get the new name on git at their next **↑ Update**.
 
 **In version 0.4**, there is no folder: **Publish to library…**, on a bot, sends its image straight to the repo, and **My library…** shows what is there.
 

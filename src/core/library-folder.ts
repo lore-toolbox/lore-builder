@@ -107,8 +107,8 @@ export class LibraryFolder {
     const file = former && former.id === last?.id && former.path !== last.file ? former.path : this.freeName(name, former?.path);
     const kind = !former ? "added" : former.id === id && former.path === file ? "same" : "changed";
     if (kind !== "same") {
+      if (former && former.path !== file) renameSync(join(this.root, former.path), join(this.root, file));
       writeAtomic(join(this.root, file), image);
-      if (former && !same(former.path, file)) rmSync(join(this.root, former.path), { force: true });
     }
     this.write({ ...known, saved: { ...known.saved, [universe.root]: { ...known.saved[universe.root], [bot]: { file, id, ...(withOff && { withOff }) } } } });
     return { file, kind };
