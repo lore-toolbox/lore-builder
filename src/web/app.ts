@@ -3172,21 +3172,25 @@ async function worldCheckup() {
   if (state.ai.ready) try { plan = await api<ConflictPlan>("checkup/plan", {}); } catch (e) { planError = (e as Error).message; }
   const body = h("div", { className: "checkup" }), status = h("p", { role: "status" }), error = h("p", { className: "form-error", role: "alert" });
   const go = (place: Source) => { dismiss(); if (place.bot) selectBot(place.bot); else if (place.path) select(place.path); };
-  const link = (place: Source) => h("button", { type: "button", className: "link", onclick: () => go(place) }, place.name);
+  const link = (place: Source) => h("button", { type: "button", className: "link", onclick: () => go(place) }, place.bot ? `${place.name} (bot)` : place.name);
   const links = (places: Source[]) => places.slice(0, 5).flatMap((p, i) => [i ? ", " : "", link(p)]).concat(places.length > 5 ? [` and ${places.length - 5} more`] : []);
   const update = (path: string, sent: unknown) => () => void attempt(async () => { now = await api<Checkup>(path, sent); render(); });
   const made = new Map<string, string>();
-  const nameRow = ({ name, count, places, excerpt }: Checkup["names"][number]) => {
-    const type = h("select", { ariaLabel: `Type of ${name}` }, ...SECTIONS.map((s) => h("option", { value: s.dir }, `${s.icon} ${typeName(s.tag)}`)));
+  const nameRow = ({ name, count, places, excerpt, type: likely }: Checkup["names"][number]) => {
+    const type = h("select", { ariaLabel: `Type of ${name}`, onchange: () => ready() }, h("option", { value: "" }, "Choose a type…"), ...SECTIONS.map((s) => h("option", { value: s.dir }, `${s.icon} ${typeName(s.tag)}`)));
+    type.value = likely ?? "";
+    const create = h("button", { type: "button", ariaLabel: `Create a card for ${name}`, onclick: () => void attempt(async () => {
+      const { path } = await api<{ path: string }>("create", { name, to: type.value } satisfies NewCard);
+      made.set(name, path);
+      now = await api<Checkup>("checkup", {});
+      await refresh();
+      render();
+    }) }, "Create a card");
+    const ready = () => { create.disabled = !type.value; create.title = type.value ? "" : "Choose its type first"; };
+    ready();
     return h("div", { className: "trashed" },
       h("div", {}, name, h("small", {}, `${count} times, in `, ...links(places)), h("small", {}, excerpt)),
-      type, h("button", { type: "button", ariaLabel: `Create a card for ${name}`, onclick: () => void attempt(async () => {
-        const { path } = await api<{ path: string }>("create", { name, to: type.value } satisfies NewCard);
-        made.set(name, path);
-        now = await api<Checkup>("checkup", {});
-        await refresh();
-        render();
-      }) }, "Create a card"),
+      type, create,
       h("button", { type: "button", ariaLabel: `Hide ${name}`, title: "It does not come back", onclick: update("checkup/hide", { kind: "names", name }) }, "Hide"));
   };
   const compare = async () => {

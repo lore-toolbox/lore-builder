@@ -9,13 +9,13 @@ import { findPassage } from "./chat.js";
 import { isOn, render } from "./export.js";
 import type { Conflict, LearnStore } from "./learn.js";
 import { mentionFinder } from "./mentions.js";
-import { isOfType, LIST } from "./sections.js";
+import { CHARACTERS, isOfType, LIST, LOCATIONS } from "./sections.js";
 import { matches } from "./sim.js";
 import { type Universe, writeAtomic } from "./universe.js";
 
 /** A card or a bot, as a place where something is written. */
 export interface Source { path?: string; bot?: string; name: string }
-export interface UnknownName { name: string; count: number; places: Source[]; /** Around its first use. */ excerpt: string }
+export interface UnknownName { name: string; count: number; places: Source[]; /** Around its first use. */ excerpt: string; /** The folder of its likely section, when the texts make it clear. */ type?: string }
 export interface HardToTrigger { path: string; name: string; never: boolean; why: string }
 export interface ConflictView { id: string; why: string; sides: [Source & { quote: string }, Source & { quote: string }] }
 export interface Checkup {
@@ -48,6 +48,20 @@ const WORD = "\\p{Lu}[\\p{L}\\p{M}\\p{N}]*(?:[’'-][\\p{L}\\p{M}\\p{N}]{2,})*";
 const NAME = new RegExp(`(?<![\\p{L}\\p{N}_])${WORD}(?:[ \\t]+(?:${LINK}[ \\t]+){0,2}${WORD})*`, "gu");
 const MANY = 0.25, TIMES = 3, PLACES = 2, MAX_NAMES = 60;
 
+/** Several words that are all in capitals: a sign or a shout. A single one can be an acronym. */
+const isShouted = (words: string) => /\s/.test(words) && !/\p{Ll}/u.test(words);
+
+const PLACE = "province|region|county|district|city|town|village|hamlet|island|port|street|road|square|valley|river|lake|forest|mountains?|région|canton|commune|ville|île|rue|route|place|quartier|vallée|rivière|lac|forêt|bois";
+/** What comes right before the name of a place, or of a person. In English and in French. */
+const BEFORE_PLACE = new RegExp(`(?<!\\p{L})(?:(?:${PLACE})(?:\\s+(?:of|de|du|des|d))?|near|close to|outskirts of|(?:north|south|east|west) of|(?:live[sd]?|living|born|arrived?) in|près de|(?:nord|sud|est|ouest) de|(?:habit\\p{L}+|née?|arriv\\p{L}+) à)(?:\\s+(?:the|la|le|les)|\\s+l)?[\\s’']+$`, "iu");
+const BEFORE_PERSON = /(?<!\p{L})(?:mr|mrs|ms|dr|miss|captain|doctor|uncle|aunt|(?:brother|sister|father|mother|son|daughter|husband|wife|friend|named|called)|monsieur|madame|mademoiselle|docteur|capitaine|oncle|tante|frère|sœur|père|mère|fils|fille|mari|ami|amie)[.,]?\s+$/iu;
+const AFTER_PERSON = /^(?:,?\s+(?:who|says|said|asks|asked|smiles|laughs|qui|dit|demande|sourit)(?!\p{L}))/iu;
+const PLACE_NAME = new RegExp(`^(?:${PLACE})\\s|\\s(?:${PLACE})$`, "iu");
+function kindOf(name: string, before: string, after: string): string | undefined {
+  if (BEFORE_PERSON.test(before) || AFTER_PERSON.test(after)) return CHARACTERS;
+  return BEFORE_PLACE.test(before) || PLACE_NAME.test(name) ? LOCATIONS : undefined;
+}
+
 /** Whether what comes before is the start of a sentence, a line or a quote, where any word has a capital. */
 const startsSentence = (before: string) => /(?:^|[.!?…:;"“”«»‘(\[*_>\n–—-])\s*$/.test(before);
 
@@ -62,22 +76,24 @@ function unknownNames(sources: Written[], cards: Card[], bots: string[], worldNa
   const all = sources.map((s) => s.text.replace(/^#.*$/gm, "")).join("\n"), letters = all.match(/\p{L}/gu)?.length ?? 0;
   if (letters && (all.match(/\p{Lu}|\p{Ll}/gu)?.length ?? 0) < letters / 2) return { names: [], script: "no capitals" };
   const lower = new Set(all.match(/(?<![\p{L}\p{N}_])\p{Ll}[\p{L}\p{M}]*/gu) ?? []);
-  const found = new Map<string, { count: number; sure: boolean; places: Source[]; excerpt: string }>();
+  const found = new Map<string, { count: number; sure: boolean; places: Source[]; excerpt: string; kinds: Set<string> }>();
   let inside = 0, capitals = 0;
   for (const { place, text } of sources) {
     for (const line of text.split("\n")) {
       if (/^\s*#/.test(line)) continue;
       for (const m of line.matchAll(/[\p{L}\p{M}'’-]{3,}/gu)) if (!startsSentence(line.slice(0, m.index))) { inside++; if (/^\p{Lu}/u.test(m[0])) capitals++; }
       for (const m of line.matchAll(NAME)) {
+        if (isShouted(m[0])) continue;
         let name = m[0].replace(/[’']s$/, ""), at = m.index, first = startsSentence(line.slice(0, at));
         // At the start of a sentence, a first word that is also an everyday word is not part of the name: "The Drowned Bell".
         for (let w; first && (w = /^(\S+)[ \t]+/.exec(name)) && lower.has(low(w[1]!));) { name = name.slice(w[0].length); at += w[0].length; first = false; }
         name = name.replace(new RegExp(`^(?:${LINK}[ \\t]+)+`, "u"), "");
         if (name.length < 3 || (first && !/\s/.test(name) && lower.has(low(name))) || COMMON.has(low(name))) continue;
-        const known = found.get(name) ?? { count: 0, sure: false, places: [], excerpt: "" };
+        const known = found.get(name) ?? { count: 0, sure: false, places: [], excerpt: "", kinds: new Set<string>() }, kind = kindOf(name, line.slice(0, at), line.slice(at + name.length));
         known.count++;
         known.sure ||= !first;
         if (!known.places.some((p) => p.path === place.path && p.bot === place.bot)) known.places.push(place);
+        if (kind) known.kinds.add(kind);
         known.excerpt ||= around(line, at, at + name.length);
         found.set(name, known);
       }
@@ -94,12 +110,13 @@ function unknownNames(sources: Written[], cards: Card[], bots: string[], worldNa
     const longer = names.filter((o) => o !== n && o.name.length > n.name.length && whole(o.name, n.name));
     if (longer.length !== 1) continue;
     longer[0]!.count += n.count;
+    for (const kind of n.kinds) longer[0]!.kinds.add(kind);
     longer[0]!.places.push(...n.places.filter((p) => !longer[0]!.places.some((q) => q.path === p.path && q.bot === p.bot)));
     names = names.filter((o) => o !== n);
   }
   return {
     names: names.filter((n) => n.count >= TIMES || n.places.length >= PLACES).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-      .slice(0, MAX_NAMES).map(({ name, count, places, excerpt }) => ({ name, count, places, excerpt })),
+      .slice(0, MAX_NAMES).map(({ name, count, places, excerpt, kinds: [type, other] }) => ({ name, count, places, excerpt, ...(type && !other && { type }) })),
     ...(script && { script }),
   };
 }

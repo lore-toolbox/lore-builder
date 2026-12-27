@@ -47,6 +47,19 @@ test("a name that comes back without a card is found, and an everyday word is no
   assert.match(names()[1]!.excerpt, /kept by Tobias Wren/);
 });
 
+test("a sign in capitals is not a name, but an acronym can be", () => {
+  const { names } = fresh([["A", "A sign says DO NOT RING. The boats belong to the SLB now."], ["B", "Under DO NOT RING, someone from the SLB wrote a word. On dit « NE PAS SONNER » ici."], ["C", "Le panneau « NE PAS SONNER » est vieux."]]);
+  assert.deepEqual(names().map((n) => n.name), ["SLB"]);
+});
+
+test("the type of a name is only guessed when the texts make it clear", () => {
+  const { names } = fresh([
+    ["A", "The road goes near Cold Ferry. He asked his brother Tobias Wren. They speak of Vessel, and of Gant. Une ferme près de Morlaville, province de Quenast."],
+    ["B", "A house in Cold Ferry. She likes Tobias Wren. They fear Vessel. We went near Gant, and to her friend Gant. Il connaît Morlaville et la province de Quenast."],
+  ]);
+  assert.deepEqual(Object.fromEntries(names().map((n) => [n.name, n.type])), { "Cold Ferry": "locations", "Tobias Wren": "characters", Vessel: undefined, Gant: undefined, Morlaville: "locations", Quenast: "locations" });
+});
+
 test("a language without capitals, or with many, is told", () => {
   const no = fresh(Array.from({ length: 8 }, (_, i): [string, string] => [`c${i}`, "灯台守は霧の夜に鐘を鳴らす。".repeat(40)]));
   assert.equal(checkUp(no.universe, no.store).script, "no capitals");

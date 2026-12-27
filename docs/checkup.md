@@ -14,7 +14,7 @@ It only reports. Nothing in your cards changes.
 
 ## Names without a card
 
-A name that comes back in your texts, and that no card is about. Click **Create a card** to make an empty one, or **Hide** if it does not need one.
+A name that comes back in your texts, and that no card is about. Choose its type and click **Create a card** to make an empty one, or **Hide** if it does not need one. The type is already chosen when the texts make it clear, as in *near Cold Ferry*.
 
 Names are found by their capital letter. In a language that gives a capital to every noun, such as German, only names of several words are shown. In a language without capitals, such as Japanese, this part does not work.
 
