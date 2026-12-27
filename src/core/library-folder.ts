@@ -15,7 +15,7 @@ import { defaultFolder } from "./worlds.js";
 const TRASH = ".trash";
 
 /** `path` is the name of its file. */
-export interface StoredImage extends LibraryImage { id: string; /** Whether it was saved from a world of this computer, or copied from the repo, and not changed since. */ isOurs: boolean; /** When its file last changed, in milliseconds. */ updatedAt: number; /** The library that it was downloaded from. */ origin?: Origin }
+export interface StoredImage extends LibraryImage { id: string; /** Whether it was saved from a world of this computer, or copied from the repo, and not changed since. */ isOurs: boolean; /** When its file last changed, in milliseconds. */ updatedAt: number; /** The library that it was downloaded from. */ origin?: Origin; /** The name of the folder of its world, if that world is on this computer. */ worldFolder?: string }
 /** Where an image was downloaded from: the address of a library, and its path there. */
 export interface Origin { link: string; path: string }
 /** What is here of an image of another library. `isOld`: another version of it. */
@@ -66,12 +66,14 @@ export class LibraryFolder {
   /** The images that have a character. `others` are the files that have none, or cannot be read. */
   list(): { images: StoredImage[]; others: string[]; identified: Identified[] } {
     const known = this.known(), ours = new Set([...known.fromGit, ...Object.values(known.saved).flatMap((bots) => Object.values(bots)).map((s) => s.id)]);
+    const worldOf = new Map(Object.entries(known.saved).flatMap(([root, bots]) => Object.values(bots).map((s) => [`${s.file}/${s.id}`, basename(root)] as const)));
     const images: StoredImage[] = [], others: string[] = [], identified: Identified[] = [];
     for (const file of this.files()) {
       let found: ReturnType<LibraryFolder["look"]>;
       try { found = this.look(file); } catch { /* it went away, or cannot be read */ }
       if (!found) { others.push(file); continue; }
-      images.push({ ...found.image, id: found.id, isOurs: ours.has(found.id), updatedAt: found.updatedAt, ...(!ours.has(found.id) && known.origins[found.id] && { origin: known.origins[found.id]! }) });
+      const worldFolder = worldOf.get(`${file}/${found.id}`);
+      images.push({ ...found.image, id: found.id, isOurs: ours.has(found.id), updatedAt: found.updatedAt, ...(worldFolder !== undefined && { worldFolder }), ...(!ours.has(found.id) && known.origins[found.id] && { origin: known.origins[found.id]! }) });
       identified.push({ path: file, id: found.id, key: found.key, isOurs: ours.has(found.id) });
     }
     return { images, others, identified };

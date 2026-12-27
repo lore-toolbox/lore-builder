@@ -2124,21 +2124,29 @@ function renderGuest({ known, view, error }: NonNullable<typeof guest>) {
 
 function renderShelf({ images, others, trashed, repo, isHere, folder, libraries }: LibraryPage) {
   const git = repo ? shelfGit : undefined, away = git?.others.images ?? [], tool = imageTool;
-  const tiles = [
-    ...images.map((image) => {
-      const there = git?.images[image.path], name = fileTitle(image.path);
-      const { origin } = image, from = origin && (libraries.find((l) => l.link === origin.link)?.name ?? origin.link.replace("https://github.com/", "")), news = shelfNews[image.path];
-      return imageTile(image, { picture: pictureAt(storedUrl(image)), status: `Last updated on ${dateAndTime(image.updatedAt)}`, note: from === undefined ? "" : `From ${from}`, look: () => lookInside(storedUrl(image)) },
-        news && tool("↑ New version", `${name}: its library has a new version. The one here goes to the trash can`, () => downloadImage(news.link, news.id, news.path, true), "changed"),
-        git && (!there ? image.isOurs ? tool("+ Publish", `${name}: not on git. Publish it`, () => publishImage(image)) : !news && tool("Publish…", `${name}: it does not come from your worlds. Publish it anyway`, () => publishImage(image), "quiet")
-          : there.isSame ? tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
-          : tool("↑ Update", `${name}: the one on git is not up to date. Publish it again`, () => publishImage(image), "changed")),
-        tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
-    }),
-    ...away.map((image) => imageTile(image, { picture: pictureAt(remoteUrl(git!.others.id, image)), isAway: true, note: "Only on git", status: image.publishedAt === undefined ? "" : `Published on ${dateAndTime(image.publishedAt)}`, look: () => lookInside(remoteUrl(git!.others.id, image)) },
+  const mine = images.filter((i) => i.isOurs), added = images.filter((i) => !i.isOurs);
+  /** What tells an image from another one of the same bot and world, in the same group. */
+  const difference = (image: Stored, group: Stored[]) => {
+    const twins = group.filter((i) => i !== image && i.name === image.name && i.world === image.world), { worldFolder, updatedAt } = image;
+    return !twins.length ? "" : worldFolder !== undefined && !twins.some((i) => i.worldFolder === worldFolder) ? `World in the folder “${worldFolder}”` : `Updated ${dateAndTime(updatedAt)}`;
+  };
+  const tilesOf = (group: Stored[]) => group.map((image) => {
+    const there = git?.images[image.path], name = fileTitle(image.path);
+    const { origin } = image, from = origin && (libraries.find((l) => l.link === origin.link)?.name ?? origin.link.replace("https://github.com/", "")), news = shelfNews[image.path];
+    return imageTile(image, { picture: pictureAt(storedUrl(image)), status: `Last updated on ${dateAndTime(image.updatedAt)}`, note: [from !== undefined && `From ${from}`, difference(image, group)].filter(Boolean).join(" · "), look: () => lookInside(storedUrl(image)) },
+      news && tool("↑ New version", `${name}: its library has a new version. The one here goes to the trash can`, () => downloadImage(news.link, news.id, news.path, true), "changed"),
+      git && (!there ? image.isOurs ? tool("+ Publish", `${name}: not on git. Publish it`, () => publishImage(image)) : !origin && tool("Publish…", `${name}: it does not come from your worlds. Publish it anyway`, () => publishImage(image), "quiet")
+        : there.isSame ? tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
+        : tool("↑ Update", `${name}: the one on git is not up to date. Publish it again`, () => publishImage(image), "changed")),
+      tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
+  });
+  const groups = [
+    { title: "Your bots", hint: "Made from your worlds. Each one follows its bot and its world.", tiles: tilesOf(mine) },
+    { title: "From others", hint: "Downloaded, or added by hand. Click one to import it into a world.", tiles: tilesOf(added) },
+    { title: "Only on git", hint: "In your repo, and not on this computer.", tiles: away.map((image) => imageTile(image, { picture: pictureAt(remoteUrl(git!.others.id, image)), isAway: true, status: image.publishedAt === undefined ? "" : `Published on ${dateAndTime(image.publishedAt)}`, look: () => lookInside(remoteUrl(git!.others.id, image)) },
       tool("↓ Copy here", `${image.path}: only on git. Copy it to this computer`, () => copyHere([image])),
-      tool(trashIcon(), `Take ${image.path} off git`, () => takeOffGit(image, image)))),
-  ];
+      tool(trashIcon(), `Take ${image.path} off git`, () => takeOffGit(image, image)))) },
+  ].filter((g) => g.tiles.length), tiles = groups.flatMap((g) => g.tiles);
   const { search, none } = searchOf(tiles);
   const fresh = images.filter((i) => git && i.isOurs && !git.images[i.path]).length, changed = Object.values(git?.images ?? {}).filter((i) => !i.isSame).length;
   const parts: Child[] = [
@@ -2158,7 +2166,8 @@ function renderShelf({ images, others, trashed, repo, isHere, folder, libraries 
         ` · ${[fresh && `${fresh} not on git`, changed && `${changed} changed since`, away.length && `${away.length} only on git`].filter(Boolean).join(", ") || "all of them are there"}`),
       ...(git.isBehind ? [h("div", { className: "banner" }, h("p", {}, "The page of the repo and its list of images are not up to date."), h("button", { onclick: () => void attempt(updateList) }, "Update them"))] : []),
       ...(away.length > 1 ? [h("div", {}, h("button", { onclick: () => void attempt(() => copyHere(away)) }, `Copy the ${away.length} that are only on git here`))] : [])]),
-    tiles.length ? h("div", { className: "library" }, ...tiles.map((b) => b.element)) : h("p", { className: "empty" }, "No image yet. A bot goes here when you save it. For the bots that you already have, open one and click Save to library."),
+    ...groups.map((g) => h("section", { className: "library-group" }, h("h3", {}, `${g.title} (${g.tiles.length})`), h("p", { className: "hint" }, g.hint), h("div", { className: "library" }, ...g.tiles.map((b) => b.element)))),
+    !tiles.length && h("p", { className: "empty" }, "No image yet. A bot goes here when you save it. For the bots that you already have, open one and click Save to library."),
     none,
     others.length > 0 && h("details", {}, h("summary", {}, `${countOf(others.length, "other image")} in the folder, without a character that can be read`), messageList(others)),
     h("div", { className: "path" }, folder),

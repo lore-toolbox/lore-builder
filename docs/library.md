@@ -41,6 +41,7 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 - **Your bots go there when you save them.** The new version takes the place of the former one. When you change the cards of the world, the images follow the next time you open the library.
 - **The name of a file** is the one of the bot, then the one of its world: `Odile Marsh - Saltmere.png`. If you rename one of them, the file follows.
 - **The bots that you already have** get there when you open **My library…**, if their world is in **Recent worlds**. To put one there yourself, open it in the **Bots** tab, and click **Save to library**.
+- **My library…** shows your bots first, then the images from others, then those that are only on git, if you use it. If two images have the same bot and the same world, each says in which folder its world is: you probably have two copies of that world.
 - **Add an image that someone sent you**: open **My library…**, in the **Library** menu, and drop the PNG on the page. You can also put it in the folder yourself.
 - **Move the mouse over an image** for its world, the start of its scenario, and when it was last updated. On a phone, tap **i**.
 - **See what is inside** an image, or import it: click it.
@@ -103,7 +104,7 @@ The list at the top goes from one library to another.
 
 - **A downloaded image says where it comes from**, for example *From Sea tales*.
 - **When its author publishes a new version**, it shows **↑ New version**. Nothing changes until you click. Your former image then goes to the trash can, and your worlds stay as they are.
-- **It does not come from your worlds**, so your library does not offer **+ Publish** for it, only a plain **Publish…**. Ask its author first.
+- **It stays apart from your own bots**, under **From others**, and has no button to publish it: its author already did.
 
 To look at a library once, without adding it, choose **Get a world from a link** in the **Library** menu. In version 0.5 and earlier, it is the only way.
 

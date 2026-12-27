@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, 
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { after, test } from "node:test";
 import { crc32, deflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
@@ -62,7 +62,7 @@ test("a bot is saved to the library, then its new version takes its place", () =
   assert.deepEqual(folder.saveBot(u, imageOf(u)), { file: PATH, kind: "added" });
   assert.equal(folder.saveBot(u, imageOf(u)).kind, "same");
   const { id, updatedAt: _, ...image } = folder.list().images[0]!;
-  assert.deepEqual(image, { path: PATH, name: "Odile Marsh", creator: "", world: "Saltmere", cards: 13, hasTree: true, isOurs: true, scenario, demo: 1 });
+  assert.deepEqual(image, { path: PATH, name: "Odile Marsh", creator: "", world: "Saltmere", cards: 13, hasTree: true, isOurs: true, scenario, demo: 1, worldFolder: basename(u.root) });
   edit(u, "It smells of tar.");
   assert.equal(folder.saveBot(u, imageOf(u)).kind, "changed");
   assert.notEqual(folder.list().images[0]!.id, id);
