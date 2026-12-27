@@ -11,12 +11,12 @@ import { type Chat, type ChatMessage, type Fact, findPassage, placeFact } from "
 import { ConflictError, createCard, saveCard } from "./edit.js";
 import { languageIn } from "./languages.js";
 import { mentionFinder } from "./mentions.js";
-import { CHARACTERS, isOfType, sectionNamed, SECTIONS, typeOf } from "./sections.js";
+import { CHARACTERS, headingsIn, isOfType, sectionNamed, SECTIONS, typeOf } from "./sections.js";
 import { settingsFolder } from "./settings-folder.js";
 import { hash, type Universe, writeAtomic } from "./universe.js";
 
-/** Where a fact comes from. `isExact`: the passage is in the chat word for word. */
-export interface Passage { chat: string; message: number; name: string; text: string; isExact: boolean }
+/** Where a fact comes from. `isExact`: the passage is in the chat word for word. `fact`: what it proves in the text of its proposal. */
+export interface Passage { chat: string; message: number; name: string; text: string; isExact: boolean; fact?: string }
 /** `path` or `bot` is what it changes. Without them, it is a new card. */
 export interface Proposal extends Fact {
   id: string; name: string; path?: string; bot?: string;
@@ -179,7 +179,7 @@ function requestFor(scene: Scene, known: Known, chat: Chat, part: { from: number
     ...bots.map((b) => `<entry name="${b.name}" type="the character of this chat, {{char}} in its text">\n${descriptionOf(b) || "(empty)"}\n</entry>`),
     ...whole.map((c) => `<entry name="${c.name}" type="${c.isWorld ? "the world itself" : typeOf(c.tags).label}">\n${c.text || c.summary || "(empty)"}\n</entry>`),
     ...(rest.length ? [`The other entries of the world, by their names: ${rest.map((c) => c.name).join(", ")}`] : []),
-    ...(known.open.length ? [`Already noted. Do not repeat it, in any words:\n${known.open.slice(-REMEMBERED).map(describe).join("\n")}`] : []),
+    ...(known.open.length ? [`Already noted. Do not repeat it, in any words. If the chat shows that a part of it is wrong, correct that part with <replaces>:\n${known.open.slice(-REMEMBERED).map(describe).join("\n")}`] : []),
     ...(known.refused.length ? [`Refused by the author. Never propose it again, in any words:\n${known.refused.slice(-REMEMBERED).map(describe).join("\n")}`] : []),
     ...(story ? [`What already happened in this chat. Do not tell it again in <story>:\n${story}`] : []),
     ...(you.length ? [`{{user}} is the player. In this chat, the others call them ${you.join(" or ")}.`] : []),
@@ -199,6 +199,8 @@ NO, it happens in the chat: a meeting, a fight, a promise, a debt, a gift, somet
 
 For example, a miller tells that her brother left for the sea years ago, then promises {{user}} a sack of flour: the brother is a note, the flour is story. A crew finds a wreck that has drifted for a century, and its captain is hurt there: the wreck and its past are a note, the wound is story.
 
+What happens inside a game, a book, a play or a dream told in the scene is not a fact of the world, even when someone prepared it before, and the people in it are not people of the world. At most, note in a few words that it exists, such as a game that someone runs every week. Its plot goes only in <story>.
+
 NOTES
 Keep only what matters: in another chat, weeks later, would the player notice that the characters do not know it, or say something else?
 - Good: a person, a place, a group, a creature or an object that no entry has and that has a name or a role, even when it comes up only once; the past that explains someone or something; what someone always does, never does or dreams of; the rules, customs and dangers of a place; what someone had prepared before.
@@ -209,11 +211,11 @@ Keep only what matters: in another chat, weeks later, would the player notice th
 - One note for each entry, with its facts together in one to three plain sentences, in the present tense, with names instead of pronouns. Leave the small details out of it.
 - Each fact needs its own <quote>: no quote, no fact. Say no more than the quote does. "I never fight at night" is about the one who says it, not about their whole army.
 - Put a fact in the entry that it is about, not in the one of the person who says it: what is told of a castle goes to the castle. Of two places, one inside the other, take the smaller one. Use an entry that is there rather than a new one for the same thing.
-- If a sentence of the entry is about the same thing, copy it in <replaces>, and write in <text> the sentence that takes its place, with what is still true of the old one.
+- If a sentence of the entry, or of what is already noted for it, is about the same thing, copy it in <replaces>, and write in <text> the sentence that takes its place, with what is still true of the old one.
 - If someone finds the fact out in this chat, such as who did it, why something happens or what someone hides, add <answer>yes</answer>: a new chat would start with the answer known. Not for a place or a person that they only meet.
 
 STORY
-At most six short sentences, in the order of the chat, on what someone needs to go on from here: who met, what was promised, planned or changed, and what the others now know about {{user}}. No small talk.
+At most six short sentences, in the order of the chat, on what someone needs to go on from here: who met, what was promised, planned or changed, and what the others now know about {{user}}. No small talk. If a part of it happens only inside a game, a book, a play or a dream, say so.
 
 ${language ? `Write in ${language}, whatever the language of the chat.` : "Write in the language of the chat. A note on an entry that is there is in the language of that entry."} Names of people and places stay as they are, but always write {{user}} for the player.
 
@@ -299,6 +301,15 @@ const IMPORTANT = 4;
 /** An everyday word would bring the card at any time. Its name is always a key. */
 const isCommonWord = (key: string) => /^\p{Ll}+$/u.test(key);
 
+/** Puts a text in the place of a passage of a proposal. What proved only this passage leaves with it. */
+function correct(p: Proposal, passage: string, text: string) {
+  const put = (whole: string) => { const at = findPassage(whole, passage); return at ? whole.slice(0, at.start) + text + whole.slice(at.end) : whole; };
+  const isGone = (fact: string) => plain(passage).includes(plain(fact));
+  p.passages = p.passages.filter((q) => !isGone(q.fact ?? p.text)).map((q) => (q.fact === undefined ? q : { ...q, fact: put(q.fact) }));
+  if (isGone(p.text)) delete p.isAnswer;
+  p.text = put(p.text);
+}
+
 /** Adds the notes of an answer to the proposals. Returns how many proposals that makes, the small ones apart. */
 function addFacts(answer: string, scene: Scene, known: Known, chat: Chat, part: { from: number; to: number }): { added: number; small: number } {
   const { cards, bots, you, config } = scene, others = [...scene.others, ...cards.map((c) => c.name)];
@@ -312,8 +323,12 @@ function addFacts(answer: string, scene: Scene, known: Known, chat: Chat, part: 
     const card = bot ? undefined : cards.find((c) => same(c.name, entry)) ?? (byKey.length === 1 ? byKey[0] : undefined);
     if (!bot && !card && /[{}<>]/.test(entry)) continue;
     const name = bot?.name ?? card?.name ?? entry, body = bot ? descriptionOf(bot) : card?.body ?? "";
+    const isHere = (p: Proposal) => same(p.name, name) && p.bot === bot?.file && p.path === card?.rel;
+    // What a former part noted may still wait: a correction of it goes there.
+    const replaces = get("replaces"), old = replaces && findPassage(body, replaces) ? replaces : undefined, noted = old ? "" : withoutYou(replaces, you, others);
+    const wrong = noted ? known.open.find((p) => isHere(p) && findPassage(p.text, noted)) : undefined;
     if (plain(body).includes(plain(text)) || known.refused.some((p) => alike(p.text, text) || (same(p.name, name) && isIn(text, p.text)))
-      || known.open.some((p) => same(p.name, name) && (alike(p.text, text) || isIn(text, p.text)))) continue;
+      || (!wrong && known.open.some((p) => same(p.name, name) && (alike(p.text, text) || isIn(text, p.text))))) continue;
     // Without a weight, it is shown: better too much than lost.
     const weight = Number(/[1-5]/.exec(get("weight"))?.[0] ?? IMPORTANT), type = sectionNamed(get("type"))?.dir ?? "lore", isYou = /\{\{\s*user\s*\}\}/i.test(text), isAnswer = /^y/i.test(get("answer"));
     // Small models find that people matter little: a new one is always shown, and what is learnt of the others nearly always.
@@ -321,18 +336,19 @@ function addFacts(answer: string, scene: Scene, known: Known, chat: Chat, part: 
     const home = !bot && !card ? cards.find((c) => !c.isWorld && same(c.name, get("inside"))) : undefined;
     const numberIn = (s: string) => Number(/\d+/.exec(s)?.[0]), quotes = [...fact!.matchAll(/<quote([^>]*)>([\s\S]*?)<\/quote>/gi)].map(([, where, quote]) => ({ quote: quote!, number: numberIn(where!) || numberIn(get("message")) }));
     const found = (quotes.length ? quotes : [{ quote: "", number: numberIn(get("message")) }]).flatMap((q) => passageOf(chat, part, q.quote, q.number) ?? []);
-    const passages = found.filter((q, i) => found.findIndex((o) => o.message === q.message && o.text === q.text) === i);
+    const passages = found.filter((q, i) => found.findIndex((o) => o.message === q.message && o.text === q.text) === i).map((q) => ({ ...q, fact: text }));
     const words = bot || card ? [] : suggestedKeys(get("keys"), new Card("_inbox/new.md", { name, keys: [name] }, text), cards, config.genericKeys).filter((k) => !k.warning).map((k) => k.key).filter((k) => !isCommonWord(k) && !you.some((n) => same(n, k)));
-    const replaces = get("replaces"), section = get("section"), summary = withoutYou(get("short"), you, others).replace(/\s+/g, " ");
-    const old = replaces && findPassage(body, replaces) ? replaces : undefined, isNew = !bot && !card;
-    // One proposal for each card. Only one passage can be replaced at once. All that is learnt on a new card goes together.
-    const waiting = known.open.find((p) => same(p.name, name) && p.bot === bot?.file && p.path === card?.rel
-      && (isNew || (!!p.isSmall === isSmall && p.isYou === isYou && !(p.replaces && old && p.replaces !== old))));
+    const section = get("section"), summary = withoutYou(get("short"), you, others).replace(/\s+/g, " ");
+    const isNew = !bot && !card, placeOf = (s = "") => (headingsIn(body).size ? s.replace(/^#+\s*/, "").trim().toLowerCase() : "");
+    // One proposal for each section of a card. Only one passage can be replaced at once. All that is learnt on a new card goes together.
+    const waiting = wrong ?? known.open.find((p) => isHere(p)
+      && (isNew || (placeOf(p.section) === placeOf(section) && !!p.isSmall === isSmall && p.isYou === isYou && !(p.replaces && old && p.replaces !== old))));
     if (waiting) {
-      waiting.text += `${isNew ? "\n\n" : " "}${text}`;
+      if (wrong) correct(wrong, noted, text);
+      else waiting.text += `${isNew ? "\n\n" : " "}${text}`;
       waiting.keys.push(...words.filter((w) => !waiting.keys.some((k) => same(k, w))));
       waiting.passages.push(...passages);
-      waiting.isYou ||= isYou;
+      waiting.isYou = wrong ? /\{\{\s*user\s*\}\}/i.test(waiting.text) : waiting.isYou || isYou;
       if (isAnswer) waiting.isAnswer = true;
       if (waiting.isSmall && !isSmall) delete waiting.isSmall;
       if (old) waiting.replaces = old;
@@ -468,7 +484,7 @@ export function exportLearning(universe: Universe, store: LearnStore) {
   const { open, refused, accepted, stories, log } = store.read(universe.root);
   const view = (p: Proposal) => ({
     name: p.name, kind: p.bot ? "bot" : p.path ? "card" : "new card", ...(!p.bot && !p.path && { type: p.type, inside: p.inside, keys: p.keys, summary: p.summary }),
-    text: p.text, replaces: p.replaces, section: p.section, isAnswer: p.isAnswer, passages: p.passages,
+    text: p.text, replaces: p.replaces, section: p.section, isAnswer: p.isAnswer, passages: p.passages.map(({ fact: _, ...q }) => q),
   });
   const small = open.filter((p) => p.isSmall), main = open.filter((p) => !p.isSmall);
   return anonymous({

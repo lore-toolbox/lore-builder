@@ -30,7 +30,7 @@ Next time, export the same chat again: only the new messages are read. To read a
 
 AI only proposes what was **already true before the first message**, and that you would miss in another chat. A debt or a promise from this chat stays out: otherwise, every new chat would begin with it. Finding nothing is normal.
 
-Each proposal is a new card, or something to write in a card that you have. When a fact replaces a sentence that is no longer true, you see both. Under it are the passages of the chat that it comes from. A new card can go inside the place where the person lives or works: change it under **Inside**.
+Each proposal is a new card, or something to write in a card that you have. When a fact replaces a sentence that is no longer true, you see both. Under it are the passages of the chat that it comes from. A new card can go inside the place where the person lives or works: change it under **Inside**. If a card has headings, each of them gets a proposal of its own.
 
 - **Change the text** if you want, then click **Accept**. It is written at once.
 - **Refuse** it, and it is not proposed again when you read what is new. **Put back**, at the bottom, takes that back.
@@ -41,6 +41,8 @@ Each proposal is a new card, or something to write in a card that you have. When
 AI makes mistakes. When it quotes words that are not in the chat, the proposal has a warning: check these first.
 
 When someone finds out the answer to something in the chat, such as the cause of a problem, the proposal has a warning. In a card, every new chat would start with the answer known.
+
+If the characters play a game, read a book or tell a dream, its plot belongs to **Happened in this story**, not to your cards. Small models can still mix them up: refuse such a proposal.
 
 **Small details**, closed at first, has what the AI finds less important. You can leave it closed: short cards work better.
 

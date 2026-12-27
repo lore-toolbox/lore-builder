@@ -181,6 +181,48 @@ test("a card has one proposal, and the small details are apart", async () => {
   assert.equal((await readPart(universe, store, settings, { chat: chat(), from: 1, to: 4 })).added, 0);
 });
 
+test("a correction of what still waits takes its place, with its passages", async () => {
+  const { universe, store } = fresh();
+  const first = "The ferry bell rings at dawn, on every day of the week but Sunday.", second = "The ferry bell rings at dusk, on every day of the week but Sunday.";
+  answers = [
+    [fact({ entry: "Harbor", text: "Nobody fishes from the pier.", message: 1, quote: "Last ferry's gone" }), fact({ entry: "Harbor", text: first, message: 3, quote: "My word on it" }), NEW].join("\n"),
+    [fact({ entry: "Harbor", text: second, replaces: first.replace("at dawn,", "at  dawn,"), message: 4, quote: "Tobias Wren tunes the bell buoys" }),
+      fact({ entry: "Tobias Wren", type: "character", text: "Tobias Wren tunes the bell buoys, and lost two fingers to one of them.", replaces: "Tobias Wren tunes the bell buoys, and lost an ear to one of them.", message: 4, quote: "He lost an ear" })].join("\n"),
+  ];
+  await readPart(universe, store, settings, { chat: chat(), from: 1, to: 3 });
+  assert.equal((await readPart(universe, store, settings, { chat: chat(), from: 4, to: 4 })).added, 0);
+  const [harbor, wren, ...rest] = proposals(universe, store).open;
+  assert.deepEqual([harbor!.text, harbor!.replaces, harbor!.passages.map((p) => p.message), rest.length], [`Nobody fishes from the pier. ${second}`, undefined, [1, 4], 0]);
+  assert.deepEqual([wren!.text, wren!.passages.map((p) => p.text)], ["Tobias Wren tunes the bell buoys, and lost two fingers to one of them.", ["He lost an ear"]]);
+  // One about the player is no longer about them once corrected.
+  answers = [fact({ entry: "Odile Marsh", text: "Odile keeps the spare room for Nell.", message: 1 }), fact({ entry: "Odile Marsh", text: "Odile rents the spare room to painters.", replaces: "Odile keeps the spare room for Nell.", message: 3 })];
+  await readPart(universe, store, settings, { chat: chat(), from: 1, to: 2 });
+  await readPart(universe, store, settings, { chat: chat(), from: 3, to: 4 });
+  const odile = proposals(universe, store).open.filter((p) => p.bot);
+  assert.deepEqual(odile.map((p) => [p.text, p.isYou, p.passages.map((q) => q.message)]), [["Odile rents the spare room to painters.", false, [3]]]);
+});
+
+test("facts for two sections of a card are two proposals, each in its place", async () => {
+  const { universe, store } = fresh(), file = universe.file("characters/bram-tillery.md");
+  writeFileSync(file, `${readFileSync(file, "utf8").trimEnd()}\n\n## Ties\nHe owes Ines a boat.\n\n## Voice\nHe mumbles.\n`);
+  answers = [[["Ties", "His sister lives inland."], ["## voice", "He whistles when he lies."], ["ties", "He avoids the council."]].map(([section, text]) => fact({ entry: "Bram Tillery", section: section!, text: text!, message: 1 })).join("\n")];
+  await readPart(universe, store, settings, { chat: chat(), from: 1, to: 4 });
+  assert.deepEqual(proposals(universe, store).open.map((p) => p.text), ["His sister lives inland. He avoids the council.", "He whistles when he lies."]);
+  for (let p; (p = proposals(universe, store).open[0]);) acceptProposal(universe, store, { id: p.id, text: p.text, hash: p.hash });
+  assert.match(universe.read("characters/bram-tillery.md"), /## Ties\nHe owes Ines a boat\.\n\nHis sister lives inland\. He avoids the council\.\n\n## Voice\nHe mumbles\.\n\nHe whistles when he lies\.\s*$/);
+});
+
+test("the plot of a game played in the chat is asked for as story only", async () => {
+  const { universe, store } = fresh(), game: Line[] = [
+    ["Odile Marsh", "*She unfolds a hand-drawn map.* \"Every Friday I run a game here. Tonight, the queen of the salt mines has lost her crown.\""],
+    ["Nell Ashby", "My knight, Sir Aldous, searches the mine."], ["Odile Marsh", "\"A dwarf named Pim blocks the tunnel. What does your knight do?\""]];
+  answers = [`${fact({ entry: "Odile Marsh", weight: 4, text: "Odile runs a game every Friday.", message: 1, quote: "Every Friday I run a game here" })}\n<story>In the game that Odile runs, Pim blocks the knight of {{user}}.</story>`];
+  await readPart(universe, store, settings, { chat: chat(game), from: 1, to: 3 });
+  assert.match(got[0]![0]!.content, /inside a game, a book, a play or a dream[^\n]*not a fact of the world/);
+  const { open, stories } = proposals(universe, store);
+  assert.deepEqual([open.map((p) => p.text), stories.length], [["Odile runs a game every Friday."], 1]);
+});
+
 test("a chat can be read again, and its proposals that wait are replaced", async () => {
   const { universe, store } = fresh(), lamp = (message: number, text: string) => fact({ entry: "Harbor", text, message });
   answers = [lamp(1, "First version."), fact({ entry: "Bram Tillery", text: "Second part.", message: 4 })];
