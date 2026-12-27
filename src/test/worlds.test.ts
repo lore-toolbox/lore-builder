@@ -11,7 +11,7 @@ import { importJson } from "../core/import.js";
 import { lint } from "../core/lint.js";
 import { Universe } from "../core/universe.js";
 import { folderName } from "../core/names.js";
-import { createWorld, listFolder, openDemo, openWorld, RecentWorlds, saveSettings } from "../core/worlds.js";
+import { createWorld, exampleChat, listFolder, openDemo, openWorld, RecentWorlds, saveSettings } from "../core/worlds.js";
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "lore-worlds-")); });
@@ -82,8 +82,10 @@ test("a copy of an earlier demo is renewed, and goes to the trash can", () => {
   assert.deepEqual(recent.deleted(), []); // nothing new
 
   // Made by a version that did not note where the copy came from
-  writeFileSync(u.settings, settings().replace(/^demo: .*\n/m, ""));
-  assert.equal(openDemo(dir).isOld, false); // the same as the demo of now
+  const unmark = () => writeFileSync(u.settings, settings().replace(/^demo: .*\n/m, ""));
+  unmark();
+  assert.equal(openDemo(dir).isOld, false); // the same as the demo of now, and noted as such
+  unmark();
   rmSync(u.bots, { recursive: true });
   assert.deepEqual(openDemo(dir), { root, isOld: true, isEdited: true });
 
@@ -233,4 +235,21 @@ test("a world that cannot be moved whole is not changed", (t) => {
   finally { chmodSync(join(u.root, "dist"), 0o700); }
   assert.deepEqual(allFiles(u.root), before);
   assert.deepEqual([recent.deleted(), existsSync(join(dir, "Deleted worlds"))], [[], false]);
+});
+
+test("a copy of the demo from before it was marked as one gets its example chat", () => {
+  const chats = join(dir, "chats"), folder = join(dir, "unmarked"), { root } = openDemo(folder), u = new Universe(root);
+  mkdirSync(chats);
+  writeFileSync(join(chats, "Evening.jsonl"), "{}");
+  const unmark = () => writeFileSync(u.settings, readFileSync(u.settings, "utf8").replace(/^demo:.*\n/m, ""));
+  unmark();
+  assert.equal(exampleChat(u, chats), undefined);
+  assert.deepEqual(openDemo(folder), { root, isOld: false, isEdited: false });
+  assert.equal(exampleChat(u, chats)?.name, "Evening.jsonl");
+  assert.match(readFileSync(u.settings, "utf8"), /# Words too common/);
+  // Also when it was changed, and its owner keeps it.
+  unmark();
+  writeFileSync(u.file("locations/harbor.md"), `${readFileSync(u.file("locations/harbor.md"), "utf8")}\nMine.\n`);
+  for (let i = 0; i < 2; i++) assert.deepEqual(openDemo(folder), { root, isOld: true, isEdited: true });
+  assert.equal(exampleChat(u, chats)?.name, "Evening.jsonl");
 });

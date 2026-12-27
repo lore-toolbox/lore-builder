@@ -108,7 +108,16 @@ export function openDemo(folder = defaultFolder()): DemoCopy {
   for (let n = 2; existsSync(copy.root) && !copy.exists(); n++) copy = new Universe(join(folder, `Saltmere demo ${n}`));
   if (copy.exists()) {
     let from: unknown, now = "";
-    try { from = parse(readFileSync(copy.settings, "utf8")).demo; now = contentOf(copy); }
+    try {
+      const doc = parseDocument(readFileSync(copy.settings, "utf8"));
+      now = contentOf(copy);
+      from = doc.get("demo");
+      // A copy from a version that did not write it yet. It is what tells that the example chat goes with this world.
+      if (!from && !doc.errors.length) {
+        doc.set("demo", from = now === latest ? latest : "unknown");
+        writeAtomic(copy.settings, doc.toString({ lineWidth: 0 }));
+      }
+    }
     catch { /* damaged: for its owner to see */ }
     return { root: copy.root, isOld: from !== latest && now !== latest, isEdited: from !== now };
   }
