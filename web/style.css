@@ -332,6 +332,9 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .proposal .version[hidden] + .version { grid-column: 1 / -1; }
 .proposal .version mark { background: light-dark(#d3efd8, #1f4a2c); text-decoration-color: light-dark(#1e7a35, #7fd694); }
 .proposal .version:has(+ .version) mark { background: light-dark(#fbdcd9, #5a2b28); text-decoration-color: var(--error); }
+/* Stays in sight above a long list. */
+.learn-bar { position: sticky; top: -20px; z-index: 1; margin: 0 -20px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.learn-bar .actions { justify-content: flex-start; }
 .checkup { display: flex; flex-direction: column; gap: 12px; }
 .checkup .link { color: var(--accent); }
 .checkup h3 { margin: 10px 0 0; }

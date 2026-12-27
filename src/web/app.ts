@@ -2775,11 +2775,12 @@ async function writeWithAi(card: CardView) {
 // --- Learn from a chat ---
 
 /** Reads a chat of SillyTavern with AI, or shows the proposals that wait for an answer. */
-async function learnFromChat(file?: File) {
+/** Without a file, it opens the proposals that wait, unless `isNew`. */
+async function learnFromChat(file?: File, isNew = false) {
   if (!worldOpen()) throw new Error("This is a chat. Open the world it takes place in first, then drop it again.");
-  if (!file) {
+  if (!file && !isNew) {
     const waiting = await api<Proposals>("learn/proposals", {});
-    if (waiting.open.length || waiting.stories.length) return showProposals(waiting);
+    if (waiting.open.length || waiting.stories.length || waiting.refused.length) return showProposals(waiting);
   }
   if (!await hasAi("Learn from a chat", "AI reads a chat of SillyTavern, and proposes what your world should remember of it: new people and places, promises, what changed.")) return;
   if (!file) return chooseChat();
@@ -2788,6 +2789,9 @@ async function learnFromChat(file?: File) {
   if (!chat) throw new Error("This is not a chat of SillyTavern in the JSONL format.");
   await readWithAi(chat);
 }
+
+/** The chat that was read last, until the page is closed: its text is not kept anywhere. */
+let lastChat: { root: string; chat: Chat } | undefined;
 
 async function chooseChat() {
   const input = h("input", { type: "file", accept: ".jsonl", hidden: true });
@@ -2810,16 +2814,17 @@ async function readWithAi(chat: Chat) {
   const whole = h("button", { type: "button", onclick: () => { from.value = "1"; again(); } }, "Read it all again");
   const language = languageInput("Language of the proposals", state.language);
   let view = await look();
+  lastChat = { root: state.root, chat };
   const dialog = $<HTMLDialogElement>("dialog"), error = h("p", { className: "form-error", role: "alert" }), note = h("p", { role: "status" });
   const from = h("input", { type: "number", min: "1", max: String(view.messages), value: String(Math.min(view.from, view.messages)) });
   const size = h("p"), sent = h("pre"), read = h("button", { className: "primary push" }, "Read"), cancel = h("button", { type: "button" }, "Cancel");
   let running: AbortController | undefined, isNew = view.parts.length > 0, added = 0, small = 0, story = false;
   /** Set once the proposals are shown while the rest is read. */
-  let behind: Reading | undefined;
+  let behind: Reading | undefined, isOver = false;
   const see = h("button", { type: "button", hidden: true, onclick: () => {
     const mine = running;
     if (mine) {
-      behind = { status: [note, error], stop: () => mine.abort() };
+      behind = { status: [note, error], stop: () => mine.abort(), isDone: () => isOver };
       running = undefined; // closing this window must not stop it
       note.textContent += BEHIND;
     }
@@ -2879,6 +2884,8 @@ async function readWithAi(chat: Chat) {
       if (!mine.signal.aborted) error.textContent = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message;
     }
     if (behind) {
+      isOver = true;
+      behind.onPart?.();
       note.textContent = done === parts.length ? `The chat is read to its end.${cut ? " An answer was cut before its end: some facts can be missing." : ""}`
         : `Read up to message ${parts[done - 1]!.to}. To go on, read this chat again: it starts after it.`;
       return;
@@ -2914,7 +2921,7 @@ const aroundChanges = (pieces: Piece[]) => pieces.map((p, i) => {
 
 const BEHIND = " Closing this window stops it, and what was read is kept.";
 /** A chat that is still read while its first proposals are shown. */
-interface Reading { status: HTMLElement[]; stop: () => void; onPart?: () => void }
+interface Reading { status: HTMLElement[]; stop: () => void; isDone: () => boolean; onPart?: () => void }
 
 /** The proposals that wait for an answer. Each one is written, or put aside, as soon as it is answered. */
 async function showProposals(given?: Proposals, reading?: Reading) {
@@ -2930,7 +2937,24 @@ async function showProposals(given?: Proposals, reading?: Reading) {
     forms.set(p.id, { version, element });
     return element;
   };
+  /** What to open once this window is closed. */
+  let next: (() => Promise<void>) | undefined;
+  const leaveTo = (then: () => Promise<void>) => { next = then; dismiss(); };
+  const last = lastChat?.root === state.root ? lastChat.chat : undefined;
+  const bar = h("div", { className: "learn-bar" });
+  const usual = (): HTMLElement[] => [
+    h("p", { hidden: !now.chats.length }, `From ${now.chats.map((c) => `${c.name}${c.upTo ? `, read up to message ${c.upTo}` : ""}`).join("; ")}.`),
+    h("div", { className: "actions" }, h("button", { type: "button", onclick: () => leaveTo(() => learnFromChat(undefined, true)) }, "Read a chat…"),
+      last && h("button", { type: "button", title: last.name, onclick: () => leaveTo(() => readWithAi(last)) }, "Read the same chat again…"),
+      (now.open.length > 0 || now.refused.length > 0 || now.stories.length > 0) && h("button", { type: "button", disabled: reading?.isDone() === false, onclick: () => bar.replaceChildren(...asking()) }, "Reset…")),
+  ];
+  const asking = (): HTMLElement[] => [
+    h("p", {}, "Forget everything about the chats of this world: the proposals that wait, the refused ones, the stories, and up to where each chat was read? Your cards and bots do not change, nor what you accepted."),
+    h("div", { className: "actions" }, h("button", { type: "button", className: "danger", onclick: () => void attempt(async () => { now = await api<Proposals>("learn/reset", {}); render(); }) }, "Reset"),
+      h("button", { type: "button", onclick: () => bar.replaceChildren(...usual()) }, "Keep them")),
+  ];
   const render = () => {
+    bar.replaceChildren(...usual());
     const small = now.open.filter((p) => p.isSmall), main = now.open.filter((p) => !p.isSmall), world = main.filter((p) => !p.isYou), you = main.filter((p) => p.isYou), wasOpen = (name: string) => list.querySelector<HTMLDetailsElement>(`details.${name}`)?.open === true;
     const [youOpen, smallOpen, storyOpen, refusedOpen] = [wasOpen("you"), wasOpen("small"), wasOpen("story"), wasOpen("refused")];
     list.replaceChildren(...[
@@ -2960,15 +2984,15 @@ async function showProposals(given?: Proposals, reading?: Reading) {
     if (typing instanceof HTMLElement && list.contains(typing)) typing.focus({ preventScroll: true });
     dialog.scrollTop = top;
   });
-  const answer = choose("Proposals from your chats", [{ label: "Close", value: false }, { label: "Read a chat…", value: true }],
+  const answer = choose("Proposals from your chats", [{ label: "Close", value: false }], bar,
     h("p", { className: "hint" }, "Accept writes at once in the world. What you do not answer waits here: World menu, then Learn from a chat."),
     ...(reading?.status ?? []), list);
   const dialog = $<HTMLDialogElement>("dialog");
   dialog.classList.add("wide");
-  const more = await answer;
+  await answer;
   reading?.stop();
   dialog.classList.remove("wide");
-  if (more && await hasAi("Learn from a chat", "AI reads a chat of SillyTavern, and proposes what your world should remember of it.")) await chooseChat();
+  await next?.();
 }
 
 function proposalForm(p: ProposalView, typed: string | undefined, done: (next: Proposals) => void): HTMLElement {

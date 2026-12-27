@@ -34,10 +34,13 @@ export interface Proposal extends Fact {
 interface Story { key: string; name: string; parts: { from: number; to: number; text: string }[] }
 /** A proposal next to what is there now. */
 export interface ProposalView extends Proposal { kind: "card" | "bot" | "new"; /** Its text now. */ before: string; /** The version of it, sent back to accept. */ hash?: string }
-export interface Proposals { open: ProposalView[]; refused: { id: string; name: string; text: string }[]; stories: { key: string; name: string; text: string }[] }
+export interface Proposals { open: ProposalView[]; refused: { id: string; name: string; text: string }[]; stories: { key: string; name: string; text: string }[];
+  /** The chats that the proposals and the stories come from. `upTo`: the last message that was read. */
+  chats: { name: string; upTo?: number }[];
+}
 
 /** Up to where a chat was read. `mark` recognizes the place by its last messages, also in a copy or a branch of the chat. */
-interface ReadChat { key: string; upTo: number; mark: string }
+interface ReadChat { key: string; name?: string; upTo: number; mark: string }
 /** Two passages that cannot both be true, found by AI in the check-up of the world, see checkup.ts. */
 export interface Conflict { id: string; why: string; sides: [ConflictSide, ConflictSide] }
 interface ConflictSide { path?: string; bot?: string; name: string; quote: string }
@@ -338,14 +341,14 @@ export async function readPart(universe: Universe, store: LearnStore, settings: 
   story.parts = [...before, ...(happened ? [{ ...part, text: happened }] : [])].sort((a, b) => a.from - b.from);
   known.stories = [...known.stories.filter((s) => s !== story), ...(story.parts.length ? [story] : [])];
   // Once replaced, the proposals of the parts that follow are gone too: those parts are to be read again.
-  if (request.replace || part.to > readUpTo(chat, known)) known.chats = [...known.chats.filter((c) => c.key !== keyOf(chat)), { key: keyOf(chat), upTo: part.to, mark: markAt(chat.messages, part.to) }];
+  if (request.replace || part.to > readUpTo(chat, known)) known.chats = [...known.chats.filter((c) => c.key !== keyOf(chat)), { key: keyOf(chat), name: chat.name, upTo: part.to, mark: markAt(chat.messages, part.to) }];
   store.write(universe.root, known);
   return { ...count, story: happened !== "", cut };
 }
 
 /** Shows each proposal next to what is there now. A card that moved is found by its name, and one that is gone is a new card. */
 export function proposals(universe: Universe, store: LearnStore): Proposals {
-  const { open, refused, stories } = store.read(universe.root), { cards } = universe.load(), { bots } = listBots(universe);
+  const { open, refused, stories, chats } = store.read(universe.root), names = new Set([...open.flatMap((p) => p.passages.map((q) => q.chat)), ...stories.map((s) => s.name)]), { cards } = universe.load(), { bots } = listBots(universe);
   return {
     open: open.map((p): ProposalView => {
       const { path: _, bot: __, ...rest } = p, bot = p.bot && bots.find((b) => b.file === p.bot);
@@ -356,6 +359,7 @@ export function proposals(universe: Universe, store: LearnStore): Proposals {
     }),
     refused: refused.map(({ id, name, text }) => ({ id, name, text })).reverse(),
     stories: stories.map((s) => ({ key: s.key, name: s.name, text: textOf(s) })).reverse(),
+    chats: [...names].map((name) => ({ name, upTo: chats.findLast((c) => c.name === name)?.upTo })),
   };
 }
 
@@ -397,4 +401,9 @@ export function refuseProposal(universe: Universe, store: LearnStore, id: string
 export function forgetStory(universe: Universe, store: LearnStore, key: string) {
   const known = store.read(universe.root);
   store.write(universe.root, { ...known, stories: known.stories.filter((s) => s.key !== key) });
+}
+
+/** Forgets all that was read, proposed, refused and told. What the check-up knows stays. */
+export function resetLearning(universe: Universe, store: LearnStore) {
+  store.write(universe.root, { ...store.read(universe.root), chats: [], open: [], refused: [], stories: [] });
 }

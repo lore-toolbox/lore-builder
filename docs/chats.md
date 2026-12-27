@@ -32,6 +32,8 @@ Each proposal is a new card, or something to write in a card that you have. When
 
 - **Change the text** if you want, then click **Accept**. It is written at once.
 - **Refuse** it, and it is not proposed again. **Put back**, at the bottom, takes that back.
+- **Read a chat…**, at the top, reads another chat, or a newer export of the same one.
+- **Reset…**, next to it, forgets all the proposals, the refused ones too, the stories, and up to where your chats were read. Your cards and bots do not change.
 - **Close** the window whenever you like. What you did not answer waits in **Learn from a chat…**.
 
 AI makes mistakes. When it quotes words that are not in the chat, the proposal has a warning: check these first.

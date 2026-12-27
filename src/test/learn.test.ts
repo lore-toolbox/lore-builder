@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { AiSettings } from "../core/ai.js";
 import { listBots } from "../core/bots.js";
 import { placeFact, readChat } from "../core/chat.js";
-import { acceptProposal, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal } from "../core/learn.js";
+import { acceptProposal, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal, resetLearning } from "../core/learn.js";
 import { Universe } from "../core/universe.js";
 
 const dir = mkdtempSync(join(tmpdir(), "lore-learn-")), demo = fileURLToPath(new URL("../../demo", import.meta.url));
@@ -218,4 +218,17 @@ test("what happened in the chat stays out of the world, and is told once", async
   assert.deepEqual(stories(), ["Again."]);
   forgetStory(universe, store, "chat-1");
   assert.deepEqual(stories(), []);
+});
+
+test("a reset forgets the chats, and changes no card", async () => {
+  const { universe, store } = fresh(), read = () => readPart(universe, store, settings, { chat: chat(), from: 1, to: 4 }), paths = universe.paths();
+  answers = [`${NEW}${fact({ entry: "Harbor", text: "Its bell buoys are tuned by hand." })}<story>They met.</story>`, NEW];
+  await read();
+  assert.deepEqual(proposals(universe, store).chats, [{ name: "Odile - evening", upTo: 4 }]);
+  refuseProposal(universe, store, proposals(universe, store).open[0]!.id);
+  resetLearning(universe, store);
+  assert.deepEqual(proposals(universe, store), { open: [], refused: [], stories: [], chats: [] });
+  assert.equal(lookAtChat(universe, store, settings, { chat: chat() }).readUpTo, 0);
+  assert.deepEqual(universe.paths(), paths);
+  assert.equal((await read()).added, 1);
 });
