@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
@@ -53,6 +53,11 @@ const STATIC: Record<string, [file: string, type: string]> = {
   "/core/world-info-format.js": [join(LIB, "core", "world-info-format.js"), "text/javascript"],
 };
 const { version } = JSON.parse(readFileSync(join(LIB, "..", "package.json"), "utf8")) as { version: string };
+/** Changes with any file of the program. Read once: the files can change while it runs. */
+const BUILD = (() => {
+  const files = [LIB, WEB].flatMap((dir) => readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => /\.(js|html|css|svg)$/.test(f) && !/^test\b/.test(f)).sort().map((f) => join(dir, f)));
+  return hash(files.map((f) => hash(readFileSync(f, "utf8"))).join());
+})();
 const MAX_BODY = 20_000_000;
 const POLL_MS = 1000;
 
@@ -148,9 +153,9 @@ function refuse(req: IncomingMessage, res: ServerResponse, message: string) {
 }
 
 /** Where the settings of the tool are. */
-export interface Files { configFile: string; ai?: AiStore; publisher?: Publisher; folder?: LibraryFolder; learnt?: LearnStore }
+export interface Files { configFile: string; ai?: AiStore; publisher?: Publisher; folder?: LibraryFolder; learnt?: LearnStore; /** Ends the program, when another copy takes its place. */ quit?: () => void }
 
-export function createLoreServer(recent = new RecentWorlds(), startConfig: Config = DEFAULTS, { configFile, ai = new AiStore(), publisher = new Publisher(), folder = new LibraryFolder(), learnt = new LearnStore() }: Files = { configFile: "config.yaml" }) {
+export function createLoreServer(recent = new RecentWorlds(), startConfig: Config = DEFAULTS, { configFile, ai = new AiStore(), publisher = new Publisher(), folder = new LibraryFolder(), learnt = new LearnStore(), quit }: Files = { configFile: "config.yaml" }) {
   const config = { ...startConfig };
   Universe.defaultMaxTokens = config.max_tokens;
   const useSigner = () => { publisher.signer = { name: config.git_name, email: config.git_email }; };
@@ -168,7 +173,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   }, POLL_MS);
 
   const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo }; };
-  const home = (): Home => ({ app: "lore-builder", version, recent: recent.list(), deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), separator: sep });
+  const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), separator: sep });
 
   const settings = async (): Promise<ToolSettings> => {
     const network: ToolSettings["network"] = { file: resolve(configFile), needsRestart: false, addresses: ownAddresses(), refused: [...refused] };
@@ -181,6 +186,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   /** Only from this computer: another device must not read or change the settings of the tool, nor choose where the key goes. */
   const ownActions: Record<string, (b: any, signal: AbortSignal) => unknown> = {
     "/api/tool/settings": settings,
+    "/api/quit": () => { if (!quit) throw new LoreError("This copy cannot be stopped from here."); quit(); return {}; },
     "/api/tool/ai": (b) => { ai.save(b); return settings(); },
     "/api/tool/ai/test": async (b) => { await testAi(ai.with(b)); return {}; },
     "/api/tool/ai/models": (b) => listModels(ai.with(b)),
@@ -343,6 +349,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/settings": (u, b) => { saveSettings(u, b); return {}; },
   };
 
+  /** The actions that run now: stopping in the middle of one could leave it half done. */
+  let working = 0;
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const { remoteAddress, localAddress } = req.socket;
     if (!isAllowed(remoteAddress, localAddress)) {
@@ -372,10 +380,13 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       if (isOwnWorld && !isHere) return send(res, 403, { error: "A world can only be published from the computer that runs Lore Builder." });
       if (Object.hasOwn(libraryActions, path) && !isHere) return send(res, 403, { error: "The library can only be published from the computer that runs Lore Builder." });
       if (isOwn && !isHere) return send(res, 403, { error: "The settings can only be changed on the computer that runs Lore Builder." });
+      if (path === "/api/quit" && working > 0) return send(res, 409, { error: "Lore Builder is still working on something." });
       const body = await readJson(req), closed = new AbortController();
       res.on("close", () => closed.abort());
-      return send(res, 200, await (isOwn ? own[path]!(body, closed.signal) : Object.hasOwn(actions, path) ? actions[path]!(body)
-        : (isOwnWorld ? ownWorldActions : worldActions)[path]!(worldOf(req.headers[WORLD_HEADER]), body, closed.signal)));
+      working++;
+      try { return send(res, 200, await (isOwn ? own[path]!(body, closed.signal) : Object.hasOwn(actions, path) ? actions[path]!(body)
+        : (isOwnWorld ? ownWorldActions : worldActions)[path]!(worldOf(req.headers[WORLD_HEADER]), body, closed.signal))); }
+      finally { working--; }
     }
     if (req.method !== "GET") return send(res, 404, { error: "not found" });
     if (path === "/api/home") return send(res, 200, home());
@@ -450,13 +461,26 @@ function openInBrowser(url: string) {
   spawn(command!, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref();
 }
 
-/** Whether this same version already runs on the port: any world can then be opened there. */
-async function alreadyRunning(address: string, port: number): Promise<boolean> {
+/** The copy of Lore Builder that already runs on the port, if it is one. */
+async function otherCopy(address: string, port: number): Promise<Partial<Home> | undefined> {
   try {
     const res = await fetch(`http://${address}:${port}/api/home`, { signal: AbortSignal.timeout(1000) });
     const other = (await res.json()) as Partial<Home>;
-    return other.app === "lore-builder" && other.version === version;
-  } catch { return false; }
+    return other.app === "lore-builder" ? other : undefined;
+  } catch { return undefined; }
+}
+
+/** Asks another copy to stop, and waits until it has. The versions before 0.5 cannot be asked, and one that is busy refuses. */
+async function stopCopy(address: string, port: number): Promise<boolean> {
+  try {
+    const res = await fetch(`http://${address}:${port}/api/quit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(2000) });
+    if (!res.ok) return false;
+    for (let i = 0; i < 30; i++) {
+      await new Promise((done) => setTimeout(done, 100));
+      if (!await otherCopy(address, port)) return true;
+    }
+  } catch { /* it stays */ }
+  return false;
 }
 
 const PORTS_TO_TRY = 10;
@@ -470,7 +494,10 @@ const inUrl = (ip: string) => isIP(ip) === 6 ? `[${ip}]` : ip;
 
 /** Starts the editor on `universe`, or else on the last world used, or else on the start screen. */
 export function start(universe: Universe | undefined, config: Config, port: number, openBrowser: boolean, files: Files, lastPort = port + PORTS_TO_TRY) {
-  const recent = new RecentWorlds(), server = createLoreServer(recent, config, files);
+  const recent = new RecentWorlds(), server = createLoreServer(recent, config, { ...files, quit: () => {
+    console.log("Another copy of Lore Builder was started, and takes over. This one stops.");
+    setTimeout(() => process.exit(0), 100); // once it has answered
+  } });
   const root = universe?.root ?? recent.list()[0]?.root;
   const address = config.listen ? config.address : "127.0.0.1", everywhere = address === "0.0.0.0" || address === "::";
   // Listening on one network only, the editor does not answer on localhost.
@@ -489,11 +516,17 @@ export function start(universe: Universe | undefined, config: Config, port: numb
     server.emit("close"); // stops watching the files
     if (e.code === "EADDRNOTAVAIL") { console.error(`${address} is not an address of this computer: change address in ${files.configFile}.`); process.exit(1); }
     if (e.code !== "EADDRINUSE") { console.error(e.message); process.exit(1); }
-    if (await alreadyRunning(here, port)) {
+    const other = await otherCopy(here, port);
+    if (other?.version === version && other.build === BUILD) {
       announce(port);
       console.log("It was already running. If you changed its settings, stop it in its own window, then start it again.");
-    } else if (port < lastPort) start(universe, config, port + 1, openBrowser, files, lastPort);
-    else { console.error(`Ports up to ${port} are already in use, try another one: port in ${files.configFile}.`); process.exit(1); }
+    } else if (other && await stopCopy(here, port)) {
+      console.log(`Another copy of Lore Builder (${other.version}) was running. It was stopped, and this one takes its place. Reload the pages that are still open.`);
+      start(universe, config, port, openBrowser, files, lastPort);
+    } else if (port < lastPort) {
+      if (other) console.log(`\nAnother copy of Lore Builder (${other.version}) still runs at http://${here}:${port}. It is not this one: close its window, or press Ctrl+C there.\nThis one uses the next address:`);
+      start(universe, config, port + 1, openBrowser, files, lastPort);
+    } else { console.error(`Ports up to ${port} are already in use, try another one: port in ${files.configFile}.`); process.exit(1); }
   });
   server.listen(port, address, () => {
     const { port: actual } = server.address() as { port: number };

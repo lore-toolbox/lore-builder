@@ -20,6 +20,8 @@ export const WORLD_HEADER = "x-world";
 export interface Home {
   app: "lore-builder";
   version: string;
+  /** Tells two copies apart that have the same version. */
+  build: string;
   recent: WorldInfo[];
   /** The worlds that can be restored, latest first. */
   deleted: TrashedWorld[];

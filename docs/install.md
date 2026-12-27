@@ -58,7 +58,7 @@ If the page does not open by itself, the small window gives its address. It is u
 ## Updating
 
 1. Close the small window.
-2. Delete the old Lore Builder folder, and extract the new zip.
+2. Close Lore Builder, delete its old folder, and extract the new zip.
 
 Your worlds are in another folder, so they stay, and so do your settings. Only if you come from version 0.2 or earlier and changed the file `config.yaml`: copy it from the old folder to the new one before you start.
 
