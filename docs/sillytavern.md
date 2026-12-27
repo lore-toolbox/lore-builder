@@ -1,6 +1,6 @@
 ---
 title: Use it in SillyTavern
-description: Take a lorebook and its characters to SillyTavern
+description: Take a lorebook and its characters to SillyTavern, or bring a lorebook from there
 ---
 
 # Use it in SillyTavern
@@ -16,9 +16,29 @@ There are two things to take there: the **world**, which is your lorebook, and t
 
 > **The world is empty in SillyTavern?** You took the file for JanitorAI. SillyTavern accepts it without an error, but shows nothing. Take the one whose name ends with `SillyTavern`.
 
-This only goes one way: make your changes to the world here, and export again. A character can come back, see [Worlds inside an image](library.md).
+Make your changes to the world here, and export again: the file has no tree, so it is not a way to move a world. For that, use [the image of a bot](library.md), which can come back whole.
 
 After the export, Lore Builder tells you if something has no equivalent in SillyTavern, such as a script.
+
+## Bring a lorebook here
+
+*From version 0.5.* You already have a lorebook in SillyTavern? Start from it.
+
+1. In SillyTavern, open **Worlds/Lorebooks**, choose the lorebook, and click the button that exports it. You get a JSON file.
+2. In Lore Builder, drop this file on the page. Or click **Import JSON…** at the top right, then **Load from file…**.
+3. Look at what is inside, and choose a new world or the open one. Nothing that is there is replaced.
+4. The cards arrive in the **inbox**, at the bottom of the tree. Drag each one to its section.
+
+What to expect:
+
+- **An entry without a key** goes to the drafts, since nothing can trigger it. Give it a key, then drag it to a section. An entry that is always there, or found by meaning (🔗), needs no key.
+- **The settings that only SillyTavern has**, such as the position or the sticky time, are kept in the card, under **Advanced**. They go back when you export to SillyTavern, and have no effect on JanitorAI.
+- **The order** stays the same, but its numbers become 1, 2, 3…
+- **Case and whole words**, when the entry follows the global setting, get the usual one: any case, whole words only.
+- **If the entries trigger each other**, tick **The text of a card can trigger other cards** when you export back.
+- **The same file twice**: the cards whose name is already in the world stay out, unless you untick the box.
+
+The lorebook inside a character comes with it: see [Worlds inside an image](library.md#import-one).
 
 ## The bots
 

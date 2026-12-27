@@ -14,6 +14,7 @@ import { noImage } from "./no-image.js";
 import { withCharacter } from "./png.js";
 import { EXTENSION, sealOf, shareWorld } from "./shared-world.js";
 import { type Universe, writeAtomic } from "./universe.js";
+import { IN_A_BOOK, ONLY_THERE } from "./world-info.js";
 
 export interface SillyTavernResult {
   /** The exported JSON, missing if the export failed. */
@@ -40,26 +41,22 @@ function pronounsIn(name: string, text: string): SillyTavernResult["pronouns"] {
 }
 
 /** `order` is the place in the prompt: the highest is the closest to the end, as `insertion_order` on JanitorAI. */
-function toWorldInfo(entry: Meta, uid: number, order: number, chain: boolean): Meta {
+function toWorldInfo(entry: Meta, card: Card, uid: number, order: number, chain: boolean): Meta {
+  const { selective: _, keysecondary, ...kept } = card.sillytavern, isUnused = !card.secondary.length && Array.isArray(keysecondary);
   return {
+    // Whether its text can trigger other entries, as SillyTavern does by default.
+    ...ONLY_THERE, preventRecursion: !chain, ...kept,
     uid, displayIndex: uid,
     comment: entry.name, addMemo: true,
     content: entry.content,
-    key: entry.key, keysecondary: entry.keysecondary,
-    selective: true, selectiveLogic: entry.selectiveLogic,
+    key: entry.key, keysecondary: isUnused ? keysecondary : entry.keysecondary,
+    selective: !isUnused, selectiveLogic: entry.selectiveLogic,
     constant: entry.constant, disable: !entry.enabled,
-    order, position: 0,
+    order,
     caseSensitive: entry.case_sensitive, matchWholeWords: entry.matchWholeWords,
     probability: entry.probability, useProbability: true,
     group: entry.inclusionGroupRaw, groupOverride: entry.prioritizeInclusion, groupWeight: entry.groupWeight,
     delay: entry.minMessages || null,
-    // Whether its text can trigger other entries, as SillyTavern does by default.
-    preventRecursion: !chain, excludeRecursion: false, delayUntilRecursion: 0,
-    // The defaults of SillyTavern.
-    vectorized: false, ignoreBudget: false, depth: 4, role: 0, outletName: "", automationId: "",
-    scanDepth: null, useGroupScoring: null, sticky: null, cooldown: null, triggers: [],
-    matchPersonaDescription: false, matchCharacterDescription: false, matchCharacterPersonality: false,
-    matchCharacterDepthPrompt: false, matchScenario: false, matchCreatorNotes: false,
   };
 }
 
@@ -87,7 +84,7 @@ function worldInfo(universe: Universe, chain: boolean, leftOut?: string, withOff
     pronouns: exported.flatMap((c, i) => pronounsIn(c.name, String(entries[i]!.content))),
   };
   if (result.errors.length) return result;
-  const world = Object.fromEntries(entries.map((e, i) => [i, toWorldInfo(e, i, byOrder.indexOf(i) + 1, chain)]));
+  const world = Object.fromEntries(entries.map((e, i) => [i, toWorldInfo(e, exported[i]!, i, byOrder.indexOf(i) + 1, chain)]));
   result.json = JSON.stringify({ entries: world }, null, 2) + "\n";
   return result;
 }
@@ -111,7 +108,7 @@ function toBookEntry(e: Meta): Meta {
   return {
     id: e.uid, keys: e.key, secondary_keys: e.keysecondary, comment: e.comment, content: e.content,
     constant: e.constant, selective: e.selective, insertion_order: e.order, enabled: !e.disable,
-    position: "before_char", use_regex: true,
+    position: e.position === 0 ? "before_char" : "after_char", use_regex: true,
     extensions: {
       position: e.position, display_index: e.displayIndex, probability: e.probability, useProbability: e.useProbability,
       depth: e.depth, selectiveLogic: e.selectiveLogic, outlet_name: e.outletName, role: e.role, vectorized: e.vectorized,
@@ -151,6 +148,10 @@ export function exportBot(universe: Universe, file: string, withLorebook: boolea
     ],
   };
   if (lorebook && !lorebook.json) return result;
+  for (const c of lorebook ? universe.loadAll() : []) {
+    const lost = Object.keys(c.sillytavern).filter((k) => !(k in IN_A_BOOK) && !["position", "selective", "keysecondary"].includes(k));
+    if (c.isEntry && c.rel !== ownCard && lost.length) result.notKept.push({ path: c.rel, message: `${lost.join(", ")}: only a World Info file has a place for this` });
+  }
   const text = (key: string) => String(bot.fields[key] ?? "");
   const main = { name: bot.name, ...Object.fromEntries(["description", "personality", "scenario", "first_mes", "mes_example"].map((k) => [k, text(k)])) };
   const entries = lorebook && Object.values(JSON.parse(lorebook.json!).entries as Record<string, Meta>).map(toBookEntry);

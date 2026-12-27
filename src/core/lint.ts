@@ -39,7 +39,10 @@ export function lint(cards: Card[], config: Config): Problem[] {
       || (c.meta.keysecondaryRaw != null && squash(c.secondaryRaw) !== squash(c.secondary.join()))) {
       warn("keysRaw or keysecondaryRaw does not match the keys: remove it if you changed the keys by hand");
     }
-    if (!c.keys.length && !c.constant && !c.isScripted) error("no key, it will never trigger");
+    if (!c.keys.length && !c.constant && !c.isScripted) {
+      if (c.triggersInSillyTavern) warn("no key: SillyTavern can trigger it, but JanitorAI never will");
+      else error("no key, it will never trigger");
+    }
     const t = tokens(render(c, cards));
     if (t > config.maxTokens) warn(`~${t} tokens (limit ${config.maxTokens})`);
 

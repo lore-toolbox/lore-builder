@@ -199,7 +199,7 @@ export function importJson(universe: Universe, raw: unknown, { acceptIds = false
   if (raw && typeof raw === "object" && !Array.isArray(raw)) raw = (raw as Meta).entries ?? raw;
   const items = raw && typeof raw === "object" ? Object.values(raw) : [];
   if (!items.length || items.some((e) => !e || typeof e !== "object")) {
-    throw new LoreError("This JSON is not a JanitorAI lorebook export.");
+    throw new LoreError("This JSON is not a lorebook of JanitorAI or SillyTavern.");
   }
   const cards = universe.loadAll();
   const result: ImportResult = { errors: [], needsAcceptIds: false, conflicts: [], trashed: [], updated: 0, created: 0, toSort: 0, messages: [] };

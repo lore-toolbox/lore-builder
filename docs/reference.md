@@ -41,6 +41,7 @@ One Markdown file is one entry: a YAML header, then the text sent to the model.
 | `order` | position in the lorebook (becomes `priority` and `insertion_order`); without it, last |
 | `secondary` + `logic` | secondary keys: `and_any`, `not_any`, `and_all`, `not_all` |
 | `tags` | the first one is its type; implied by the section folder at any depth, only needed when different |
+| `sillytavern` | the settings of an entry that only SillyTavern has, exported there as they came, and not to JanitorAI |
 | `bots` | the files of the bots about the same character; not exported |
 | `id` | assigned by JanitorAI and added by `import`; never write or change it |
 

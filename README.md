@@ -9,7 +9,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
 - **A real tree** instead of a flat list: a town contains its harbor, the harbor its inn. Each entry is a readable Markdown file.
 - **A simulator** shows which cards a message triggers, and why. Checks warn about what could go wrong.
 - **Back and forth with JanitorAI**: every setting is kept, and if a text changed on both sides, you choose.
-- **SillyTavern too**, for the lorebook and for the characters you chat with.
+- **SillyTavern too**, for the lorebook, in both directions, and for the characters you chat with.
 - **Optional: AI drafts a card** from your idea, with your own API key or a model on your computer.
 - **A library of images**: each bot is a PNG that holds its whole world, to keep or to send to a friend.
 - **Get a world from a link**, or publish yours with git.

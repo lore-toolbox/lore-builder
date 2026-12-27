@@ -2,18 +2,17 @@
 import { stringify } from "yaml";
 import { BOT_FIELDS, GREETINGS, NOTE, PERSONA } from "./bot-fields.js";
 import { addBot, listBots } from "./bots.js";
-import { Card, DEFAULTS, LOGIC, LoreError, type Meta, sameValue, slug } from "./card.js";
-import { addMissingLists, botsOf, createWorldCard, freePath, linkToBot, withTags } from "./edit.js";
+import { Card, LoreError, type Meta, sameValue } from "./card.js";
+import { addCards, botsOf, createWorldCard, linkToBot } from "./edit.js";
 import { cleanPng, characterIn, isPng } from "./png.js";
 import { isNoImage } from "./no-image.js";
 import { checkShared, copiesOf, EXTENSION, type SharedWorld, sealOf } from "./shared-world.js";
 import { creatorNotes } from "./sillytavern.js";
-import { INBOX, insideOf, isInside, topOf, WORLD_CARD } from "./tree.js";
+import { isInside } from "./tree.js";
 import type { Universe } from "./universe.js";
 import { LAYOUT } from "./upgrade.js";
+import { toCards } from "./world-info.js";
 import { writeWorld } from "./worlds.js";
-
-const MAX_ENTRIES = 5000;
 
 export interface Character {
   /** As in a file of bots/. */
@@ -59,7 +58,6 @@ export function readCharacter(file: Buffer): Character {
 
   let world: Character["world"], problem: string | undefined;
   const book = isObject(data.character_book) ? data.character_book : {}, entries = list(book.entries).filter(isObject);
-  if (entries.length > MAX_ENTRIES) throw new LoreError("The lorebook in this file is too large.");
   if (extensions[EXTENSION] !== undefined) {
     try { const found = checkShared(extensions[EXTENSION]); world = { ...found, isStale: found.shared.seal !== sealOf(entries) }; }
     catch (e) { if (!(e instanceof LoreError)) throw e; problem = e.message; }
@@ -84,31 +82,6 @@ export function readCharacter(file: Buffer): Character {
   return {
     fields, flat: toCards(entries), bookName: line(book.name), ...(image && !isNoImage(image) && { image: cleanPng(image) }), ...(world && { world }), ...(problem && { problem }),
   };
-}
-
-/** The entries of a lorebook that has no tree, in its order. */
-function toCards(entries: Meta[]): Card[] {
-  const used = new Set<string>(), order = (e: Meta) => (typeof e.insertion_order === "number" ? e.insertion_order : 0);
-  const filled = entries.filter((e) => text(e.content).trim() || words(e.keys).length);
-  return filled.toSorted((a, b) => order(a) - order(b)).map((e, i) => {
-    const keys = words(e.keys), content = text(e.content), name = (line(e.comment) || line(e.name) || keys[0] || `Entry ${i + 1}`).slice(0, 200);
-    const x = isObject(e.extensions) ? e.extensions : {}, secondary = e.selective === false ? [] : words(e.secondary_keys);
-    const logic = secondary.length ? LOGIC[Number(x.selectiveLogic ?? 0)] : undefined;
-    const number = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined), flag = (v: unknown) => (typeof v === "boolean" ? v : undefined);
-    const settings: Meta = {
-      constant: flag(e.constant), enabled: flag(e.enabled), case_sensitive: flag(x.case_sensitive ?? e.case_sensitive), matchWholeWords: flag(x.match_whole_words),
-      probability: x.useProbability === false ? undefined : number(x.probability), minMessages: number(x.delay),
-      inclusionGroupRaw: line(x.group), prioritizeInclusion: flag(x.group_override), groupWeight: number(x.group_weight),
-    };
-    const base = slug(name).slice(0, 80);
-    let file = base;
-    for (let n = 2; used.has(file); n++) file = `${base}-${n}`;
-    used.add(file);
-    return new Card(`${INBOX}/${file}.md`, {
-      name, order: i + 1, keys, ...(secondary.length && { secondary }), ...(logic && logic !== "and_any" && { logic }),
-      ...Object.fromEntries(Object.entries(settings).filter(([k, v]) => v !== undefined && !sameValue(v, DEFAULTS[k]))),
-    }, content);
-  });
 }
 
 export function viewOf(character: Character): CharacterView {
@@ -172,22 +145,6 @@ export interface Added { file: string; cards: number; /** The names that the wor
 export function addCharacter(universe: Universe, character: Character, { lore = false, flat = false } = {}): Added {
   const here = universe.loadAll(), cards = !lore ? [] : character.world && !flat ? character.world.cards : character.flat;
   const file = addBot(universe, character.fields, character.image, baseOf(character)), before = character.world?.shared.bot.file;
-  const names = new Set(here.map((c) => c.name.trim().toLowerCase())), last = Math.max(0, ...here.map((c) => c.order).filter(Number.isFinite));
-  // A card goes with what is inside it, to the same section.
-  const roots = cards.filter((c) => !cards.some((p) => isInside(c.rel, p.rel)) || c.rel === WORLD_CARD), moved = new Map<string, string>();
-  for (const root of roots) {
-    const isWorld = root.rel === WORLD_CARD, base = isWorld ? `${INBOX}/${slug(root.name).slice(0, 80)}` : insideOf(root.rel);
-    const target = freePath(universe, base);
-    for (const c of isWorld ? [root] : cards.filter((c) => c === root || isInside(c.rel, root.rel))) {
-      const rel = c === root ? target : insideOf(target) + c.rel.slice(insideOf(root.rel).length);
-      // Its id belongs to another lorebook.
-      const { id: _, bots: __, ...meta } = c.meta;
-      if (Number.isFinite(c.order)) meta.order = last + c.order;
-      if (before && botsOf(c.meta).includes(before)) meta.bots = [file];
-      universe.save(new Card(rel, topOf(rel) === topOf(c.rel) ? meta : withTags(meta, c.tags, rel), c.body));
-      moved.set(c.rel, rel);
-    }
-  }
-  if (cards.length) addMissingLists(universe);
+  const names = new Set(here.map((c) => c.name.trim().toLowerCase())), moved = addCards(universe, cards, { before, now: file });
   return { file, cards: moved.size, twins: cards.filter((c) => names.has(c.name.trim().toLowerCase())).map((c) => c.name) };
 }

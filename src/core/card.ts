@@ -26,7 +26,7 @@ export type Logic = (typeof LOGIC)[number];
 
 /** Card fields, on top of those in DEFAULTS. */
 export const FRIENDLY = ["name", "id", "order", "rank", "keys", "secondary", "logic", "tags", "summary",
-  "priority", "insertion_order", "keysRaw", "keysecondaryRaw", "janitor", "bots"];
+  "priority", "insertion_order", "keysRaw", "keysecondaryRaw", "janitor", "sillytavern", "bots"];
 
 export const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -62,6 +62,10 @@ export class Card {
   get secondaryRaw() { return String(this.meta.keysecondaryRaw ?? this.secondary.join(", ")); }
   /** JanitorAI fields that this tool does not know, exported exactly as they came. */
   get janitor() { return (this.meta.janitor ?? {}) as Meta; }
+  /** SillyTavern settings that have no place here, exported there exactly as they came. */
+  get sillytavern() { return (this.meta.sillytavern ?? {}) as Meta; }
+  /** Whether SillyTavern has another way than the keys to trigger it: a search by meaning, or a mark at the top of the text. */
+  get triggersInSillyTavern() { return this.sillytavern.vectorized === true || /^(?:@@.*\n)*@@@?activate[ \t]*(?:\n|$)/.test(this.body); }
   /** Whether a script, and not only the keys, decides when the entry triggers. */
   get isScripted() {
     return Boolean(this.meta.activationScript) || (this.meta.activationMode ?? "standard") !== "standard";
@@ -123,8 +127,8 @@ export function parseCard(rel: string, text: string): Card {
   for (const f of ["keys", "secondary", "tags"]) {
     if (meta[f] != null && !Array.isArray(meta[f])) throw new LoreError(`${f} must be a list, e.g. [a, b]`);
   }
-  if (meta.janitor != null && (typeof meta.janitor !== "object" || Array.isArray(meta.janitor))) {
-    throw new LoreError("janitor must be a group of fields");
+  for (const f of ["janitor", "sillytavern"]) {
+    if (meta[f] != null && (typeof meta[f] !== "object" || Array.isArray(meta[f]))) throw new LoreError(`${f} must be a group of fields`);
   }
   for (const f of ["order", "rank"]) {
     if (meta[f] != null && typeof meta[f] !== "number") throw new LoreError(`${f} must be a number`);

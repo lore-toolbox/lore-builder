@@ -9,7 +9,7 @@
 - A real tree: any card can contain cards of any type, at any depth.
 - Back up and restore a world from the menu.
 - Import merges edits made on JanitorAI with local ones, field by field, and asks when both changed.
-- Export to SillyTavern, as a World Info file.
+- Export to SillyTavern, as a World Info file, and import from one (0.5).
 - Bots: the characters one chats with, next to the world, with a character file for SillyTavern.
 - Worlds inside the image of a bot, with their tree: import one, publish to a library, and browse one from its link (0.4).
 - A library of images on this computer, with a page that shows and chooses which ones are on git (0.5).
@@ -23,7 +23,6 @@
 
 ## Next
 - Choose card by card when a world changed both here and in its git repo.
-- Import from SillyTavern, if the export proves useful.
 - Publish to npm, so that `npx` works without cloning.
 
 ## Later

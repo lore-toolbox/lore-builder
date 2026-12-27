@@ -272,3 +272,26 @@ export function linkToBot(universe: Universe, rel: string, bot: string) {
   const { meta, body } = parseCard(rel, universe.read(rel)), bots = botsOf(meta);
   if (!bots.includes(bot)) universe.save(new Card(rel, { ...meta, bots: [...bots, bot] }, body));
 }
+
+/**
+ * Adds the cards of another world or lorebook, after those that are there and without replacing any. A card goes with what is
+ * inside it, to the same section. `bot` is the file of its bot there, and here. Returns the new path of each card.
+ */
+export function addCards(universe: Universe, cards: Card[], bot?: { before?: string; now: string }): Map<string, string> {
+  const last = Math.max(0, ...universe.loadAll().map((c) => c.order).filter(Number.isFinite)), moved = new Map<string, string>();
+  for (const root of cards.filter((c) => !cards.some((p) => isInside(c.rel, p.rel)) || c.rel === WORLD_CARD)) {
+    const isWorld = root.rel === WORLD_CARD, base = isWorld ? `${INBOX}/${slug(root.name).slice(0, 80)}` : insideOf(root.rel);
+    const target = freePath(universe, base);
+    for (const c of isWorld ? [root] : cards.filter((c) => c === root || isInside(c.rel, root.rel))) {
+      const rel = c === root ? target : insideOf(target) + c.rel.slice(insideOf(root.rel).length);
+      // Its id belongs to another lorebook.
+      const { id: _, bots: __, ...meta } = c.meta;
+      if (Number.isFinite(c.order)) meta.order = last + c.order;
+      if (bot?.before && botsOf(c.meta).includes(bot.before)) meta.bots = [bot.now];
+      universe.save(new Card(rel, topOf(rel) === topOf(c.rel) ? meta : withTags(meta, c.tags, rel), c.body));
+      moved.set(c.rel, rel);
+    }
+  }
+  if (cards.length) addMissingLists(universe);
+  return moved;
+}

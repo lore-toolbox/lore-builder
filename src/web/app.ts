@@ -20,6 +20,8 @@ import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
 import type { Trashed } from "../core/trash.js";
 import { ancestorsOf, DRAFTS, folderOf, INBOX, insideOf, isCardPath, isInside, parentOf, placeOf, topOf, WORLD_CARD } from "../core/tree.js";
+import type { WorldInfoView } from "../core/world-info.js";
+import { entriesOf } from "../core/world-info-format.js";
 import type { DemoCopy, FolderList, Opened, WorldInfo } from "../core/worlds.js";
 
 /** Unsaved changes to a card, on top of the file version identified by `hash`. */
@@ -102,7 +104,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -713,12 +715,16 @@ function tagInput(card: CardView, name: string, label: string, inherited?: strin
 const EDITED_HERE = new Set(["name", "id", "order", "rank", "keys", "secondary", "logic", "tags", "summary", "keysRaw", "keysecondaryRaw",
   "enabled", "constant", "matchWholeWords", "case_sensitive", "probability", "minMessages"]);
 
-/** Shows the JanitorAI fields that the form does not edit, such as scripts, so that users know they are safe. */
+/** Shows the JanitorAI and SillyTavern fields that the form does not edit, such as scripts, so that users know they are safe. */
 function keptFields(card: CardView): HTMLElement | false {
-  const { janitor, ...own } = card.meta;
-  const kept = [...Object.entries(own).filter(([k]) => !EDITED_HERE.has(k)), ...Object.entries((janitor ?? {}) as Meta)];
-  return kept.length > 0 && h("div", { className: "field kept" }, h("span", {}, "Kept from JanitorAI and exported unchanged"),
+  const { janitor, sillytavern, ...own } = card.meta;
+  const show = (title: string, kept: [string, unknown][]) => kept.length > 0 && h("div", { className: "field kept" }, h("span", {}, title),
     ...kept.map(([k, v]) => h("pre", {}, `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)));
+  const groups = [
+    show("Kept from JanitorAI and exported unchanged", [...Object.entries(own).filter(([k]) => !EDITED_HERE.has(k)), ...Object.entries((janitor ?? {}) as Meta)]),
+    show("Kept from SillyTavern, and only exported there", Object.entries((sillytavern ?? {}) as Meta)),
+  ];
+  return groups.some(Boolean) && h("div", {}, ...groups);
 }
 
 /** The type of the open card, always up to date with its tags. */
@@ -1119,7 +1125,7 @@ const PRONOUNS_EXTENSION = "https://github.com/SillyTavern/SillyTavern-Pronouns"
 async function showNotes({ notKept, pronouns }: Pick<SillyTavernResult, "notKept" | "pronouns">) {
   if (!notKept.length && !pronouns.length) return;
   await ask("Exported, with something to know", "OK",
-    notKept.length > 0 && h("p", {}, "SillyTavern has no equivalent for these settings:"),
+    notKept.length > 0 && h("p", {}, "These settings stay here, the file has no place for them:"),
     notKept.length > 0 && messageList(notKept.map((n) => `${n.path}: ${n.message}`)),
     pronouns.length > 0 && h("p", {}, "These use the pronouns of JanitorAI, which SillyTavern does not replace by itself:"),
     pronouns.length > 0 && messageList(pronouns.map((p) => `${p.name}: ${p.macros.join(", ")}`)),
@@ -1614,14 +1620,16 @@ async function importWorld() {
     oninput: () => { pastedJson = text.value; }, onfocus: () => text.select(),
   });
   const file = h("input", { type: "file", accept: ".json,application/json", hidden: true });
+  let loaded: { name: string; text: string } | undefined, lorebook: { data: unknown; name: string } | undefined;
   file.onchange = () => void attempt(async () => {
     const chosen = file.files?.[0];
     if (!chosen) return;
     text.value = pastedJson = await chosen.text();
+    loaded = { name: chosen.name, text: pastedJson };
     file.value = ""; // so that the same file can be loaded again
   });
   await askUntilDone("Import JSON", "Import", [
-    h("p", {}, "Paste your lorebook's JSON from JanitorAI, or load it from a file. Nothing changes until you click Import."),
+    h("p", {}, "Paste your lorebook's JSON from JanitorAI, or load it from a file. A World Info file of SillyTavern works too: you then see what is inside, and choose where it goes."),
     text, file,
     h("div", {}, h("button", { type: "button", onclick: () => file.click() }, "Load from file…")),
   ], async () => {
@@ -1629,8 +1637,10 @@ async function importWorld() {
     let data: unknown;
     try { data = JSON.parse(text.value.replace(/^\uFEFF/, "")); }
     catch (e) { throw new Error(`This JSON is incomplete or damaged, nothing was imported. Copy all of it, from the first character to the last. (${(e as Error).message})`); }
-    await importFile(data);
+    if (entriesOf(data)) lorebook = { data, name: loaded?.text === text.value ? loaded.name : "" };
+    else await importFile(data);
   });
+  if (lorebook && await importWorldInfo(lorebook.data, lorebook.name)) pastedJson = "";
 }
 
 const newCardTitle = (to: string) => to === CHARACTERS ? "New character" : to === DRAFTS ? "New draft" : `New card in ${placeName(to)}`;
@@ -2149,15 +2159,64 @@ async function importImage() {
   const input = h("input", { type: "file", accept: ".png,.json,image/png,application/json", hidden: true });
   input.onchange = () => void attempt(async () => { const file = input.files?.[0]; if (file) await importCharacter(file); });
   await ask("Import from an image", "Close",
-    h("p", {}, "Choose the PNG of a character: one that Lore Builder or SillyTavern exported, or that you got from someone. Nothing is added before you see what is inside."),
+    h("p", {}, "Choose the PNG of a character: one that Lore Builder or SillyTavern exported, or that you got from someone. A lorebook of SillyTavern (World Info, a JSON file) works too. Nothing is added before you see what is inside."),
     h("p", { className: "hint" }, "You can also drop the file anywhere on this page. It must be the original file: many sites and chat apps remove what is hidden in an image."),
     input, h("div", {}, h("button", { type: "button", onclick: () => input.click() }, "Choose a file…")));
+}
+
+/** Shows what is inside a World Info file of SillyTavern, then asks where it goes. False if the user cancels. */
+async function importWorldInfo(data: unknown, name: string): Promise<boolean> {
+  let isDone = false;
+  const found = await api<WorldInfoView>("world-info/look", { data, name, root: state.root }), { cards } = found;
+  const drafts = cards.filter((c) => c.isDraft), off = cards.filter((c) => c.isOff && !c.isDraft).length, twins = cards.filter((c) => c.isTwin).length, fresh = cards.length - twins;
+  const many = countOf(cards.length, "card"), kept = Object.entries(found.kept).sort(([, a], [, b]) => b - a);
+  const skip = h("input", { type: "checkbox", checked: true });
+  const place = (label: string, note: string) => {
+    const radio = h("input", { type: "radio", name: "place", required: true });
+    return { radio, element: h("label", { className: "place" }, radio, h("span", {}, label, h("small", {}, note))) };
+  };
+  const here = worldOpen() ? place(`${state.name}, the open world`, "The cards are added after yours. Nothing that is there changes.") : undefined;
+  const newOne = place(`A new world, ${found.name}`, `With ${many}, in its own folder.`), places = here ? [here, newOne] : [newOne];
+  const twinOption = here && twins > 0 && h("label", { className: "checkbox" }, skip, `Leave out the cards that ${state.name} already has, by their name: ${twins} of ${cards.length}`);
+  // A world that already has most of these cards is where they come from.
+  (here && (twins * 2 >= cards.length || state.cards.length < 2) ? here : newOne).radio.checked = true;
+  const update = () => { if (twinOption) twinOption.hidden = !here!.radio.checked; };
+  for (const p of places) p.radio.onchange = update;
+  update();
+  await askUntilDone(`Import lorebook: ${found.name}`, "Import", [
+    h("p", {}, `A lorebook of SillyTavern, with ${many}${off ? `, ${off} of them off` : ""}. It has no tree: the cards arrive in the inbox, at the bottom of the tree. Drag each one to its section.`),
+    h("details", {}, h("summary", {}, `See the ${many}`), messageList(cards.map((c) => c.name + (c.isDraft ? " (draft)" : c.isOff ? " (off)" : "") + (c.isTwin ? ", also in this world" : "")))),
+    drafts.length > 0 && h("p", {}, `${countOf(drafts.length, "card")} without a key ${drafts.length === 1 ? "goes" : "go"} to the drafts, since nothing can trigger ${drafts.length === 1 ? "it" : "them"}: ${listed(drafts.length > 8 ? [...drafts.slice(0, 7).map((c) => c.name), `${drafts.length - 7} others`] : drafts.map((c) => c.name))}.`),
+    found.regex > 0 && h("p", {}, `${countOf(found.regex, "card")} ${found.regex === 1 ? "has a key that is" : "have keys that are"} a regular expression. SillyTavern understands ${found.regex === 1 ? "it" : "them"}, the simulator here does not.`),
+    kept.length > 0 && h("details", {}, h("summary", {}, "Some settings only exist in SillyTavern"),
+      h("p", {}, "They have no effect here or on JanitorAI. The cards keep them, and they go back when you export to SillyTavern."), messageList(kept.map(([k, n]) => `${k}: ${countOf(n, "card")}`))),
+    h("p", { className: "hint" }, "If the entries trigger each other in SillyTavern, tick the box for that when you export back."),
+    h("fieldset", { className: "places" }, h("legend", {}, "Where should it go?"), ...places.map((p) => p.element)),
+    twinOption,
+  ], async () => {
+    if (!here?.radio.checked) openInPage((await api<{ root: string }>("world-info/world", { data, name })).root);
+    else {
+      if (skip.checked && twins && !fresh) throw new Error("All these cards are already in this world. Untick the box to add them again.");
+      const added = await api<{ cards: number }>("world-info/add", { data, skipTwins: twins > 0 && skip.checked });
+      closeLibrary();
+      await refresh();
+      showTab("world");
+      toast(`${countOf(added.cards, "card")} added, in the inbox${drafts.length ? " and the drafts" : ""}, at the bottom of the tree.`);
+    }
+    isDone = true;
+  });
+  return isDone;
 }
 
 /** Shows what is inside the file of a character, then asks where it goes. False if the user cancels. */
 async function importCharacter(file: Blob): Promise<boolean> {
   let isDone = false;
   if (file.size > MAX_FILE) throw new Error("This file is too large, the limit is 14 MB.");
+  if (file.type === "application/json" || (file instanceof File && /\.json$/i.test(file.name))) {
+    let json: unknown;
+    try { json = JSON.parse((await file.text()).replace(/^\uFEFF/, "")); } catch { /* the error comes below */ }
+    if (entriesOf(json)) return importWorldInfo(json, file instanceof File ? file.name : "");
+  }
   const data = await base64Of(file), found = await api<CharacterView & { copies: KnownCopy[] }>("character/look", { data });
   const { name, world, cards, copies } = found, off = cards.filter((c) => c.isOff).length, many = countOf(cards.length, "card");
   const isImage = file.type === "image/png" || data.startsWith("iVBOR");
@@ -2439,7 +2498,7 @@ async function showHome() {
     h("button", { className: "big", onclick: () => void attempt(getWorld) }, "Get a world from a link",
       h("small", {}, "One that someone published on GitHub.")),
     h("button", { className: "big", onclick: () => void attempt(importImage) }, "Import from an image",
-      h("small", {}, "The PNG of a character, with its world or its lorebook inside.")),
+      h("small", {}, "The PNG of a character, or a lorebook of SillyTavern (JSON).")),
     ...(images ? [h("button", { className: "big", onclick: () => void attempt(openLibrary) }, "Open my library",
       h("small", {}, `${countOf(images, "image")} on this computer, each with what it holds.`))] : []),
     h("button", { className: "big", onclick: () => void attempt(openDemo) }, "Explore the demo world",

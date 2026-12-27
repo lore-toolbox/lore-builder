@@ -21,6 +21,7 @@ import { Library } from "./core/library.js";
 import { LibraryFolder } from "./core/library-folder.js";
 import { type LibraryFile, Publisher } from "./core/publish.js";
 import { cardFromBot } from "./core/bot-cards.js";
+import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "./core/world-info.js";
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
 import { acceptGone, idProblems } from "./core/ids.js";
 import { importJson } from "./core/import.js";
@@ -45,6 +46,7 @@ const STATIC: Record<string, [file: string, type: string]> = {
   "/core/mentions.js": [join(LIB, "core", "mentions.js"), "text/javascript"],
   "/core/languages.js": [join(LIB, "core", "languages.js"), "text/javascript"],
   "/core/names.js": [join(LIB, "core", "names.js"), "text/javascript"],
+  "/core/world-info-format.js": [join(LIB, "core", "world-info-format.js"), "text/javascript"],
 };
 const { version } = JSON.parse(readFileSync(join(LIB, "..", "package.json"), "utf8")) as { version: string };
 const MAX_BODY = 20_000_000;
@@ -264,6 +266,9 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       return { ...viewOf(character), copies: knownCopies(character, recent.list().map((w) => w.root), defaultFolder()) };
     },
     "/api/character/world": (b) => fresh(worldFromCharacter(characterOf(b), defaultFolder(), b.flat === true)),
+    // A World Info file of SillyTavern, already read as JSON.
+    "/api/world-info/world": (b) => fresh(worldFromWorldInfo(readWorldInfo(b.data, String(b.name ?? "")), defaultFolder())),
+    "/api/world-info/look": (b) => viewWorldInfo(readWorldInfo(b.data, String(b.name ?? "")), typeof b.root === "string" && b.root ? worldOf(encodeURIComponent(b.root)) : undefined),
     "/api/library/add": (b) => folder.add(b.name, Buffer.from(typeof b.data === "string" ? b.data : "", "base64")),
     // From the repo, as the page shows it.
     "/api/library/copy": ({ id, path }) => {
@@ -304,6 +309,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/bot/export": (u, b) => exportBot(u, b.file, b.withLorebook === true, b.chain === true, typeof b.ownCard === "string" ? b.ownCard : undefined, b.withOff === true),
     "/api/library/save": (u, b) => folder.saveBot(u, libraryFileOf(u, b.file, b.withOff === true), { withOff: b.withOff === true }),
     "/api/character/add": (u, b) => { const added = addCharacter(u, characterOf(b), { lore: b.lore === true, flat: b.flat === true }); folder.forget(u.root, added.file); return added; },
+    "/api/world-info/add": (u, b) => ({ cards: addWorldInfo(u, readWorldInfo(b.data), b.skipTwins === true) }),
     "/api/backup": (u) => ({ folder: backUp(u) }),
     "/api/backups": (u) => listBackups(u),
     "/api/backup/restore": (u, b) => ({ folder: restoreBackup(u, b.name) }),
