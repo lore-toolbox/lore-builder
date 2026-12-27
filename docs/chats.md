@@ -6,7 +6,7 @@ since: "0.5"
 
 # Learn from a chat
 
-In a long chat, your world grows: a new neighbor, a promise, a key that changes hands. AI can read the chat and propose what the lorebook should remember of it. You decide on each proposal.
+A long chat reveals things about your world: a neighbor nobody had named, the past of a character, the day the shop is closed. AI can read the chat and propose what the lorebook should keep of it. You decide on each proposal.
 
 It uses the same provider as [Write with AI](ai.md#what-you-need), so set that up first.
 
@@ -18,7 +18,7 @@ It uses the same provider as [Write with AI](ai.md#what-you-need), so set that u
 
 A long chat is read in parts, one request after the other. **Stop** keeps what was already read. **See the first ones** shows what was found so far, while the rest is read.
 
-Next time, export the same chat again: only the new messages are read. To read an older part again, change **Read from message**.
+Next time, export the same chat again: only the new messages are read. To read an older part again, change **Read from message**, or click **Read it all again**. The proposals that still wait from these messages are then replaced, unless you untick the box.
 
 > **The text of your chat goes to your AI provider**, with the cards that the chat is about. The window shows it before you send it. If that is a problem, use [a model on your own computer](ai.md#without-a-provider), set to read at least 16,000 tokens at once.
 
@@ -26,7 +26,9 @@ Next time, export the same chat again: only the new messages are read. To read a
 
 ![A new card and a change, each with the passage of the chat it comes from](images/proposals.png)
 
-Each proposal is a new card, or a fact to add to a card that you have. When a fact replaces a sentence that is no longer true, you see both. Under it is the passage of the chat that it comes from.
+AI only proposes what was **already true before the first message**, and that you would miss in another chat. A debt or a promise from this chat stays out: otherwise, every new chat would begin with it. Finding nothing is normal.
+
+Each proposal is a new card, or something to write in a card that you have. When a fact replaces a sentence that is no longer true, you see both. Under it is the passage of the chat that it comes from.
 
 - **Change the text** if you want, then click **Accept**. It is written at once.
 - **Refuse** it, and it is not proposed again. **Put back**, at the bottom, takes that back.
@@ -34,14 +36,22 @@ Each proposal is a new card, or a fact to add to a card that you have. When a fa
 
 AI makes mistakes. When it quotes words that are not in the chat, the proposal has a warning: check these first.
 
+When someone finds out the answer to something in the chat, such as the cause of a problem, the proposal has a warning. In a card, every new chat would start with the answer known.
+
+**Small details**, closed at first, has what the AI finds less important. You can leave it closed: short cards work better.
+
 ### The character you chat with
 
 What concerns your bot goes to its description, if it is one of the bots of this world. Its own card in the lorebook does not change.
 
+### Happened in this story
+
+What happened between you and the characters is told here in a few sentences, and never goes into your world by itself. To go on with the same story in a new chat, click **Copy**, and paste it into the **Author's Note** of that chat in SillyTavern.
+
 ### About you
 
-You can play the same world with another persona, so your name stays out: the text says `{{user}}`. What others promised you, or know about you, is apart, under **About you**. Accept it only if it stays true whoever you play.
+You can play the same world with another persona, so your name stays out: the text says `{{user}}`. What the characters learned about you is in **Happened in this story**. If a proposal still says something about you, it is apart, under **About you**. Accept it only if it is true from the start, and whoever you play.
 
 ## What is kept
 
-Your chat is not copied. Lore Builder remembers how far it read, and the proposals with their short passages, in its own folder on your computer. They are never in a backup, an export or a world that you share.
+Your chat is not copied. Lore Builder remembers how far it read, the proposals with their short passages, and the few sentences on the story, in its own folder on your computer. They are never in a backup, an export or a world that you share.

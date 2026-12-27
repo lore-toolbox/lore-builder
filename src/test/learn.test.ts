@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { AiSettings } from "../core/ai.js";
 import { listBots } from "../core/bots.js";
 import { placeFact, readChat } from "../core/chat.js";
-import { acceptProposal, LearnStore, lookAtChat, proposals, readPart, refuseProposal } from "../core/learn.js";
+import { acceptProposal, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal } from "../core/learn.js";
 import { Universe } from "../core/universe.js";
 
 const dir = mkdtempSync(join(tmpdir(), "lore-learn-")), demo = fileURLToPath(new URL("../../demo", import.meta.url));
@@ -46,7 +46,7 @@ const LINES: Line[] = [
 ];
 const chat = (lines = LINES, id?: string) => readChat(jsonl(lines, id), "Odile - evening.jsonl")!;
 const fact = (parts: Record<string, string | number>) => `<fact>\n${Object.entries(parts).map(([k, v]) => `<${k}>${v}</${k}>`).join("\n")}\n</fact>`;
-const NEW = fact({ entry: "Tobias Wren", type: "character", text: "Tobias Wren tunes the bell buoys, and lost an ear to one of them.", short: "tunes the bell buoys", keys: "Tobias, buoy tuner, boat", message: 4, quote: "Tobias Wren tunes the bell buoys." });
+const NEW = fact({ entry: "Tobias Wren", type: "character", text: "Tobias Wren tunes the bell buoys, and lost an ear to one of them.", short: "tunes the bell buoys", keys: "Tobias, buoy tuner, boat, tuner", message: 4, quote: "Tobias Wren tunes the bell buoys." });
 
 test("a chat of SillyTavern is read without its hidden messages", () => {
   const read = chat([...LINES, ["Odile Marsh", "An old one", { is_system: true }], ["System", "", { is_system: true }]]);
@@ -86,11 +86,11 @@ test("a chat gives proposals, and only what is accepted is written", async () =>
     fact({ entry: "Nell Ashby", type: "character", text: "Nell is a painter.", message: 2, quote: "I am Nell" }),
     fact({ entry: "{{user}}", text: "A painter." })].join("\n")];
   const request = { chat: chat(), from: 1, to: 4 };
-  assert.deepEqual(await readPart(universe, store, settings, request), { added: 4, cut: false });
+  assert.deepEqual(await readPart(universe, store, settings, request), { added: 4, small: 0, story: false, cut: false });
   assert.deepEqual(universe.paths(), paths);
   const { open } = proposals(universe, store), [wren, promise, lamp, harbor] = open as [typeof open[0], typeof open[0], typeof open[0], typeof open[0]];
   assert.deepEqual([wren.kind, wren.type, wren.summary], ["new", "characters", "tunes the bell buoys"]);
-  assert.deepEqual(wren.keys, ["Tobias Wren", "Tobias", "buoy tuner"]); // "boat" is too common in this world
+  assert.deepEqual(wren.keys, ["Tobias Wren", "Tobias", "buoy tuner"]); // "boat" is too common in this world, and "tuner" in any
   assert.deepEqual([wren.passages[0]!.message, wren.passages[0]!.isExact, wren.isYou], [4, true, false]);
   // What is about the character goes to its bot, and the persona is not named.
   assert.deepEqual([promise.kind, promise.bot, promise.isYou, promise.text], ["bot", "odile-marsh.yaml", true, "Odile promised {{user}} the spare room every winter."]);
@@ -153,4 +153,69 @@ test("an answer in another form is an error, and that part is not counted as rea
   await assert.rejects(readPart(universe, store, settings, { chat: chat(), from: 1, to: 4 }), /not read/);
   assert.equal(lookAtChat(universe, store, settings, { chat: chat() }).readUpTo, 0);
   await assert.rejects(readPart(universe, store, settings, { chat: chat(), from: 3, to: 9 }), /not in the chat/);
+});
+
+test("a card has one proposal, and the small details are apart", async () => {
+  const { universe, store } = fresh(), body = universe.loadAll().find((c) => c.name === "Bram Tillery")!.body, old = body.trim().split("\n")[0]!;
+  answers = [[
+    fact({ entry: "Harbor", weight: 5, text: "The pier burnt down last winter.", message: 1 }),
+    fact({ entry: "Harbor", weight: 2, text: "A hook hangs near the door.", message: 1 }),
+    fact({ entry: "Harbor", weight: 4, text: "The council pays for a new one.", message: 3 }),
+    fact({ entry: "Harbor", weight: 4, text: "The pier burnt down.", message: 3 }),
+    fact({ entry: "Bram Tillery", weight: 4, text: "He limps.", message: 1 }),
+    fact({ entry: "Bram Tillery", weight: 4, text: "Bram retired.", replaces: old, message: 1 }),
+    fact({ entry: "The blue house", type: "location", weight: 4, text: "A house at the end of the pier.", keys: "house, blue house", message: 2 }),
+  ].join("\n")];
+  assert.deepEqual(await readPart(universe, store, settings, { chat: chat(), from: 1, to: 4 }), { added: 3, small: 1, story: false, cut: false });
+  const { open } = proposals(universe, store), [harbor, hook, bram, house] = open;
+  assert.deepEqual([harbor!.text, harbor!.passages.length], ["The pier burnt down last winter. The council pays for a new one.", 2]);
+  assert.deepEqual([hook!.name, hook!.isSmall, harbor!.isSmall], ["Harbor", true, undefined]);
+  assert.deepEqual([bram!.text, bram!.replaces], ["He limps. Bram retired.", old]);
+  assert.deepEqual([house!.isYou, house!.keys], [false, ["The blue house", "blue house"]]);
+  // A part of what was refused is refused too.
+  refuseProposal(universe, store, harbor!.id);
+  answers = [fact({ entry: "Harbor", text: "The council pays for a new one.", message: 3 })];
+  assert.equal((await readPart(universe, store, settings, { chat: chat(), from: 1, to: 4 })).added, 0);
+});
+
+test("a chat can be read again, and its proposals that wait are replaced", async () => {
+  const { universe, store } = fresh(), lamp = (message: number, text: string) => fact({ entry: "Harbor", text, message });
+  answers = [lamp(1, "First version."), fact({ entry: "Bram Tillery", text: "Second part.", message: 4 })];
+  await readPart(universe, store, settings, { chat: chat(), from: 1, to: 2 });
+  await readPart(universe, store, settings, { chat: chat(), from: 3, to: 4 });
+  const other = readChat(jsonl([["Odile Marsh", "x"]], "other"), "Another.jsonl")!;
+  answers = [fact({ entry: "Cliff-top", text: "From another chat.", message: 1 })];
+  await readPart(universe, store, settings, { chat: other, from: 1, to: 1 });
+  const look = (from: number, replace: boolean) => lookAtChat(universe, store, settings, { chat: chat(), from, replace }), texts = () => proposals(universe, store).open.map((p) => p.text);
+  assert.deepEqual([look(1, true).waiting, look(3, true).waiting], [2, 1]);
+  assert.match(look(1, false).first, /First version/);
+  assert.doesNotMatch(look(1, true).first, /First version|Second part/);
+  // A reading that fails replaces nothing.
+  answers = ["Once upon a time…"];
+  await assert.rejects(readPart(universe, store, settings, { chat: chat(), from: 1, to: 2, replace: true }));
+  assert.equal(texts().length, 3);
+  answers = [lamp(1, "Better.")];
+  await readPart(universe, store, settings, { chat: chat(), from: 1, to: 2, replace: true });
+  assert.deepEqual(texts(), ["From another chat.", "Better."]);
+  assert.equal(look(0, false).readUpTo, 2);
+});
+
+test("what happened in the chat stays out of the world, and is told once", async () => {
+  const { universe, store } = fresh(), read = (from: number, to: number, replace = false) => readPart(universe, store, settings, { chat: chat(), from, to, replace }), stories = () => proposals(universe, store).stories.map((s) => s.text);
+  answers = ["<story>Odile lets Nell in.</story>", `${fact({ entry: "Harbor", text: "The fog bell is broken: its rope is rotten.", answer: "yes", message: 3 })}\n<story>She promises her the spare room.</story>`];
+  assert.deepEqual(await read(1, 2), { added: 0, small: 0, story: true, cut: false });
+  await read(3, 4);
+  assert.deepEqual(stories(), ["Odile lets {{user}} in.\nShe promises her the spare room."]);
+  assert.match(got[1]![1]!.content, /already happened[^\n]*\nOdile lets \{\{user\}\} in\./);
+  assert.equal(proposals(universe, store).open[0]!.isAnswer, true);
+  // Told anew when these messages are read again.
+  answers = ["<story>Nell comes in.</story>"];
+  await read(1, 2);
+  assert.doesNotMatch(got[2]![1]!.content, /already happened/);
+  assert.deepEqual(stories(), ["{{user}} comes in.\nShe promises her the spare room."]);
+  answers = ["<story>Again.</story>"];
+  await read(1, 2, true);
+  assert.deepEqual(stories(), ["Again."]);
+  forgetStory(universe, store, "chat-1");
+  assert.deepEqual(stories(), []);
 });

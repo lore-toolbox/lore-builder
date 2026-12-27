@@ -25,7 +25,7 @@ import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
 import { acceptGone, idProblems } from "./core/ids.js";
 import { checkUp, findConflicts, hideFinding, planConflicts, settleConflict } from "./core/checkup.js";
-import { acceptProposal, LearnStore, lookAtChat, proposals, readPart, refuseProposal } from "./core/learn.js";
+import { acceptProposal, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal } from "./core/learn.js";
 import { lookAtTry, tryBot } from "./core/try-bot.js";
 import { importJson } from "./core/import.js";
 import { lint } from "./core/lint.js";
@@ -309,6 +309,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       const { path, bot } = acceptProposal(u, learnt, b), library = bot && keepInLibrary(u, bot);
       return { path, bot, ...(library && { library }), ...proposals(u, learnt) };
     },
+    "/api/learn/forget": (u, b) => { forgetStory(u, learnt, String(b.key)); return proposals(u, learnt); },
     "/api/learn/refuse": (u, b) => { refuseProposal(u, learnt, String(b.id), b.undo === true); return proposals(u, learnt); },
     "/api/checkup": (u) => checkUp(u, learnt),
     "/api/checkup/hide": (u, b) => { hideFinding(u, b.kind === "cards" ? "cards" : "names", String(b.name ?? ""), b.show === true); return checkUp(u, learnt); },

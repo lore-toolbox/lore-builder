@@ -2779,7 +2779,7 @@ async function learnFromChat(file?: File) {
   if (!worldOpen()) throw new Error("This is a chat. Open the world it takes place in first, then drop it again.");
   if (!file) {
     const waiting = await api<Proposals>("learn/proposals", {});
-    if (waiting.open.length) return showProposals(waiting);
+    if (waiting.open.length || waiting.stories.length) return showProposals(waiting);
   }
   if (!await hasAi("Learn from a chat", "AI reads a chat of SillyTavern, and proposes what your world should remember of it: new people and places, promises, what changed.")) return;
   if (!file) return chooseChat();
@@ -2805,13 +2805,15 @@ const about = (n: number) => (n < 1000 ? n : Math.round(n / 100) * 100).toLocale
 async function readWithAi(chat: Chat) {
   dismiss();
   // Only what is read goes to the server: not the other versions of each message.
-  const look = (from?: number) => api<LearnView>("learn/look", { chat, from, language: language.value() });
+  const look = (from?: number) => api<LearnView>("learn/look", { chat, from, language: language.value(), replace: replace.checked });
+  const replace = h("input", { type: "checkbox", checked: true }), replaceText = h("span"), replaceLine = h("label", { className: "checkbox" }, replace, replaceText);
+  const whole = h("button", { type: "button", onclick: () => { from.value = "1"; again(); } }, "Read it all again");
   const language = languageInput("Language of the proposals", state.language);
   let view = await look();
   const dialog = $<HTMLDialogElement>("dialog"), error = h("p", { className: "form-error", role: "alert" }), note = h("p", { role: "status" });
   const from = h("input", { type: "number", min: "1", max: String(view.messages), value: String(Math.min(view.from, view.messages)) });
   const size = h("p"), sent = h("pre"), read = h("button", { className: "primary push" }, "Read"), cancel = h("button", { type: "button" }, "Cancel");
-  let running: AbortController | undefined, isNew = view.parts.length > 0, added = 0;
+  let running: AbortController | undefined, isNew = view.parts.length > 0, added = 0, small = 0, story = false;
   /** Set once the proposals are shown while the rest is read. */
   let behind: Reading | undefined;
   const see = h("button", { type: "button", hidden: true, onclick: () => {
@@ -2829,12 +2831,15 @@ async function readWithAi(chat: Chat) {
     size.textContent = !isNew ? "You already read this chat to its end. To read some of it again, choose from which message."
       : `About ${about(total)} tokens will go to ${view.host}, in ${countOf(view.parts.length, "request")}, for the model ${view.model}. Its answers are added to that.`;
     sent.textContent = view.first;
-    from.disabled = busy;
+    replaceLine.hidden = !isNew || !view.waiting;
+    replaceText.textContent = `Replace the ${countOf(view.waiting, "proposal")} that ${view.waiting === 1 ? "waits" : "wait"} from these messages`;
+    whole.hidden = !view.readUpTo || from.value === "1";
+    from.disabled = replace.disabled = whole.disabled = busy;
     language.disable(busy);
     read.disabled = busy || !isNew;
-    see.hidden = !added;
+    see.hidden = !added && !small && !story;
     see.textContent = busy ? "See the first ones" : "See the proposals";
-    cancel.textContent = busy ? "Stop" : added ? "Close" : "Cancel";
+    cancel.textContent = busy ? "Stop" : added || small || story ? "Close" : "Cancel";
   };
   let timer = 0;
   const again = () => {
@@ -2848,21 +2853,24 @@ async function readWithAi(chat: Chat) {
     }), 400);
   };
   from.oninput = again;
+  replace.onchange = again;
   language.element.addEventListener("change", again);
   const close = () => { running?.abort(); dismiss = () => {}; dialog.close(); };
   dismiss = close;
   dialog.oncancel = (e) => { e.preventDefault(); if (running) running.abort(); else close(); };
   cancel.onclick = () => { if (running) running.abort(); else close(); };
   const start = async () => {
-    const mine = running = new AbortController(), parts = view.parts;
+    const mine = running = new AbortController(), parts = view.parts, isReplacing = replace.checked && view.waiting > 0;
     let cut = 0, done = 0;
     error.textContent = "";
     show();
     try {
       for (const part of parts) {
         note.textContent = `Reading messages ${part.from} to ${part.to} of ${view.messages}…${parts.length > 1 ? ` Part ${done + 1} of ${parts.length}.` : ""}${behind ? BEHIND : added ? ` ${countOf(added, "proposal")} so far.` : ""}`;
-        const result = await api<{ added: number; cut: boolean }>("learn/read", { chat, from: part.from, to: part.to, language: language.value() }, mine.signal);
+        const result = await api<{ added: number; small: number; story: boolean; cut: boolean }>("learn/read", { chat, from: part.from, to: part.to, language: language.value(), replace: isReplacing && done === 0 }, mine.signal);
         added += result.added;
+        small += result.small;
+        story ||= result.story;
         cut += Number(result.cut);
         done++;
         if (behind) behind.onPart?.(); else show();
@@ -2877,9 +2885,9 @@ async function readWithAi(chat: Chat) {
     }
     running = undefined;
     if (!dialog.contains(note)) return; // another window took the place of this one
-    if (done === parts.length && added && !cut) { close(); return showProposals(); }
-    note.textContent = [done < parts.length ? `Read up to message ${done ? parts[done - 1]!.to : view.from - 1}. What was read is kept, and the next time starts after it.` : added ? "" : "Nothing lasting was found in these messages.",
-      cut ? "An answer was cut before its end: some facts can be missing." : "", added ? `${countOf(added, "proposal")} to look at.` : ""].filter(Boolean).join(" ");
+    if (done === parts.length && (added || small || story) && !cut) { close(); return showProposals(); }
+    note.textContent = [done < parts.length ? `Read up to message ${done ? parts[done - 1]!.to : view.from - 1}. What was read is kept, and the next time starts after it.` : added || small || story ? "" : "Nothing lasting was found in these messages.",
+      cut ? "An answer was cut before its end: some facts can be missing." : "", added ? `${countOf(added, "proposal")} to look at.` : small ? "Only small details were found." : ""].filter(Boolean).join(" ");
     if (done) { view = await look(); from.value = String(Math.min(view.from, view.messages)); isNew = view.parts.length > 0; }
     show();
   };
@@ -2889,7 +2897,7 @@ async function readWithAi(chat: Chat) {
     helpLink("chats.html"), h("h2", {}, `Learn from a chat: ${chat.name}`),
     h("p", {}, `${countOf(view.messages, "message")}${view.others.length ? `, with ${listed(view.others.slice(0, 6))}` : ""}.${view.readUpTo && fresh ? ` You read it up to message ${view.readUpTo}: ${fresh} ${fresh === 1 ? "is" : "are"} new.` : ""}${view.hidden ? ` ${countOf(view.hidden, "more message")} hidden in SillyTavern ${view.hidden === 1 ? "is" : "are"} left out.` : ""}`),
     view.bots.length > 0 && h("p", { className: "hint" }, `What concerns ${listed(view.bots)} is proposed for the bot, not for a card.`),
-    field("Read from message", from), language.element, size,
+    field("Read from message", from), h("div", {}, whole), language.element, replaceLine, size,
     h("details", {}, h("summary", {}, "See what is sent first"), sent),
     h("p", { className: "hint" }, "The text of the chat goes to your AI provider. Nothing is written in your world before you accept it."),
     note, error,
@@ -2923,13 +2931,21 @@ async function showProposals(given?: Proposals, reading?: Reading) {
     return element;
   };
   const render = () => {
-    const world = now.open.filter((p) => !p.isYou), you = now.open.filter((p) => p.isYou), wasOpen = (name: string) => list.querySelector<HTMLDetailsElement>(`details.${name}`)?.open === true;
-    const [youOpen, refusedOpen] = [wasOpen("you"), wasOpen("refused")];
+    const small = now.open.filter((p) => p.isSmall), main = now.open.filter((p) => !p.isSmall), world = main.filter((p) => !p.isYou), you = main.filter((p) => p.isYou), wasOpen = (name: string) => list.querySelector<HTMLDetailsElement>(`details.${name}`)?.open === true;
+    const [youOpen, smallOpen, storyOpen, refusedOpen] = [wasOpen("you"), wasOpen("small"), wasOpen("story"), wasOpen("refused")];
     list.replaceChildren(...[
-      !now.open.length && h("p", { className: "empty" }, "Every proposal has its answer."),
+      !now.open.length && h("p", { className: "empty" }, "No proposal waits for an answer."),
+      now.open.length > 0 && !main.length && h("p", { className: "empty" }, "Nothing important is left. The small details are below."),
       ...world.map(formOf),
+      now.stories.length > 0 && h("details", { className: "story", open: storyOpen }, h("summary", {}, "Happened in this story"),
+        h("p", { className: "hint" }, "This was not true before the chat started, so it stays out of your world: every new chat would begin after it. To go on with the same story in a new chat, copy it into the Author's Note of that chat."),
+        ...now.stories.map((s) => h("section", { className: "proposal" }, h("h3", {}, s.name), h("pre", {}, s.text), h("div", { className: "actions" },
+          h("button", { type: "button", ariaLabel: `Copy the story of ${s.name}`, onclick: () => void attempt(async () => { if (await copyText(s.text, "the story")) toast("Copied"); }) }, "Copy"),
+          h("button", { type: "button", ariaLabel: `Forget the story of ${s.name}`, onclick: () => void attempt(async () => { now = await api<Proposals>("learn/forget", { key: s.key }); render(); }) }, "Forget"))))),
       you.length > 0 && h("details", { className: "you", open: youOpen }, h("summary", {}, `About you: ${you.length}`),
-        h("p", { className: "hint" }, "These say something about {{user}}, the player. Accept them only if they stay true whoever you play."), ...you.map(formOf)),
+        h("p", { className: "hint" }, "These say something about {{user}}, the player. Accept them only if they are true from the start, and whoever you play."), ...you.map(formOf)),
+      small.length > 0 && h("details", { className: "small", open: smallOpen }, h("summary", {}, `Small details: ${small.length}`),
+        h("p", { className: "hint" }, "The AI finds that these matter little. Leaving them out keeps your cards short."), ...small.map(formOf)),
       now.refused.length > 0 && h("details", { className: "refused", open: refusedOpen }, h("summary", {}, `Refused: ${now.refused.length}. They are not proposed again`),
         ...now.refused.map((p) => h("div", { className: "trashed" }, h("div", {}, p.name, h("small", {}, p.text)),
           h("button", { type: "button", ariaLabel: `Put back the proposal for ${p.name}`, onclick: () => void attempt(async () => { now = await api<Proposals>("learn/refuse", { id: p.id, undo: true }); render(); }) }, "Put back")))),
@@ -2999,6 +3015,7 @@ function proposalForm(p: ProposalView, typed: string | undefined, done: (next: P
     isNew && h("div", { className: "row" }, field("Keys, separated by commas", keys), field("Short description", summary)),
     ...p.passages.map((q) => h("blockquote", {}, q.text, h("small", {}, `${q.name || "Someone"}, message ${q.message} of ${q.chat}`),
       !q.isExact && h("span", { className: "warning" }, "⚠ The AI quoted words that are not in the chat. This is the start of the message it named: check that the fact is true."))),
+    p.isAnswer && h("p", { className: "warning" }, "⚠ Someone finds this out in the chat. In a card, every new chat would start with the answer known."),
     !p.passages.length && h("p", { className: "warning" }, "⚠ The AI gave no passage of the chat for this. Check that it is true."),
     error, h("div", { className: "actions" }, ...buttons));
 }
