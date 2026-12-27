@@ -2,13 +2,14 @@
 title: Open it on your phone
 description: Open Lore Builder from a phone or another computer at home
 since: "0.3"
+menus: true
 ---
 
 # Open it on your phone, or on another computer
 
 Normally, only the computer that runs Lore Builder can open it. You can let other devices of your home network in, one by one.
 
-1. On the computer, open the menu at the top left, **Settings…**, **Network**.
+1. On the computer, open **File**, **Settings…**, **Network**.
 2. Tick **Let the devices below open the editor**, and click **Save**.
 3. Close the small window of Lore Builder, and start it again. It now shows an address, such as `http://192.168.1.10:4545`.
 4. On your phone, connected to the same Wi-Fi, open that address. The phone is refused: this is normal.

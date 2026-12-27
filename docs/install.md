@@ -62,4 +62,4 @@ If the page does not open by itself, the small window gives its address. It is u
 
 Your worlds are in another folder, so they stay, and so do your settings. Only if you come from version 0.2 or earlier and changed the file `config.yaml`: copy it from the old folder to the new one before you start.
 
-The version you have is at the top right of the page.
+The version you have is in **Help**, **About…**. In version 0.3 and earlier, it is at the top right of the page.

@@ -34,19 +34,29 @@ button.link:hover { text-decoration: underline; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 textarea { width: 100%; resize: vertical; }
 
-header { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
-h1 button { font-weight: 600; border-color: transparent; padding: 4px 8px; margin-left: -8px; max-width: 45vw; overflow: hidden; text-overflow: ellipsis; }
-#version { flex: none; color: var(--muted); font-size: 12px; }
-body.no-world .needs-world { display: none; }
+header { background: var(--panel); border-bottom: 1px solid var(--line); }
+#bar, #world-bar { display: flex; align-items: center; gap: 8px; padding: 6px 16px; }
+#bar { gap: 2px; padding-block: 4px; }
+#bar button { border-color: transparent; background: none; padding: 4px 8px; }
+#bar button:first-child { margin-left: -8px; }
+#bar button:hover { background: var(--soft); }
+#connection { margin-left: auto; }
+#world-bar { border-top: 1px solid var(--line); }
+#world-bar h1 { flex: 1; min-width: 0; }
+h1 button { font-weight: 600; border-color: transparent; padding: 4px 8px; margin-left: -8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+body.no-world #world-bar { display: none; }
 
-#menu { inset: 52px auto auto 16px; }
-#export-menu { inset: 52px 16px auto auto; }
-.menu { margin: 0; padding: 6px; width: 290px; max-height: 80vh; overflow-y: auto; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-.menu button { display: flex; width: 100%; gap: 8px; border: 0; background: none; text-align: left; padding: 8px 10px; }
-.menu button:hover { background: var(--soft); }
+/* Its place is set when it opens, under its button. */
+.menu { inset: auto; margin: 0; padding: 6px; width: 290px; max-height: 80vh; overflow-y: auto; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.menu button, .menu a { display: flex; width: 100%; gap: 8px; border: 0; background: none; text-align: left; padding: 8px 10px; }
+.menu a { color: inherit; text-decoration: none; }
+.menu button:hover, .menu a:hover { background: var(--soft); }
 .menu button span:first-child, .folder span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .menu small { display: block; color: var(--muted); white-space: normal; }
-.menu h3 { font-size: 12px; color: var(--muted); padding: 8px 10px 2px; border-top: 1px solid var(--line); margin-top: 6px; }
+.menu hr, .delete-world { border: 0; border-top: 1px solid var(--line); }
+.menu hr { margin: 6px 0; }
+.submenu { margin-left: 14px; border-left: 1px solid var(--line); padding-left: 4px; }
+.delete-world { padding-top: 14px; }
 
 #home { max-width: 520px; width: 100%; margin: 8vh auto 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 #home h2 { font-size: 24px; margin: 0; }
@@ -71,7 +81,7 @@ body.no-world .needs-world { display: none; }
 
 #connection { flex: 1; color: var(--error); }
 
-body.in-settings main, body.in-settings #home, body.in-settings .needs-world { display: none; }
+body.in-settings main, body.in-settings #home, body.in-settings #world-bar { display: none; }
 #settings { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr); }
 #settings > nav { gap: 4px; padding: 16px 10px; }
 #settings > nav button:first-child { align-self: flex-start; margin-bottom: 10px; }
@@ -245,7 +255,6 @@ dialog p { margin: 0; }
   nav, #editor, aside { border: 0; border-bottom: 1px solid var(--line); overflow: visible; }
   #tree { max-height: 40vh; overflow-y: auto; }
 }
-@media (max-width: 480px) { header { flex-wrap: wrap; } }
 .publish, .publish > div { display: flex; flex-direction: column; gap: 10px; }
 .publish p { margin: 0; overflow-wrap: anywhere; }
 .publish ul { margin: 4px 0; max-height: 30vh; overflow-y: auto; }

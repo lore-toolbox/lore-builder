@@ -2,6 +2,7 @@
 title: Share a world, or get one
 description: Copy a world that someone shared, or publish your own with git
 since: "0.3"
+menus: true
 ---
 
 # Share a world, or get one
@@ -10,7 +11,7 @@ since: "0.3"
 
 Someone gave you the address of a world on GitHub, such as `https://github.com/name/repo`:
 
-1. On the start screen, or in the menu at the top left, choose **Get a world from a link**.
+1. On the start screen, or in the **Library** menu, choose **Get a world from a link**.
 2. Paste the address, and click **Get it**.
 
 ![The window to get a world from a link](images/get-world.png)
@@ -38,12 +39,12 @@ This part is for people who know **git** a little. It keeps a copy of your world
 1. Install [git](https://git-scm.com).
 2. Create an empty repo, on GitHub or elsewhere.
 3. Check that git can sign in: `git ls-remote` with the address of your repo must end without an error. Lore Builder signs in the same way, and never sees your password.
-4. In Lore Builder, open the menu at the top left, **Settings…**, **Git**, and paste the address.
+4. In Lore Builder, open **File**, **Settings…**, **Git**, and paste the address.
 5. Under it, choose the **name and email** that sign what you publish. Every reader of the repo sees them. GitHub gives you an address that hides yours: copy it from [your email settings](https://github.com/settings/emails). It ends with `users.noreply.github.com`. If git already has your name, you can leave both empty.
 
 ### Then, each time
 
-Choose **Publish…** in the menu at the top left. The window shows each file that goes out, and whether the repo is public. Nothing is sent before you click **Publish**.
+Choose **Publish…** in the menu under the name of the world. The window shows each file that goes out, and whether the repo is public. Nothing is sent before you click **Publish**.
 
 ![The Publish window: the repo is public, and the files that go out are listed](images/publish.png)
 
@@ -52,7 +53,7 @@ Choose **Publish…** in the menu at the top left. The window shows each file th
 A repo is public or private as a whole.
 
 - **To keep a copy of all your worlds**, use one **private** repo in the settings. Each world gets its own folder there.
-- **To share one world**, give it its own **public** repo, in **World settings…**, in the menu at the top left. Then give its address to anyone.
+- **To share one world**, give it its own **public** repo, in **World settings…**, in the menu under its name. Then give its address to anyone.
 
 > **What you publish stays in the history of the repo**, even if you remove it later. Do not publish what must stay private.
 

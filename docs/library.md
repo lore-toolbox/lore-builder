@@ -2,6 +2,7 @@
 title: Worlds inside an image
 description: Keep and share worlds as images, and open a library of them
 since: "0.4"
+menus: true
 ---
 
 # Worlds inside an image
@@ -21,7 +22,7 @@ The drafts and the cards that are off stay out, unless you tick the box that inc
 
 ## Import one
 
-1. Drop the PNG anywhere on the page, except on the form of a bot, where it becomes the bot's image. Or choose **Import from an image…** in the menu at the top left.
+1. Drop the PNG anywhere on the page, except on the form of a bot, where it becomes the bot's image. Or choose **Import from an image…** in the **Library** menu.
 2. Look at what is inside: the character, its cards, the recommended persona. Nothing is added yet.
 3. Choose where it goes, and click **Import**.
 
@@ -37,7 +38,7 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 
 A library is a repo on GitHub with such images. To open the one of someone:
 
-1. On the start screen, or in the menu at the top left, choose **Get a world from a link**.
+1. On the start screen, or in the **Library** menu, choose **Get a world from a link**.
 2. Paste its address, and click **Get it**. You need no account.
 3. Click an image to see what is inside, then import it.
 
@@ -47,13 +48,13 @@ A library is a repo on GitHub with such images. To open the one of someone:
 
 This part is for people who know **git** a little. [Publish with git](share.md#publish-with-git) explains how to install it, sign in, and choose the name that signs.
 
-1. Create an empty repo for your library. In Lore Builder, open the menu at the top left, **Settings…**, **Git**, and paste its address under **Git repo for your library of images**.
+1. Create an empty repo for your library. In Lore Builder, open **File**, **Settings…**, **Git**, and paste its address under **Git repo for your library of images**.
 2. In the **Bots** tab, open a bot that has an image, and click **Publish to library…**
 3. Look at what goes out: the image, the cards, and your recommended persona if the bot has one. Then click **Publish**.
 
 Publish the same bot again to put its new version in place of the former one. The bot of another world never takes its place, even with the same name.
 
-**My library…**, in the menu, shows your own images. It also works when the repo is private.
+**My library…**, in the **Library** menu, shows your own images. It also works when the repo is private.
 
 > **In a public library, anyone can read everything inside an image**, and it stays in the history of the repo. Only publish an image that you have the right to share.
 

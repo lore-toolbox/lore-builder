@@ -273,7 +273,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
         refused.add(ip);
         console.log(`Refused a device: ${ip} (to allow it, open Settings, then Network, and start again)`);
       }
-      return refuse(req, res, `This device is not allowed. Its address is ${ip}\nTo allow it, on the computer that runs Lore Builder, open Settings in the menu at the top left, then Network. Add this address, and start Lore Builder again.`);
+      return refuse(req, res, `This device is not allowed. Its address is ${ip}\nTo allow it, on the computer that runs Lore Builder, open File, then Settings, then Network. Add this address, and start Lore Builder again.`);
     }
     // Other websites open in the same browser must not reach the cards (DNS rebinding, cross-site requests).
     // Rebinding needs a name, so an IP address is safe.

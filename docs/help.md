@@ -1,6 +1,7 @@
 ---
 title: Something doesn't work?
 description: Answers to the usual problems
+menus: true
 ---
 
 # Something doesn't work?
@@ -34,13 +35,13 @@ Also check that the card is not in **Drafts** and that it is **Enabled**.
 
 ## A card comes up all the time
 
-One of its keys is too common. Use a more precise one: *harbor inn* rather than *inn*. You can list the words to avoid in **World settings…**, in the menu at the top left: the checks then warn you.
+One of its keys is too common. Use a more precise one: *harbor inn* rather than *inn*. You can list the words to avoid in **World settings…**, in the menu under the name of the world: the checks then warn you.
 
 ## I lost a card, or a text
 
 1. Look in the **Trash can**, at the bottom left.
-2. If it is not there, look at **Restore backup…**, in the menu at the top left. The world as it is now is backed up first, so you can come back.
-3. A whole world that you deleted is in the **Trash can** too. When no world is open, it is on the start screen. In version 0.3 and earlier, look in **Deleted worlds…**, in the menu.
+2. If it is not there, open the menu under the name of the world, then **Backup**, then **Load backup…** (**Restore backup…** in version 0.3 and earlier). The world as it is now is backed up first, so you can come back.
+3. A whole world that you deleted is in the **Trash can** too. When no world is open, it is on the start screen and in the **File** menu. In version 0.3 and earlier, look in **Deleted worlds…**, in the menu.
 
 ## My world is empty in SillyTavern
 
@@ -62,7 +63,7 @@ In a folder of your computer, normally `world-builder` in your home folder. The 
 
 [Open an issue](https://github.com/vmorsiani/lore-builder/issues) on GitHub, which needs a free account. Say:
 
-- your version, at the top right of the page,
+- your version, in **Help**, **About…** (at the top right of the page in version 0.3 and earlier),
 - your system: Windows, Mac or Linux,
 - what you did, and what happened. A screenshot helps.
 

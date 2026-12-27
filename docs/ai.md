@@ -2,6 +2,7 @@
 title: Write with AI
 description: Get an API key, set up AI, and know what it costs and what is sent
 since: "0.3"
+menus: true
 ---
 
 # Write with AI
@@ -24,7 +25,7 @@ We suggest [OpenRouter](https://openrouter.ai), because one key gives access to 
 
 ## Set it up
 
-In Lore Builder, open the menu at the top left, then **Settings…**, then **AI**.
+In Lore Builder, open **File**, then **Settings…**, then **AI**.
 
 ![The AI settings: the provider, the key and the model](images/ai-settings.png)
 
@@ -54,7 +55,7 @@ It depends on the model, and prices change, so look at the [list of models](http
 
 ### In your language
 
-**Language**, in the same window, chooses the language of the text and of the keys. To choose it once for all the cards, use **World settings…** in the menu at the top left.
+**Language**, in the same window, chooses the language of the text and of the keys. To choose it once for all the cards, use **World settings…**, in the menu under the name of the world.
 
 Choose the language you chat in. If you play in French, a key in English never comes up.
 

@@ -10,14 +10,25 @@
 </head>
 <body>
   <header>
-    <h1><button id="world" popovertarget="menu" title="World menu"><span id="world-name">Lore Builder</span> ▾</button></h1>
-    <span id="connection" role="status"></span>
-    <span id="version" title="Version of Lore Builder">v{{version}}</span>
-    <a id="help" class="button" href="https://vmorsiani.github.io/lore-builder/" target="_blank" rel="noreferrer" title="Open the guide in another tab">Help</a>
-    <button id="import" class="needs-world">Import JSON…</button>
-    <button id="export" class="primary needs-world" popovertarget="export-menu">Export to ▾</button>
+    <div id="bar" role="group" aria-label="Menus">
+      <button popovertarget="file-menu">File</button>
+      <button popovertarget="library-menu">Library</button>
+      <button popovertarget="help-menu">Help</button>
+      <span id="connection" role="status"></span>
+    </div>
+    <div id="world-bar">
+      <h1><button id="world" popovertarget="world-menu"><span id="world-name"></span> ▾</button></h1>
+      <button id="import">Import JSON…</button>
+      <button id="export" class="primary" popovertarget="export-menu">Export to ▾</button>
+    </div>
   </header>
-  <div id="menu" class="menu" popover></div>
+  <div id="file-menu" class="menu" popover></div>
+  <div id="library-menu" class="menu" popover></div>
+  <div id="help-menu" class="menu" popover>
+    <a id="help" href="https://vmorsiani.github.io/lore-builder/" target="_blank" rel="noreferrer">Documentation</a>
+    <button id="about" data-version="{{version}}">About…</button>
+  </div>
+  <div id="world-menu" class="menu" popover></div>
   <div id="export-menu" class="menu" popover></div>
   <section id="home" aria-label="Start" hidden></section>
   <section id="settings" aria-label="Settings" hidden></section>

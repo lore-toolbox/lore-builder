@@ -47,7 +47,7 @@ test("preview takes the unsaved draft into account without writing it", async ()
 test("the page shows the version", async () => {
   const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
   const html = await (await fetch(`${base}/`)).text();
-  assert.ok(html.includes(`>v${version}</span>`));
+  assert.ok(html.includes(`data-version="${version}"`));
   assert.ok(!html.includes("{{"));
 });
 

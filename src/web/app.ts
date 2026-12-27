@@ -105,8 +105,9 @@ const HELP: [title: string, page: string][] = [
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
-/** The link at the top follows what is on screen. */
+/** The documentation follows what is on screen. */
 $("help").addEventListener("click", () => {
+  $("help-menu").hidePopover();
   const section = $("settings").hidden ? undefined : $("settings").querySelector("h2")?.textContent ?? "";
   const page = section !== undefined ? { AI: "ai.html#set-it-up", Git: "share.html#publish-with-git", Network: "devices.html" }[section] ?? ""
     : !worldOpen() ? "" : trashOpen ? "help.html#i-lost-a-card-or-a-text" : tab === "bots" ? "sillytavern.html#the-bots" : "first-world.html#write-a-card";
@@ -1156,7 +1157,7 @@ async function exportBot(bot: Bot) {
     h("fieldset", { className: "places" }, h("legend", {}, "Format"), png.element, json.element),
     h("label", { className: "checkbox" }, lorebook, `Include the lorebook of ${state.name}`),
     lorebookOptions,
-    h("p", { className: "hint" }, "If you share this file, whoever gets it can read all of it: the bot and, if you include it, the whole lorebook with its secrets. With the lorebook, Import from an image…, in the menu, brings the whole world back from this file, with its tree."),
+    h("p", { className: "hint" }, "If you share this file, whoever gets it can read all of it: the bot and, if you include it, the whole lorebook with its secrets. With the lorebook, Import from an image…, in the Library menu, brings the whole world back from this file, with its tree."),
     h("details", {}, h("summary", {}, "How to put it in SillyTavern"), h("p", {}, "Drag the downloaded file onto the SillyTavern page, or use Import Character from File in its characters panel. The bot is then in that panel; open it to get its lorebook. Each import creates a new character.")),
     h("details", {}, h("summary", {}, "Already in SillyTavern? Update it and keep its chats"),
       h("ol", {},
@@ -1445,32 +1446,33 @@ function renderPanel() {
       !hit.triggered && h("small", {}, `secondary keys found: ${hit.secondary.join(", ") || "none"}`))),
     ...(typed ? [h("div", { className: "total" }, preview.hits.length ? `~${preview.total} tokens injected` : "No entry triggers.")] : []));
   $("problem-count").textContent = preview.problems.length ? `(${preview.problems.length})` : "";
-  $("problems").replaceChildren(...problemList());
+  $("problems").replaceChildren(...problemList(),
+    h("p", { className: "hint" }, `${countOf(state.cards.length, "card")}, ${preview.entries} exported as entries, ~${preview.tokens} tokens in total.`));
 }
 
 /** The problems, each with a link to its card. */
-function problemList(onOpen = () => {}): HTMLElement[] {
+function problemList(): HTMLElement[] {
   if (!preview.problems.length) return [h("p", { className: "empty" }, "Nothing to report.")];
   return preview.problems.map((p) => {
     const card = cardAt(p.path);
     return h("div", { className: `problem ${p.level}` },
       h("span", { className: "level" }, p.level === "error" ? "Error: " : "Warning: "), p.message,
       p.path !== undefined && h("small", {}, card
-        ? h("button", { type: "button", className: "link", onclick: () => { onOpen(); select(card.path); } }, nameOf(card)) : p.path),
-      p.goneId !== undefined && goneButtons(p.goneId, onOpen));
+        ? h("button", { type: "button", className: "link", onclick: () => select(card.path) }, nameOf(card)) : p.path),
+      p.goneId !== undefined && goneButtons(p.goneId));
   });
 }
 
 /** What to do about a card that is gone: it was meant, or put it back if it is in the trash can. */
-function goneButtons(id: string, onClick: () => void): HTMLElement {
+function goneButtons(id: string): HTMLElement {
   const trashed = state.trash.find((t) => t.kind === "card" && t.id === id);
   return h("div", { className: "row" },
-    h("button", { type: "button", onclick: () => { onClick(); void attempt(async () => {
+    h("button", { type: "button", onclick: () => void attempt(async () => {
       await api("gone/accept", { id });
       await refresh();
       toast("Noted. If JanitorAI still has this entry, it goes away the next time you paste an export there.");
-    }); } }, "Yes, I deleted it"),
-    trashed && h("button", { type: "button", onclick: () => { onClick(); void attempt(() => restore(trashed)); } }, "Restore the card"));
+    }) }, "Yes, I deleted it"),
+    trashed && h("button", { type: "button", onclick: () => void attempt(() => restore(trashed)) }, "Restore the card"));
 }
 
 // --- Header ---
@@ -1976,6 +1978,7 @@ async function worldSettings() {
     field("Words too common to be a key, separated by commas", generic),
     h("div", { className: "field" }, language.element, h("p", { className: "hint" }, "Choose the one you chat in: the keys only work in that language. Auto follows the text of the card, or else what you ask, then the world.")),
     state.ai.canSetUp && field("Its own git repo, to publish it alone. Empty: the one of Settings", repo),
+    h("div", { className: "delete-world" }, h("button", { type: "button", className: "remove", onclick: () => void attempt(deleteWorld) }, "Delete world…")),
   ], async () => {
     const genericKeys = [...new Set(generic.value.split(",").map((k) => k.trim()).filter(Boolean))];
     if (state.ai.canSetUp) await api("publish/repo", { repo: repo.value });
@@ -2001,21 +2004,21 @@ async function settleUnsaved(without: string, why = "A backup is a copy of what 
 async function backUpWorld() {
   if (!await settleUnsaved("Back up without them")) return;
   const { folder } = await api<{ folder: string }>("backup", {});
-  await ask("Backup done", "OK",
+  await ask("Backup saved", "OK",
     h("p", {}, "The whole world was copied, with its bots, its settings and its trash can. The copy is in:"), h("div", { className: "path" }, folder),
-    h("p", {}, "To go back to it, use Restore backup… in the menu."));
+    h("p", {}, "To go back to it, use Backup, then Load backup…, in the menu of the world."));
 }
 
 async function restoreWorld() {
   const backups = await api<Backup[]>("backups", {});
   const date = (b: Backup) => new Date(b.madeAt).toLocaleString(undefined, { dateStyle: "full", timeStyle: "medium" });
   let chosen: Backup | undefined;
-  await ask("Restore a backup", "Close",
-    h("p", {}, backups.length ? "Choose the version to go back to:" : "No backup yet. Make one with Back up world, in the menu."),
+  await ask("Load a backup", "Close",
+    h("p", {}, backups.length ? "Choose the version to go back to:" : "No backup yet. Make one with Backup, then Save backup, in the menu of the world."),
     h("div", { className: "report" }, ...backups.map((b) => h("button", { type: "button", className: "recent", onclick: () => { chosen = b; dismiss(); } },
       date(b), h("small", {}, countOf(b.cards, "card"))))));
   if (!chosen || !await settleUnsaved("Lose these changes")) return;
-  if (!await ask("Restore this backup?", "Restore",
+  if (!await ask("Load this backup?", "Load",
     h("p", {}, `The world and its bots go back to how they were on ${date(chosen)}, with ${countOf(chosen.cards, "card")}. The world as it is now is backed up first, so you can come back to it. JanitorAI does not change until you paste a new export there.`))) return;
   const { folder } = await api<{ folder: string }>("backup/restore", { name: chosen.name });
   drafts.clear();
@@ -2025,7 +2028,7 @@ async function restoreWorld() {
   const { backup } = await api<State>("state?opening"); // converts a copy made by an earlier version
   await refresh();
   renderEditor();
-  await ask("Backup restored", "OK", h("p", {}, "The world as it was just before is in:"), h("div", { className: "path" }, folder),
+  await ask("Backup loaded", "OK", h("p", {}, "The world as it was just before is in:"), h("div", { className: "path" }, folder),
     backup !== undefined && h("p", {}, "This backup came from an earlier version of Lore Builder, so its cards were converted. The backup itself did not change."));
 }
 
@@ -2045,7 +2048,7 @@ async function deleteWorld() {
     drafts.clear();
     botDrafts.clear();
     await ask("World deleted", "OK",
-      h("p", {}, `${state.name} is in the trash can. You can restore it from there. The trash can is in the menu, at the top left.`),
+      h("p", {}, `${state.name} is in the trash can. You can restore it from there: it is in the File menu when no world is open, or at the bottom left of any world.`),
       leftovers && h("p", {}, "The former folder had other files, which were not touched:"), leftovers && h("div", { className: "path" }, state.root));
     location.assign("/");
   }, "remove");
@@ -2063,45 +2066,98 @@ async function worldTrash() {
 
 const countOf = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-function problemSummary(): string {
-  const errors = preview.problems.filter((p) => p.level === "error").length, warnings = preview.problems.length - errors;
-  return [errors && countOf(errors, "error"), warnings && countOf(warnings, "warning")].filter(Boolean).join(", ") || "all good";
+/** Two worlds can have the same name: the folder then tells them apart. */
+function folderNote(world: WorldInfo, all: WorldInfo[]): string {
+  const folder = (w: WorldInfo) => w.root.split(/[\\/]/).pop()!, twins = all.filter((w) => w.root !== world.root && w.name === world.name);
+  return !twins.length ? "" : twins.some((w) => folder(w) === folder(world)) ? world.root : `In the folder ${folder(world)}`;
 }
 
-async function checkWorld() {
-  await ask(`Check of ${state.name}: ${problemSummary()}`, "Close",
-    h("p", {}, `${countOf(state.cards.length, "card")}, ${preview.entries} exported as entries, ~${preview.tokens} tokens in total.`),
-    h("div", { className: "report" }, ...problemList(() => dismiss())));
+function menuItem(label: string, action: () => unknown, note = "") {
+  return h("button", {
+    onclick: (e: Event) => { (e.currentTarget as HTMLElement).closest<HTMLElement>(".menu")!.hidePopover(); void attempt(async () => { await action(); }); },
+  }, h("span", {}, label, note && h("small", {}, note)));
 }
 
-function renderMenu({ recent, deleted, library }: Pick<Home, "recent" | "deleted" | "library">) {
-  const item = (label: string, action: () => unknown, note = "") => h("button", {
-    onclick: () => { $("menu").hidePopover(); void attempt(async () => { await action(); }); },
-  }, h("span", {}, label), note && h("span", { className: "mark" }, note));
+/** Opens under its button instead of beside it: the same on a phone, and with a keyboard. */
+function submenu(label: string, ...items: HTMLElement[]): HTMLElement[] {
+  const content = h("div", { className: "submenu", hidden: true }, ...items), arrow = h("span", { ariaHidden: "true" }, "▸");
+  const button = h("button", { ariaExpanded: "false", onclick: () => {
+    content.hidden = !content.hidden;
+    button.ariaExpanded = String(!content.hidden);
+    arrow.textContent = content.hidden ? "▸" : "▾";
+  } }, h("span", {}, label), arrow);
+  return [button, content];
+}
+
+function renderFileMenu({ recent, deleted }: Pick<Home, "recent" | "deleted">) {
   const others = recent.filter((w) => w.root !== state.root);
-  const publishItem = item("Publish…", publishWorld);
-  publishItem.classList.toggle("dimmed", !state.git.repo || !state.ai.canSetUp);
-  $("menu").replaceChildren(
-    item("New world…", newWorld), item("Open world…", openWorld), item("Explore the demo world", openDemo), item("Get a world from a link…", getWorld), item("Import from an image…", importImage), ...(library ? [item("My library…", openLibrary)] : []), item("Settings…", () => openSettings()),
-    ...(!worldOpen() ? [] : [
-      h("h3", {}, state.name),
-      item("Check world", checkWorld, problemSummary()), item("World settings…", worldSettings), item("Back up world", backUpWorld), item("Restore backup…", restoreWorld),
-      publishItem,
-      item("Delete world…", deleteWorld),
-      item("Import JSON…", importWorld),
-    ]),
-    ...(!others.length ? [] : [h("h3", {}, "Recent worlds"), ...others.map((w) => {
-      const button = item(w.name, () => openInPage(w.root));
-      button.title = w.root;
-      return button;
-    })]),
-    ...(!worldOpen() && !deleted.length ? [] : [h("h3", {}, ""), item("Trash can", worldOpen() ? showTrash : worldTrash, String((worldOpen() ? state.trash.length : 0) + deleted.length || ""))]));
+  $("file-menu").replaceChildren(
+    menuItem("New world…", newWorld), menuItem("Open world…", openWorld),
+    ...(others.length ? submenu("Recent worlds", ...others.map((w) => menuItem(w.name, () => openInPage(w.root), folderNote(w, recent)))) : []),
+    menuItem("Explore the demo world", openDemo),
+    h("hr"),
+    ...(worldOpen() ? [] : [menuItem(`Trash can${deleted.length ? ` (${deleted.length})` : ""}`, worldTrash)]),
+    menuItem("Settings…", () => openSettings()));
 }
-$("menu").addEventListener("beforetoggle", (e) => {
-  if ((e as ToggleEvent).newState !== "open") return;
-  renderMenu({ recent: [], deleted: state.deleted, library: state.git.library });
-  void attempt(async () => renderMenu(await api<Home>("home")));
-});
+
+function renderLibraryMenu(library: string) {
+  const mine = menuItem("My library…", library ? openLibrary : () => openSettings("Git"), library ? "" : "To set up in Settings, Git");
+  mine.classList.toggle("dimmed", !library);
+  $("library-menu").replaceChildren(mine, menuItem("Get a world from a link…", getWorld), menuItem("Import from an image…", importImage));
+}
+
+function renderWorldMenu() {
+  const publish = menuItem("Publish…", publishWorld);
+  publish.classList.toggle("dimmed", !state.git.repo || !state.ai.canSetUp);
+  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), publish,
+    ...submenu("Backup", menuItem("Save backup", backUpWorld), menuItem("Load backup…", restoreWorld)));
+}
+
+/** What the menus show, as of the last time one was opened. */
+let lastHome: Pick<Home, "recent" | "deleted" | "library"> = { recent: [], deleted: [], library: "" };
+const MENU_CONTENT: Record<string, () => void> = {
+  "file-menu": () => renderFileMenu(lastHome), "library-menu": () => renderLibraryMenu(lastHome.library), "world-menu": renderWorldMenu,
+};
+
+for (const menu of document.querySelectorAll<HTMLElement>(".menu")) {
+  const button = document.querySelector<HTMLElement>(`[popovertarget="${menu.id}"]`)!;
+  const onScreen = () => [...menu.querySelectorAll<HTMLElement>("button, a")].filter((b) => !b.closest("[hidden]"));
+  menu.addEventListener("beforetoggle", (e) => {
+    if ((e as ToggleEvent).newState !== "open") return;
+    MENU_CONTENT[menu.id]?.();
+    void attempt(async () => {
+      const home = await api<Home>("home");
+      if (JSON.stringify(home) === JSON.stringify(lastHome)) return;
+      lastHome = home;
+      const at = onScreen().indexOf(document.activeElement as HTMLElement);
+      MENU_CONTENT[menu.id]?.();
+      if (at >= 0) onScreen()[at]?.focus();
+    });
+    const { left, bottom } = button.getBoundingClientRect();
+    menu.style.top = `${bottom + 4}px`;
+    menu.style.left = `${Math.max(8, Math.min(left, document.documentElement.clientWidth - 298))}px`;
+  });
+  const move = (e: KeyboardEvent) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    if (!menu.matches(":popover-open")) menu.showPopover();
+    const items = onScreen(), at = items.indexOf(document.activeElement as HTMLElement);
+    items[at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length]?.focus();
+  };
+  button.addEventListener("keydown", move);
+  menu.addEventListener("keydown", move);
+}
+
+$("about").onclick = () => {
+  $("help-menu").hidePopover();
+  const link = (href: string, text: string) => h("a", { href, target: "_blank", rel: "noreferrer" }, text);
+  void ask("About Lore Builder", "Close",
+    h("p", {}, `Version ${$("about").dataset.version}`),
+    h("p", {}, "A free tool to write lorebooks and bots for JanitorAI and SillyTavern. It is not affiliated with either of them."),
+    h("p", {}, "By ", link("https://github.com/vmorsiani", "Vincent Morsiani"), ", under the Beerware license."),
+    h("p", {}, link("https://github.com/vmorsiani/lore-builder", "github.com/vmorsiani/lore-builder")));
+};
 
 const worldOpen = () => state.root !== "";
 
@@ -2264,7 +2320,7 @@ async function publishWorld() {
 async function writeWithAi(card: CardView) {
   if (!state.ai.ready) {
     const about = h("p", {}, "Describe your idea in one sentence, and AI drafts the card for you. It needs an API key from an AI provider, or a model on your own computer.");
-    if (!state.ai.canSetUp) return void await ask("Write with AI", "OK", about, h("p", {}, "Set it up on the computer that runs Lore Builder: in the menu at the top left, Settings, then AI."));
+    if (!state.ai.canSetUp) return void await ask("Write with AI", "OK", about, h("p", {}, "Set it up on the computer that runs Lore Builder: File, then Settings, then AI."));
     if (await choose("Write with AI", [{ label: "Set up AI", value: true }, { label: "Not now", value: false }], about)) await openSettings("AI");
     return;
   }
