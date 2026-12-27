@@ -90,7 +90,7 @@ export const lookAtTry = (universe: Universe, settings: AiSettings, request: Try
 export async function tryBot(universe: Universe, settings: AiSettings, request: TryRequest, signal?: AbortSignal): Promise<TryAnswer> {
   const { messages, view, char } = prepare(universe, settings, request);
   if (!request.messages.at(-1)?.isUser) throw new LoreError("Write a message first.");
-  const { text, cut } = await complete(settings, messages, signal);
+  const { text, cut } = await complete(settings, messages, "none", signal);
   const reply = text.startsWith(`${char}:`) ? text.slice(char.length + 1).trim() : text;
   return { ...view, text: reply, cut, answered: tokens(text) };
 }

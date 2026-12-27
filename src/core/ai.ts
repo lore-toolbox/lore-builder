@@ -76,6 +76,12 @@ function checkUrl(url: string): string {
 
 export interface Message { role: "system" | "user" | "assistant"; content: string }
 
+/** How much a model thinks before it answers. Its default is often a lot: slow, and it can take all the room of the answer. */
+export type Effort = "none" | "low";
+
+/** The provider does not accept a request as it is. */
+class RejectedError extends LoreError {}
+
 const TIMEOUT_MS = 180_000;
 
 async function call(settings: AiSettings, path: string, body: unknown, signal?: AbortSignal): Promise<any> {
@@ -104,22 +110,50 @@ async function call(settings: AiSettings, path: string, body: unknown, signal?: 
     : code === 404 ? "does not know this model or this address. Check them in Settings."
     : code === 429 ? "gets too many requests for now. Wait a little, or choose another model."
     : code ? "could not answer." : "did not answer as expected. Is its address right?";
-  throw new LoreError(`${host} ${reason}${said ? ` It says: ${said}` : ""}`);
+  throw new (code === 400 || code === 422 ? RejectedError : LoreError)(`${host} ${reason}${said ? ` It says: ${said}` : ""}`);
 }
 
-/** Sends messages to the model. `cut` tells that the answer reached the limit before its end. */
-export async function complete(settings: AiSettings, messages: Message[], signal?: AbortSignal): Promise<{ text: string; cut: boolean }> {
+const ROOM = 8000, MORE_ROOM = 24_000;
+
+/**
+ * Sends messages to the model. `cut` tells that the answer reached the limit before its end.
+ * Without an answer, it asks once more, with no thinking and more room.
+ */
+export async function complete(settings: AiSettings, messages: Message[], effort: Effort, signal?: AbortSignal): Promise<{ text: string; cut: boolean }> {
   if (!isReady(settings)) throw new LoreError("AI is not set up yet: give a provider, a key and a model in Settings.");
-  // Without a limit, OpenRouter asks for enough credit for the longest answer the model could give.
-  const data = await call(settings, "chat/completions", { model: settings.model, messages, ...(settings.provider === "openrouter" && { max_tokens: 8000 }) }, signal);
-  const choice = data.choices?.[0], content = choice?.message?.content, cut = choice?.finish_reason === "length";
-  const text = (typeof content === "string" ? content : "").replace(/^\s*<think>[\s\S]*?<\/think>/, "").trim();
-  if (!text) throw new LoreError(cut ? "The model thought for so long that it had no room left to answer. Choose another model." : "The model gave an empty answer. Try again, or choose another model.");
-  return { text, cut };
+  const isOpenRouter = settings.provider === "openrouter";
+  const ask = async (thinking: Effort | undefined, room: number) => {
+    const { choices } = await call(settings, "chat/completions", {
+      model: settings.model, messages,
+      // Without a limit, OpenRouter asks for enough credit for the longest answer the model could give.
+      ...(isOpenRouter && { max_tokens: room }),
+      ...(thinking && (isOpenRouter ? { reasoning: { effort: thinking } } : { reasoning_effort: thinking })),
+    }, signal);
+    const content = choices?.[0]?.message?.content;
+    // A thought that was cut has no end.
+    return { text: (typeof content === "string" ? content : "").replace(/^\s*<think>[\s\S]*?(<\/think>|$)/, "").trim(), cut: choices?.[0]?.finish_reason === "length" };
+  };
+  let isRefused = false;
+  /** Some models always think, and some servers do not know this setting: then the model does as it is used to. */
+  const askWith = async (thinking: Effort, room: number) => {
+    if (!isRefused) {
+      try { return await ask(thinking, room); }
+      catch (e) { if (!(e instanceof RejectedError)) throw e; }
+      isRefused = true;
+    }
+    return ask(undefined, MORE_ROOM);
+  };
+  let answer = await askWith(effort, effort === "none" ? ROOM : ROOM * 2);
+  if (!answer.text) answer = await askWith("none", MORE_ROOM);
+  if (!answer.text) {
+    throw new LoreError(answer.cut ? "The model used all its room to think and gave no answer, even when asked again to think less. Try once more. If it happens again, choose another model."
+      : "The model gave an empty answer, twice. Try again, or choose another model.");
+  }
+  return answer;
 }
 
 /** Checks the provider, the key and the model with a very short question. */
-export const testAi = async (settings: AiSettings) => { await complete(settings, [{ role: "user", content: "Reply with the word OK." }]); };
+export const testAi = async (settings: AiSettings) => { await complete(settings, [{ role: "user", content: "Reply with the word OK." }], "none"); };
 
 /** The names of the models of the provider. */
 export async function listModels(settings: AiSettings): Promise<string[]> {
@@ -252,7 +286,7 @@ export async function suggestText(universe: Universe, settings: AiSettings, requ
   const { text, cut } = await complete(settings, [
     { role: "system", content: instructions(config.maxTokens, !card.isWorld, languageRule(language, card, idea)) },
     { role: "user", content: `${context.text}${idea && `\n\nThe request:\n${idea}`}${headings.length ? `\n\nWrite the text in its sections: ${headings.map((h) => `"## ${h.title}"`).join(", ")}.` : ""}${language ? `\n\nWrite in ${language}.` : ""}` },
-  ], signal);
+  ], "none", signal);
   const answer = /^```\w*\n([\s\S]*?)\n```$/.exec(text)?.[1] ?? text;
   const part = (name: string) => new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, "i").exec(answer)?.[1]?.trim();
   // Some models forget the form: then everything before the other parts is the text.

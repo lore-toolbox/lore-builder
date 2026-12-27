@@ -237,7 +237,7 @@ export function planConflicts(universe: Universe, store: LearnStore, settings: A
 export async function findConflicts(universe: Universe, store: LearnStore, settings: AiSettings, request: number, signal?: AbortSignal): Promise<{ found: number; unproven: number; cut: boolean }> {
   const batch = batchesOf(universe, textsOf(universe))[request];
   if (!batch) return { found: 0, unproven: 0, cut: false }; // the world got smaller meanwhile
-  const { text, cut } = await complete(settings, messagesFor(batch, store.read(universe.root).settled), signal);
+  const { text, cut } = await complete(settings, messagesFor(batch, store.read(universe.root).settled), "low", signal);
   if (!/<conflict>[\s\S]*<\/conflict>|<none\s*\/?>/i.test(text)) throw new LoreError("The model did not answer in the form it was asked for. Try again, or choose another model.");
   const known = store.read(universe.root), seen = new Set([...known.settled, ...known.conflicts].map(quotesOf));
   let found = 0, unproven = 0;

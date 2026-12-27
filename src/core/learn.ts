@@ -269,7 +269,7 @@ export async function readPart(universe: Universe, store: LearnStore, settings: 
   checked(settings);
   const chat = chatOf(request.chat), scene = sceneOf(universe, chat), part = { from: Number(request.from), to: Number(request.to) };
   if (!(Number.isInteger(part.from) && Number.isInteger(part.to) && part.from >= 1 && part.from <= part.to && part.to <= chat.messages.length)) throw new LoreError("These messages are not in the chat.");
-  const { text, cut } = await complete(settings, requestFor(scene, store.read(universe.root), chat, part, languageOf(scene, request.language)), signal);
+  const { text, cut } = await complete(settings, requestFor(scene, store.read(universe.root), chat, part, languageOf(scene, request.language)), "low", signal);
   if (!/<fact>[\s\S]*<\/fact>|<none\s*\/?>/i.test(text)) throw new LoreError("The model did not answer in the form it was asked for, so this part was not read. Try again, or choose another model.");
   // The user may have answered some proposals in another window meanwhile.
   const known = store.read(universe.root), added = addFacts(text, sceneOf(universe, chat), known, chat, part);

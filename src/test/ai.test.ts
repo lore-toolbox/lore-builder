@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { State, ToolSettings } from "../api.js";
-import { aiContext, AiStore, suggestText } from "../core/ai.js";
+import { type AiSettings, aiContext, AiStore, complete, suggestText } from "../core/ai.js";
 import { DEFAULTS } from "../core/config.js";
 import { Universe } from "../core/universe.js";
 import { RecentWorlds, saveSettings } from "../core/worlds.js";
@@ -187,10 +187,41 @@ test("an error of the provider is explained, without the key", async () => {
     [{ status: 401, body: { error: { message: `No user for ${KEY}` } } }, /refused the API key.*No user for …/],
     [{ status: 402, body: { error: { message: "x" } } }, /not enough credit/], [{ status: 429, body: "busy" }, /too many requests/],
     [{ body: { error: { code: 402, message: "x" } } }, /not enough credit/], [{ body: "<html>" }, /not answer as expected/],
-    [says("", "length"), /no room left/], [says(""), /empty answer/],
+    [says("", "length"), /used all its room/], [says(""), /empty answer/],
     [{ status: 302, body: "" }, /Cannot reach/], // the key must not follow to another address
   ];
   for (const [next, message] of cases) { answer = next; await assert.rejects(ask, message); }
+});
+
+test("a model thinks little, and is asked once more when it gives no answer", async () => {
+  const bodies: any[] = [];
+  let answers: { status?: number; body: unknown }[] = [];
+  const thinker = createServer(async (req, res) => {
+    let text = "";
+    for await (const chunk of req) text += chunk;
+    bodies.push(JSON.parse(text));
+    const { status = 200, body } = answers.shift()!;
+    res.writeHead(status).end(JSON.stringify(body));
+  });
+  const address = `${await listen(thinker)}/v1`;
+  const ask = async (provider: AiSettings["provider"], effort: "none" | "low", ...given: typeof answers) => {
+    bodies.length = 0; answers = given;
+    const result = await complete({ provider, url: address, key: "test-key", model: "m" }, [{ role: "user", content: "x" }], effort).catch((e: Error) => e.message);
+    return [typeof result === "string" ? result : result.text, bodies.map((b) => [b.reasoning?.effort ?? b.reasoning_effort, b.max_tokens])];
+  };
+  const no = { status: 400, body: { error: { message: "unknown field" } } };
+  try {
+    assert.deepEqual(await ask("openrouter", "none", says("A")), ["A", [["none", 8000]]]);
+    assert.deepEqual(await ask("openrouter", "low", says("", "length"), says("A")), ["A", [["low", 16000], ["none", 24000]]]);
+    assert.deepEqual(await ask("openrouter", "none", no, says("A")), ["A", [["none", 8000], [undefined, 24000]]]);
+    assert.deepEqual(await ask("other", "low", says("<think>Well", "length"), says("<think>Well</think>A")), ["A", [["low", undefined], ["none", undefined]]]);
+    assert.deepEqual(await ask("other", "none", no, says("A")), ["A", [["none", undefined], [undefined, undefined]]]);
+    assert.match(String((await ask("openrouter", "low", says("", "length"), says("", "length")))[0]), /used all its room/);
+    assert.match(String((await ask("other", "none", no, no))[0]), /unknown field/);
+    const refused = await ask("openrouter", "low", { status: 401, body: { error: { message: "no" } } });
+    assert.match(String(refused[0]), /refused the API key/);
+    assert.equal((refused[1] as unknown[]).length, 1);
+  } finally { thinker.close(); thinker.closeAllConnections(); }
 });
 
 test("a file that is damaged only turns AI off", () => {
