@@ -20,6 +20,7 @@ let dir: string, u: Universe;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "lore-bots-"));
   cpSync(fileURLToPath(new URL("../../demo", import.meta.url)), dir, { recursive: true });
+  rmSync(join(dir, "bots", "odile-marsh.png")); // the tests add their own image
   u = new Universe(dir);
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));

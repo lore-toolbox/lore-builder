@@ -19,7 +19,7 @@ import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
 import type { Trashed } from "../core/trash.js";
 import { ancestorsOf, DRAFTS, folderOf, INBOX, insideOf, isCardPath, isInside, parentOf, placeOf, topOf, WORLD_CARD } from "../core/tree.js";
-import type { FolderList, Opened, WorldInfo } from "../core/worlds.js";
+import type { DemoCopy, FolderList, Opened, WorldInfo } from "../core/worlds.js";
 
 /** Unsaved changes to a card, on top of the file version identified by `hash`. */
 interface Draft { hash: string; fields: Meta; body?: string }
@@ -1715,7 +1715,17 @@ async function newWorld() {
 }
 
 async function openDemo() {
-  openInPage((await api<{ root: string }>("world/demo", {})).root);
+  const { root, isOld, isEdited } = await api<DemoCopy>("world/demo", {}), unsaved = root === state.root && drafts.size + botDrafts.size > 0;
+  if (!isOld) return openInPage(root);
+  if (isEdited || unsaved) {
+    const wantsNew = await choose("The demo world has changed", [{ label: "Get the new one", value: true }, { label: "Keep mine", value: false }],
+      h("p", {}, "Your copy comes from an earlier version of Lore Builder. With the new one, yours goes to the trash can, with your changes. You can restore it from there."),
+      unsaved && h("p", {}, "The changes you have not saved are lost."));
+    if (wantsNew === undefined) return;
+    if (!wantsNew) return openInPage(root);
+  }
+  if (root === state.root) { stopWatching(); drafts.clear(); botDrafts.clear(); }
+  openInPage((await api<DemoCopy>("world/demo", { renew: true })).root);
 }
 
 /** Back to the start screen. */

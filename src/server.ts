@@ -10,7 +10,7 @@ import { aiContext, AiStore, listModels, suggestText, testAi } from "./core/ai.j
 import { backUp, listBackups, restoreBackup } from "./core/backup.js";
 import { botFiles, createBot, imagePath, listBots, removeBot, restoreBot, saveBot, setBotImage } from "./core/bots.js";
 import { type Card, LoreError, parseCard, sameValue, tokens } from "./core/card.js";
-import { deleteWorld, eraseWorld, listDeleted, restoreWorld } from "./core/deleted.js";
+import { deleteWorld, eraseWorld, listDeleted, renewDemo, restoreWorld } from "./core/deleted.js";
 import { addMissingLists, addSection, applyEdit, ConflictError, createCard, createMissingCard, createWorldCard, moveCard, removeCard, removeSection, saveCard, sections } from "./core/edit.js";
 import { type Config, DEFAULTS, deviceFilter, parseConfig, saveConfig } from "./core/config.js";
 import { build, ordered, render } from "./core/export.js";
@@ -216,7 +216,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   const actions: Record<string, (b: any) => unknown> = {
     "/api/folder": (b) => listFolder(b.path),
     "/api/world/create": (b) => fresh(createWorld(b.name, b.folder).root),
-    "/api/world/demo": () => ({ root: openDemo() }),
+    "/api/world/demo": (b) => (b.renew === true ? renewDemo(recent) : openDemo()),
     "/api/world/open": (b) => openWorld(b.path, b.newName),
     "/api/world/download": async (b) => {
       const got = await downloadWorld(b.link, typeof b.folder === "string" ? b.folder : undefined);

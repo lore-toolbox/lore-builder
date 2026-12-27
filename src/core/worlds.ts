@@ -1,15 +1,15 @@
 /** Creating, finding and opening worlds. A folder is a world when it has a world.yaml. */
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseDocument, stringify } from "yaml";
+import { parse, parseDocument, stringify } from "yaml";
 import { botFiles } from "./bots.js";
 import { LoreError } from "./card.js";
 import { createWorldCard } from "./edit.js";
 import { languageIn } from "./languages.js";
 import { settingsFolder } from "./settings-folder.js";
-import { Universe, writeAtomic } from "./universe.js";
+import { hash, Universe, writeAtomic } from "./universe.js";
 import { LAYOUT } from "./upgrade.js";
 import { folderName } from "./names.js";
 import { isWorldFile } from "./world-files.js";
@@ -77,23 +77,37 @@ export function openWorld(path: string, newName?: string): Opened {
 
 const DEMO = fileURLToPath(new URL("../../demo", import.meta.url));
 
-/** Copies the demo world into `folder`, so that the original stays intact. A copy made before keeps its changes. Returns its folder. */
-export function openDemo(folder = defaultFolder()): string {
-  const copy = new Universe(join(folder, "Saltmere demo")), partial = `${copy.root}.partial`;
+/** What a world contains, as one value. Exporting adds a share_id: that is not an edit. */
+function contentOf(universe: Universe): string {
+  const { demo: _, share_id: __, ...settings } = (parse(readFileSync(universe.settings, "utf8")) ?? {}) as Record<string, unknown>;
+  const files = [universe.world, universe.bots].flatMap((dir) => !existsSync(dir) ? [] :
+    readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)));
+  return hash(JSON.stringify([settings, files.map((f) => [relative(universe.root, f).replaceAll("\\", "/"), hash(readFileSync(f))]).sort()]));
+}
+
+/** `isOld`: the demo has changed since this copy. `isEdited`: so has the copy, or nothing tells. */
+export interface DemoCopy { root: string; isOld: boolean; isEdited: boolean }
+
+/** Copies the demo world into `folder`, so that the original stays intact. A copy made before is kept as it is. */
+export function openDemo(folder = defaultFolder()): DemoCopy {
   const original = new Universe(DEMO);
-  if (copy.exists()) {
-    // The first versions had a demo without bots.
-    if (!existsSync(copy.bots) && existsSync(original.bots)) cpSync(original.bots, copy.bots, { recursive: true });
-    return copy.root;
-  }
-  if (existsSync(copy.root)) throw new LoreError(`${copy.root} already exists and is not a world. Rename or remove it to get the demo.`);
   if (!original.exists()) throw new LoreError("The demo world is missing from this copy of Lore Builder.");
+  const latest = contentOf(original);
+  let copy = new Universe(join(folder, "Saltmere demo"));
+  for (let n = 2; existsSync(copy.root) && !copy.exists(); n++) copy = new Universe(join(folder, `Saltmere demo ${n}`));
+  if (copy.exists()) {
+    let from: unknown, now = "";
+    try { from = parse(readFileSync(copy.settings, "utf8")).demo; now = contentOf(copy); }
+    catch { /* damaged: for its owner to see */ }
+    return { root: copy.root, isOld: from !== latest && now !== latest, isEdited: from !== now };
+  }
+  const partial = `${copy.root}.partial`;
   rmSync(partial, { recursive: true, force: true });
   cpSync(original.world, join(partial, "world"), { recursive: true });
   if (existsSync(original.bots)) cpSync(original.bots, join(partial, "bots"), { recursive: true });
-  cpSync(original.settings, join(partial, "world.yaml"));
+  writeFileSync(join(partial, "world.yaml"), `${readFileSync(original.settings, "utf8").trimEnd()}\n# Which demo this is a copy of, used by the tool\ndemo: "${latest}"\n`);
   renameSync(partial, copy.root); // last: an interrupted copy never looks complete
-  return copy.root;
+  return { root: copy.root, isOld: false, isEdited: false };
 }
 
 /** Changes world.yaml, keeping its comments and any other field. */

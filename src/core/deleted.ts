@@ -7,7 +7,7 @@ import { basename, dirname, join } from "node:path";
 import { stamp } from "./backup.js";
 import { LoreError } from "./card.js";
 import { Universe } from "./universe.js";
-import type { DeletedWorld, RecentWorlds } from "./worlds.js";
+import { type DeletedWorld, type DemoCopy, openDemo, type RecentWorlds } from "./worlds.js";
 
 const FOLDER = "Deleted worlds";
 /** All that this tool writes in the folder of a world. The settings go last: a folder with them is a complete world. */
@@ -55,6 +55,14 @@ export function deleteWorld(universe: Universe, name: unknown, recent: RecentWor
   try { moveWorld(root, folder); }
   catch (e) { removeIfEmpty(join(above, FOLDER)); throw e; }
   return { folder, leftovers: existsSync(root) };
+}
+
+/** A fresh copy of the demo world. The former one goes to the trash can. */
+export function renewDemo(recent: RecentWorlds, folder?: string): DemoCopy {
+  const copy = openDemo(folder), former = new Universe(copy.root);
+  if (!copy.isOld) return copy;
+  deleteWorld(former, former.name, recent);
+  return openDemo(folder);
 }
 
 /** A deleted world, as the trash can shows it. */

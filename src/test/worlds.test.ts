@@ -6,7 +6,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { backUp } from "../core/backup.js";
 import { upgrade } from "../core/upgrade.js";
 import { build } from "../core/export.js";
-import { deleteWorld, eraseWorld, listDeleted, restoreWorld } from "../core/deleted.js";
+import { deleteWorld, eraseWorld, listDeleted, renewDemo, restoreWorld } from "../core/deleted.js";
 import { importJson } from "../core/import.js";
 import { lint } from "../core/lint.js";
 import { Universe } from "../core/universe.js";
@@ -63,19 +63,43 @@ test("the first import still asks about a world card that was edited", () => {
 });
 
 test("the demo opens as a copy, which keeps its changes", () => {
-  const root = openDemo(join(dir, "worlds")), u = new Universe(root), card = u.file("locations/harbor.md");
+  const { root } = openDemo(join(dir, "worlds")), u = new Universe(root), card = u.file("locations/harbor.md");
   assert.deepEqual(readdirSync(join(dir, "worlds")), ["Saltmere demo"]);
   assert.deepEqual(readdirSync(root).sort(), ["bots", "world", "world.yaml"]);
   assert.equal(u.name, "Saltmere");
   assert.deepEqual(lint(u.loadAll(), u.config()), []);
   writeFileSync(card, "changed");
-  assert.equal(openDemo(join(dir, "worlds")), root);
+  assert.deepEqual(openDemo(join(dir, "worlds")), { root, isOld: false, isEdited: true });
   assert.equal(readFileSync(card, "utf8"), "changed");
-  rmSync(u.bots, { recursive: true }); // a copy made before the demo had a bot
-  openDemo(join(dir, "worlds"));
-  assert.deepEqual([readdirSync(u.bots), readFileSync(card, "utf8")], [["odile-marsh.yaml"], "changed"]);
   mkdirSync(join(dir, "other", "Saltmere demo"), { recursive: true });
-  assert.throws(() => openDemo(join(dir, "other")), /not a world/);
+  assert.equal(openDemo(join(dir, "other")).root, join(dir, "other", "Saltmere demo 2")); // not a world: left alone
+});
+
+test("a copy of an earlier demo is renewed, and goes to the trash can", () => {
+  const recent = new RecentWorlds(join(dir, "recent.json")), { root } = openDemo(dir), u = new Universe(root), card = u.file("locations/harbor.md");
+  const settings = () => readFileSync(u.settings, "utf8"), harbor = readFileSync(card, "utf8");
+  assert.equal(renewDemo(recent, dir).root, root);
+  assert.deepEqual(recent.deleted(), []); // nothing new
+
+  // Made by a version that did not note where the copy came from
+  writeFileSync(u.settings, settings().replace(/^demo: .*\n/m, ""));
+  assert.equal(openDemo(dir).isOld, false); // the same as the demo of now
+  rmSync(u.bots, { recursive: true });
+  assert.deepEqual(openDemo(dir), { root, isOld: true, isEdited: true });
+
+  writeFileSync(card, "mine");
+  assert.deepEqual(renewDemo(recent, dir), { root, isOld: false, isEdited: false });
+  assert.deepEqual([readFileSync(card, "utf8"), existsSync(u.bots)], [harbor, true]);
+  const [former] = recent.deleted();
+  assert.equal(readFileSync(new Universe(former!.folder).file("locations/harbor.md"), "utf8"), "mine");
+});
+
+test("only a copy of the demo that was edited is known as such", () => {
+  const { root } = openDemo(dir), u = new Universe(root), settings = readFileSync(u.settings, "utf8");
+  writeFileSync(u.settings, `${settings}share_id: 0123456789\n`); // an export is not an edit
+  assert.equal(openDemo(dir).isEdited, false);
+  saveSettings(u, { name: "Mine", maxTokens: null, genericKeys: [] });
+  assert.equal(openDemo(dir).isEdited, true);
 });
 
 test("folder names are valid on every system", () => {

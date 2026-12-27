@@ -11,7 +11,7 @@ export interface Loaded { cards: Card[]; invalid: { path: string; message: strin
 /** Ids known at the last import or build. `path` is missing when they come from lorebook.json. */
 export type KnownIds = Record<string, { name: string; path?: string }>;
 
-export const hash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
+export const hash = (text: string | Buffer) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 
 /** Writes then renames, so a reader never sees a half-written file. */
 export function writeAtomic(path: string, text: string | Uint8Array) {

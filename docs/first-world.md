@@ -6,7 +6,7 @@ menus: true
 
 # Make your first world
 
-To look around first, choose **Explore the demo world** on the start screen. You get your own copy of Saltmere, a small foggy island, so try anything. It also has a bot, in the **Bots** tab: Odile Marsh, the keeper of the lighthouse. To come back to the start screen, choose **Close current world** in the **File** menu. This guide uses it for its pictures.
+To look around first, choose **Explore the demo world** on the start screen. You get your own copy of Saltmere, a small foggy island, so try anything. The pictures of this guide come from it. It also has a bot, in the **Bots** tab: Odile Marsh, the keeper of the lighthouse. If the demo changed in a later version, the same button offers the new one, and your copy goes to the trash can. To come back to the start screen, choose **Close current world** in the **File** menu.
 
 ## Create it
 
