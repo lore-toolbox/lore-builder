@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { setBotImage } from "../core/bots.js";
 import { readIndex, readListedPages } from "../core/library-index.js";
-import { pageFolder, readPageList } from "../core/library-pages.js";
+import { readPageList } from "../core/library-pages.js";
 import { addPicture, readPage, savePage } from "../core/page.js";
 import type { PageChoices } from "../core/page-format.js";
 import { characterIn } from "../core/png.js";
 import { type LibraryFile, Publisher } from "../core/publish.js";
-import { libraryReadmes } from "../core/readme.js";
+import { galleryReadme } from "../core/readme.js";
 import { exportBot } from "../core/sillytavern.js";
 import { shareId } from "../core/shared-world.js";
 import { Universe } from "../core/universe.js";
@@ -55,15 +55,15 @@ test("the page of a world goes to its own folder, and the gallery leads there", 
   const { u, repo, p, world, read, files, choose, publish, publishBot, state, page } = start();
   await assert.rejects(p.pagePlan(repo, world), /Nothing is on the page yet/);
   await publishBot();
-  assert.ok(!read("library.json").includes("worlds"));
+  assert.deepEqual(readListedPages(read("library.json")), [{ world: world.id, name: "Saltmere", path: "Saltmere" }]);
   choose({ intro: "A harbor in the fog.", picture: addPicture(u, "map", JPEG), items: [{ bot: ODILE, picture: true }] });
   const plan = await p.pagePlan(repo, world);
   assert.deepEqual([plan.folder, plan.kind, plan.readme, plan.gallery, plan.images, plan.visibility], ["Saltmere", "added", "ours", "ours", 1, "private"]);
-  assert.deepEqual(plan.changes.map((c) => c.path), ["README.md", "map.jpg", "odile-marsh.png", "page.json"]);
-  assert.ok(!files().some((f) => f.startsWith("Saltmere/"))); // a plan sends nothing
+  assert.deepEqual(plan.changes.map((c) => c.path), ["README.md", "images/map.jpg", "images/portrait-odile-marsh.png", "page.json"]);
+  assert.ok(!files().includes("Saltmere/page.json")); // a plan sends nothing
   await p.publishPage(repo, world, plan.id);
-  assert.deepEqual(files(), ["README.md", "Saltmere - Odile Marsh/README.md", "Saltmere - Odile Marsh/Saltmere - Odile Marsh.png", "Saltmere/README.md", "Saltmere/map.jpg", "Saltmere/odile-marsh.png", "Saltmere/page.json", "library.json"]);
-  assert.match(read("Saltmere/README.md"), /^# Saltmere\n\nA harbor in the fog\.\n\n!\[Map of Saltmere\]\(map\.jpg\)[\s\S]*!\[Odile Marsh\]\(odile-marsh\.png\)/);
+  assert.deepEqual(files(), ["README.md", "Saltmere/README.md", "Saltmere/bots/Odile Marsh.png", "Saltmere/images/map.jpg", "Saltmere/images/portrait-odile-marsh.png", "Saltmere/page.json", "library.json"]);
+  assert.match(read("Saltmere/README.md"), /^# Saltmere\n\nA harbor in the fog\.\n\n!\[Map of Saltmere\]\(images\/map\.jpg\)[\s\S]*!\[Odile Marsh\]\(images\/portrait-odile-marsh\.png\)\n\n<!-- get odile-marsh\.yaml -->\n\n\[\*\*Download this bot\*\*\]\(bots\/Odile%20Marsh\.png\?raw=true\) · 13 cards\n\n<!-- \/get -->[\s\S]*\*\*Scenario:\*\*/);
   assert.match(read("README.md"), /\n## \[Saltmere\]\(Saltmere\)\n\n<table>/);
   assert.deepEqual(readListedPages(read("library.json")), [{ world: world.id, name: "Saltmere", path: "Saltmere" }]);
   assert.equal(readIndex(read("library.json"))!.length, 1);
@@ -75,7 +75,7 @@ test("the page of a world goes to its own folder, and the gallery leads there", 
   choose({ picture: true });
   assert.equal((await page()).isSame, false);
   await assert.rejects(p.publishPage(repo, world, plan.id), /changed in the meantime/);
-  assert.deepEqual((await publish()).changes, [{ path: "README.md", kind: "changed" }, { path: "map.jpg", kind: "removed" }, { path: "page.json", kind: "changed" }]);
+  assert.deepEqual((await publish()).changes, [{ path: "README.md", kind: "changed" }, { path: "images/map.jpg", kind: "removed" }, { path: "page.json", kind: "changed" }]);
   // On another computer without this world.
   assert.equal((await p.libraryState(repo, [])).state.pages[0]!.root, undefined);
 });
@@ -85,17 +85,17 @@ test("what someone wrote in the folder of a page stays, and follows a new name",
   choose({ intro: "One.", picture: addPicture(u, "map", JPEG) });
   await publish(); // a library can start with a page
   assert.match(read("README.md"), /## \[Saltmere\]\(Saltmere\)/);
-  byHand((work) => { writeFileSync(join(work, "Saltmere/map.jpg"), "mine"); writeFileSync(join(work, "Saltmere/notes.txt"), "mine"); });
+  byHand((work) => { writeFileSync(join(work, "Saltmere/images/map.jpg"), "mine"); writeFileSync(join(work, "Saltmere/notes.txt"), "mine"); });
   assert.equal((await page()).isSame, false);
   await publish();
-  assert.deepEqual([read("Saltmere/map.jpg"), files().includes("Saltmere/map-2.jpg")], ["mine", true]);
+  assert.deepEqual([read("Saltmere/images/map.jpg"), files().includes("Saltmere/images/map-2.jpg")], ["mine", true]);
   assert.match(read("Saltmere/README.md"), /map-2\.jpg/);
   assert.equal((await page()).isSame, true);
 
   rename("North Shore");
   const plan = await publish();
   assert.deepEqual([plan.folder, plan.was, plan.kind], ["North Shore", "Saltmere", "changed"]);
-  assert.deepEqual(files(), ["North Shore/README.md", "North Shore/map-2.jpg", "North Shore/map.jpg", "North Shore/notes.txt", "North Shore/page.json", "README.md", "library.json"]);
+  assert.deepEqual(files(), ["North Shore/README.md", "North Shore/images/map-2.jpg", "North Shore/images/map.jpg", "North Shore/notes.txt", "North Shore/page.json", "README.md", "library.json"]);
   assert.match(read("README.md"), /## \[North Shore\]\(North%20Shore\)/);
 
   byHand((work) => writeFileSync(join(work, "North Shore/README.md"), "Mine"));
@@ -105,35 +105,20 @@ test("what someone wrote in the folder of a page stays, and follows a new name",
   const { id, folder } = await page();
   await assert.rejects(p.removePage(repo, folder, "0".repeat(40)), /changed on git/);
   await p.removePage(repo, folder, id);
-  assert.deepEqual(files(), ["North Shore/README.md", "North Shore/map.jpg", "North Shore/notes.txt"]);
+  assert.deepEqual(files(), ["North Shore/README.md", "North Shore/images/map.jpg", "North Shore/notes.txt"]);
   await p.removePage(repo, folder, id); // already done
-});
-
-test("a page and the image of a bot never share a folder", async () => {
-  const { choose, publish, publishBot, byHand, files, rename, bot, p, repo } = start();
-  choose({ intro: "One." });
-  byHand((work) => { execFileSync("git", ["-C", work, "checkout", "-qB", "main"]); mkdirSync(join(work, "saltmere")); writeFileSync(join(work, "saltmere/mine.txt"), "mine"); });
-  assert.equal((await publish()).folder, "Saltmere 2");
-  // A bot without a world can have the name of one.
-  const file = { name: "Saltmere 2.png", image: bot().image }, plan = await p.libraryPlan(repo, file, []);
-  assert.equal(plan.path, "Saltmere 2 2/Saltmere 2 2.png");
-  assert.deepEqual([pageFolder("A/B?", undefined, []), pageFolder("", undefined, ["world/x"]), pageFolder("B", "Sea/A", ["Sea/A/x", "B/x"]), pageFolder("A", "A 2", ["A 2/x"]), pageFolder("A", undefined, ["A/A.png"])], ["A B", "world 2", "Sea/B", "A", "A 2"]);
-  await publishBot();
-  rename("Ashford");
-  await publish();
-  assert.ok(files().includes("Ashford/README.md") && files().includes("Saltmere - Odile Marsh/README.md"));
 });
 
 test("two worlds of the same name keep their own title, and a picture never brings a bot along", async () => {
   const image = (path: string, world: string) => ({ path, name: path, creator: "", world, cards: 1, hasTree: true, scenario: "" });
-  const text = libraryReadmes([image("a", "Saltmere"), image("b", "Saltmere"), image("c", "")], () => undefined, undefined, [{ name: "Saltmere", folder: "Saltmere", images: new Set(["b"]) }, { name: "Ash [1]", folder: "Ash [1]", images: new Set() }]).get("README.md")!;
-  assert.deepEqual(text.match(/^## .*$/gm), ["## [Ash \\[1\\]](Ash%20%5B1%5D)", "## Saltmere", "## [Saltmere](Saltmere)", "## Without a world"]);
+  const text = galleryReadme([{ name: "", bots: [image("c", "")] }, { name: "Saltmere", folder: "Saltmere 2", bots: [image("b", "Saltmere")] }, { name: "Saltmere", folder: "Saltmere", bots: [image("a", "Saltmere")] }, { name: "Ash [1]", folder: "Ash [1]", bots: [] }]);
+  assert.deepEqual(text.match(/^## .*$/gm), ["## [Ash \\[1\\]](Ash%20%5B1%5D)", "## [Saltmere](Saltmere)", "## [Saltmere](Saltmere%202)", "## Without a world"]);
 
   const { u, choose, publish, git, p, repo, bot } = start();
   choose({ items: [{ bot: ODILE, picture: true }] });
   writeFileSync(join(u.root, "bots/odile-marsh.png"), bot().image); // put there by hand, with the bot inside
   await publish();
-  const sent = execFileSync("git", ["-C", repo, "show", "main:Saltmere/odile-marsh.png"]);
+  const sent = execFileSync("git", ["-C", repo, "show", "main:Saltmere/images/portrait-odile-marsh.png"]);
   assert.equal(characterIn(sent), undefined);
   assert.deepEqual((await p.libraryState(repo, [])).others, []);
   assert.ok(!git("ls-tree", "-r", "--name-only", "main").includes("thumbnails/"));
@@ -142,7 +127,7 @@ test("two worlds of the same name keep their own title, and a picture never brin
 
 test("the list of a page is only read in the right form", () => {
   const good = { format: "lore-builder-page", version: 1, world: "12345678-abcd", name: "Saltmere", files: { "map.jpg": "1", "../x": "2", odd: 3 } };
-  assert.deepEqual(readPageList("S", JSON.stringify(good)), { folder: "S", world: "12345678-abcd", name: "Saltmere", files: { "map.jpg": "1" } });
+  assert.deepEqual(readPageList("S", JSON.stringify(good)), { folder: "S", world: "12345678-abcd", name: "Saltmere", files: { "map.jpg": "1" }, isFormer: true });
   for (const wrong of ["", "null", "[]", JSON.stringify({ ...good, version: 2 }), JSON.stringify({ ...good, world: "../x" }), JSON.stringify({ ...good, name: 1 })]) assert.equal(readPageList("S", wrong), undefined);
   assert.deepEqual(readListedPages(JSON.stringify({ worlds: [{ id: "12345678", name: "A", path: "../x" }, { id: "12345678", name: " ", path: "A" }, 3] })), []);
 });

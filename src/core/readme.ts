@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { tagIcon } from "./bot-tags.js";
 import type { LibraryImage } from "./library.js";
 import { byWorld } from "./library-index.js";
-import { escapeHtml, plainMarkdown, TOOL } from "./page-format.js";
+import { CREDIT, escapeHtml, plainMarkdown, TOOL } from "./page-format.js";
 
 export const README = "README.md";
 /** What a README is made from. One of a kind never takes the place of another. */
@@ -20,52 +20,80 @@ export function isOurReadme(text: string, kind: ReadmeKind): boolean {
   return m !== null && m[1] === SOURCES[kind] && sum(lines.slice(0, m.index)) === m[2];
 }
 
+/** What a README made here says, without its seal. */
+const unsealed = (text: string) => text.replace(/\r\n?/g, "\n").replace(/\n<!-- Made by Lore Builder from .+ -->\s*$/, "").trim();
+
+const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 const addressOf = (path: string) => path.split("/").map(encodeURIComponent).join("/");
-const inside = ({ world, cards }: LibraryImage) => [world, cards && `${cards} card${cards === 1 ? "" : "s"}`].filter(Boolean).join(", ");
+const cardsOf = ({ cards }: LibraryImage) => (cards ? `${cards} card${cards === 1 ? "" : "s"}` : "");
 const PER_ROW = 4, TAGS_IN_CELL = 5;
-
-/** The page of a world, and the paths of the images that hold this world. */
-export interface WorldPage { name: string; folder: string; images: Set<string> }
-
 const withIcon = (tag: string) => `${tagIcon(tag)} ${tag}`.trim();
 
-/** One for each image that has its own folder, and one at the root with all of them. `folderOf` gives the folder of an image, and `smallOf` its small picture. */
-export function libraryReadmes(images: LibraryImage[], folderOf: (path: string) => string | undefined, smallOf: (path: string) => string | undefined = () => undefined, pages: WorldPage[] = []): Map<string, string> {
-  const files = new Map<string, string>();
-  if (!images.length && !pages.length) return files;
-  for (const image of images) {
-    const folder = folderOf(image.path), about = inside(image);
-    if (folder === undefined) continue;
-    files.set(`${folder}/${README}`, sealed([
-      `# ${plainMarkdown(image.name)}`,
-      `![${plainMarkdown(image.name)}](${addressOf(image.path.slice(folder.length + 1))})`,
-      ...(about ? [`**${plainMarkdown(about)}**`] : []), ...(image.creator ? [`By ${plainMarkdown(image.creator)}`] : []),
-      ...(image.tags?.length ? [`Tags: ${image.tags.map((t) => plainMarkdown(withIcon(t))).join(", ")}`] : []),
-      ...(image.scenario ? [plainMarkdown(image.scenario)] : []),
-      `The image holds the bot${image.hasTree ? " and its world" : image.cards ? " and its lorebook" : ""}. Download the PNG itself, not a copy of what the screen shows, then import it in SillyTavern or in [Lore Builder](${TOOL}).`,
-    ].join("\n\n"), "library"));
+/** A bot as a README shows it. `path` is from the folder of its world, and `file` is its file in the world, if it is known. */
+export interface ShownBot { image: LibraryImage; path: string; file?: string }
+/** A world in the gallery. Without a folder, its images are only shown. */
+export interface ShownWorld { name: string; folder?: string; bots: LibraryImage[] }
+
+type Part = "get" | "about" | "others";
+const between = (part: Part, bot: string, text: string) => [`<!-- ${[part, encodeURIComponent(bot)].filter(Boolean).join(" ")} -->`, ...(text ? [text] : []), `<!-- /${part} -->`].join("\n\n");
+/** In the page of a world, the place of what depends on the bots of the repo. It is filled each time one of them changes. */
+export const placeFor = (part: Part, bot: string) => between(part, bot, "");
+
+/** `raw` gives the file itself, on GitHub: its page would come first. */
+const getLine = ({ image, path }: ShownBot) => [`[**Download this bot**](${addressOf(path)}?raw=true)`, cardsOf(image)].filter(Boolean).join(" · ");
+const aboutText = ({ creator, tags, scenario }: LibraryImage) => [
+  ...(creator ? [`By ${plainMarkdown(creator)}`] : []), ...(tags?.length ? [`Tags: ${tags.map((t) => plainMarkdown(withIcon(t))).join(", ")}`] : []), ...(scenario ? [`**Scenario:** ${plainMarkdown(scenario)}`] : []),
+].join("\n\n");
+const HOW = `Each bot is one PNG, which holds the character and its cards. Take it with **Download this bot**, not from a picture of this page. If your browser shows the image, save it as it is. Then import it in SillyTavern or in [Lore Builder](${TOOL}).`;
+const wholeBot = (bot: ShownBot, level: string) => [`${level} ${plainMarkdown(bot.image.name)}`, `![${plainMarkdown(bot.image.name)}](${addressOf(bot.path)})`, getLine(bot), aboutText(bot.image)].filter(Boolean);
+
+/** The README of a world without a page: its bots. */
+export const worldReadme = (name: string, bots: ShownBot[]) => sealed([`# ${plainMarkdown(name) || "Bots without a world"}`, HOW, ...bots.flatMap((b) => wholeBot(b, "##"))].join("\n\n"), "library");
+
+/** The places for the bots in the page of version 0.7.0, which had none: under the name of each one. */
+function withPlaces(text: string, bots: ShownBot[]): string {
+  const parts = text.split("\n\n");
+  for (const { image, file } of bots) {
+    // A card can have the name of its bot. The bots come last.
+    const at = file === undefined ? -1 : parts.lastIndexOf(`### ${plainMarkdown(image.name)}`);
+    if (at < 0) continue;
+    let end = at + 1;
+    while (end < parts.length && !/^#{1,3} /.test(parts[end]!) && !(parts[end] === CREDIT && end === parts.length - 1)) end++;
+    parts.splice(end, 0, placeFor("about", file!));
+    parts.splice(at + (parts[at + 1]?.startsWith("![") ? 2 : 1), 0, placeFor("get", file!));
   }
-  const cell = (image: LibraryImage) => {
-    const folder = folderOf(image.path), to = addressOf(folder ?? image.path), about = inside({ ...image, world: "" }); // the world is above
+  parts.splice(parts.at(-1) === CREDIT ? parts.length - 1 : parts.length, 0, placeFor("others", ""));
+  return parts.join("\n\n");
+}
+
+/** The page of a world with the bots that are in the repo now: a link to get each one, and those that the page does not show. */
+export function pageWithBots(readme: string, bots: ShownBot[]): string {
+  const text = unsealed(readme), shown = new Set<ShownBot>();
+  const filled = (/^<!-- others -->$/m.test(text) ? text : withPlaces(text, bots)).replace(/<!-- (get|about) (\S+) -->[\s\S]*?<!-- \/\1 -->/g, (_, part: Part, at: string) => {
+    const bot = bots.find((b) => b.file !== undefined && encodeURIComponent(b.file) === at);
+    if (bot) shown.add(bot);
+    return between(part, "", bot ? (part === "get" ? getLine(bot) : aboutText(bot.image)) : "").replace(`<!-- ${part} -->`, () => `<!-- ${part} ${at} -->`);
+  });
+  const others = bots.filter((b) => !shown.has(b));
+  return sealed(filled.replace(/<!-- others -->[\s\S]*?<!-- \/others -->/, () => between("others", "", bots.length ? [...(others.length ? ["## Bots of this world", ...others.flatMap((b) => wholeBot(b, "###"))] : []), HOW].join("\n\n") : "")), "page");
+}
+
+/** The place of a title in a page, as GitHub names it. */
+const anchorOf = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}\p{M}_ -]/gu, "").replace(/ /g, "-");
+
+/** The README at the root of a library: all its bots, by world. `smallOf` gives the small picture of an image. */
+export function galleryReadme(worlds: ShownWorld[], smallOf: (path: string) => string | undefined = () => undefined): string {
+  const cell = (image: LibraryImage, folder: string | undefined) => {
+    const to = folder === undefined ? addressOf(image.path) : `${addressOf(folder)}#${encodeURIComponent(anchorOf(image.name))}`, about = cardsOf(image);
     return `<td align="center" valign="top" width="180"><a href="${escapeHtml(to)}"><img src="${escapeHtml(addressOf(smallOf(image.path) ?? image.path))}" alt="${escapeHtml(image.name)}" width="160"></a><br><strong>${escapeHtml(image.name)}</strong>${about ? `<br>${escapeHtml(about)}` : ""}${image.tags?.length ? `<br><sub>${escapeHtml(image.tags.slice(0, TAGS_IN_CELL).map(withIcon).join(", "))}${image.tags.length > TAGS_IN_CELL ? "…" : ""}</sub>` : ""}</td>`;
   };
-  // Two worlds can have the same name: the one with a page has a title of its own.
-  const worlds = new Map<string, { world: string; page?: WorldPage; bots: LibraryImage[] }>();
-  for (const image of [...images].sort(byWorld)) {
-    const { world, path } = image, page = pages.find((p) => p.images.has(path)), key = JSON.stringify([world, page?.folder]);
-    worlds.set(key, { world, ...(page && { page }), bots: [...(worlds.get(key)?.bots ?? []), image] });
-  }
-  const groups = [...worlds.values(), ...pages.filter((p) => !images.some((i) => p.images.has(i.path))).map((page) => ({ world: page.name, page, bots: [] as LibraryImage[] }))]
-    .sort((a, b) => Number(!a.world) - Number(!b.world) || a.world.localeCompare(b.world, "en"));
-  const tables = groups.flatMap(({ world, page, bots }) => {
-    if (page) world ||= page.name;
-    const rows = Array.from({ length: Math.ceil(bots.length / PER_ROW) }, (_, i) => `<tr>\n${bots.slice(i * PER_ROW, (i + 1) * PER_ROW).map(cell).join("\n")}\n</tr>`);
-    const title = page ? [`## [${plainMarkdown(world)}](${addressOf(page.folder)})`] : world ? [`## ${plainMarkdown(world)}`] : groups.length > 1 ? ["## Without a world"] : [];
-    return [...title, ...(bots.length ? [`<table>\n${rows.join("\n")}\n</table>`] : [])];
+  const tables = [...worlds].sort((a, b) => Number(!a.name) - Number(!b.name) || a.name.localeCompare(b.name, "en") || (a.folder ?? "").localeCompare(b.folder ?? "", "en")).flatMap(({ name, folder, bots }) => {
+    const shown = [...bots].sort(byWorld), rows = Array.from({ length: Math.ceil(shown.length / PER_ROW) }, (_, i) => `<tr>\n${shown.slice(i * PER_ROW, (i + 1) * PER_ROW).map((b) => cell(b, folder)).join("\n")}\n</tr>`);
+    const title = plainMarkdown(name) || "Without a world";
+    return [`## ${folder === undefined ? title : `[${title}](${addressOf(folder)})`}`, ...(rows.length ? [`<table>\n${rows.join("\n")}\n</table>`] : [])];
   });
-  files.set(README, sealed([
-    "# Library", `Each image holds a bot, often with its world. Click one to open it.${pages.length ? " The name of a world with a link opens its page." : ""}`, ...tables,
-    `To get them all in a grid, paste the address of this repo in [Lore Builder](${TOOL}), under **Get a world from a link**.`,
-  ].join("\n\n"), "library"));
-  return files;
+  return sealed([
+    "# Library", "Each image is a bot, often with its world. Click one, or the name of its world, to read about it and to download it.", ...tables,
+    `To see them all in a grid, paste the address of this repo in [Lore Builder](${TOOL}), under **Get a world from a link**. It is free: [try it in your browser](${GUIDE}demo/), or [read its guide](${GUIDE}).`,
+  ].join("\n\n"), "library");
 }

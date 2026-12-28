@@ -10,6 +10,8 @@ When you are done, you send it all to JanitorAI or to SillyTavern.
 
 **[Try it in your browser](https://vmorsiani.github.io/lore-builder/demo/)**: a small finished world, with nothing to install. Change what you like, it is only a demo.
 
+**[See the official library](https://github.com/vmorsiani/lore-builder-library)**: the bots of the demo worlds, each one a PNG that you can download and import.
+
 ![Lore Builder: the tree of cards on the left, the open card in the middle, the simulator and the checks on the right](images/tree.png)
 
 - **It is free**, and there is no account to create.

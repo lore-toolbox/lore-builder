@@ -22,7 +22,7 @@ import { DEFAULTS } from "../core/config.js";
 import { createLoreServer } from "../server.js";
 
 Object.assign(process.env, { GIT_AUTHOR_NAME: "Demo", GIT_AUTHOR_EMAIL: "demo@example.invalid", GIT_COMMITTER_NAME: "Demo", GIT_COMMITTER_EMAIL: "demo@example.invalid" });
-const dir = mkdtempSync(join(tmpdir(), "lore-libraries-")), ODILE = "odile-marsh.yaml", PATH = "Saltmere - Odile Marsh/Saltmere - Odile Marsh.png", LINK = "https://github.com/ana/library";
+const dir = mkdtempSync(join(tmpdir(), "lore-libraries-")), ODILE = "odile-marsh.yaml", PATH = "Saltmere/bots/Odile Marsh.png", LINK = "https://github.com/ana/library";
 const repo = join(dir, "library.git");
 execFileSync("git", ["init", "-q", "--bare", "-b", "main", repo]);
 const git = (...args: string[]) => execFileSync("git", ["-C", repo, ...args], { maxBuffer: 1e8, stdio: ["ignore", "pipe", "ignore"] });
@@ -81,6 +81,10 @@ test("a downloaded image keeps its origin, and its new version is only offered",
   edit("And of rope.");
   ana.saveBot(world, imageOf());
   assert.deepEqual(ana.matchLibrary(LINK, next.images).map((h) => h?.isOld), [false, false]);
+  // An image that only moved there is not a new version, and the next one is found at its new place, also without the id of a world.
+  const moved = next.images.map((i) => ({ ...i, path: `Sea/${i.path}`, key: "~x" }));
+  assert.deepEqual(mine.matchLibrary(LINK, moved)[0], { file, isOld: false });
+  assert.deepEqual(mine.matchLibrary(LINK, moved.map((i) => ({ ...i, content: `${i.content}1` })))[0], { file, isOld: true });
 });
 
 test("a list that is missing or behind is made again, and one that is not ours stays", async () => {

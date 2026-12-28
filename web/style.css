@@ -89,6 +89,7 @@ body.in-library main, body.in-library #home, body.in-library #world-bar, body.in
 .folder[aria-pressed="true"] { background: var(--soft); font-weight: 600; }
 .badge { color: var(--accent); font-size: 12px; font-weight: 400; }
 .report { max-height: 50vh; overflow-y: auto; }
+.report.moves { max-height: 30vh; }
 .form-error { color: var(--error); overflow-wrap: anywhere; }
 
 #connection { flex: 1; color: var(--error); }

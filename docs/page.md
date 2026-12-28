@@ -44,7 +44,7 @@ A site can remove some of the formatting. The page only uses simple titles, para
 *From version 0.7.* If your [library has a repo](library.md#put-it-on-git), its readers see your bots there. The page can be next to them:
 
 1. In **Page of the world…**, click **Publish to my library…**. You first see what goes out.
-2. The page gets a folder with the name of the world, such as `Saltmere/`, with its pictures. In the gallery of the repo, the name of the world now leads there.
+2. The page becomes the `README.md` of [the folder of the world](library.md#one-folder-for-each-world), such as `Saltmere/`. Its pictures go to `images`. Under the portrait of each bot, a link downloads the bot itself. The bots of the world that are not on your page come at the end.
 3. When you change the page, or a card that it shows, **My library…** shows **↑ Update** under the name of the world. Nothing goes out by itself.
 
 ![My library: under the name of the world, its page, and whether it is on git](images/library-page.png)
@@ -52,8 +52,8 @@ A site can remove some of the formatting. The page only uses simple titles, para
 The small trash can next to it takes the page off git. Your world and your choices stay.
 
 - **What you add in that folder yourself stays**, also a `README.md` or a picture that you changed. If the world gets another name, the folder follows at the next update, with everything in it.
-- `page.json`, in the folder, tells Lore Builder which files are of the page. Leave it there.
-- **With version 0.6 on another computer**, the links of the gallery go away when it publishes. The pages stay. **My library…** then shows a button that puts the links back.
+- `page.json`, in the folder, tells Lore Builder which pictures are of the page. Leave it there.
+- **In version 0.7.0**, the pictures were next to the `README.md`, and the bots had their own folders. **My library…** shows a button [to move them](library.md#move-a-repo-of-an-earlier-version).
 
 > Only the page goes out, not the cards. But **the images of your bots hold the whole world**: in a public repo, anyone can open one and read the secrets.
 

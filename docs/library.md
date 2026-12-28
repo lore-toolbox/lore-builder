@@ -9,6 +9,8 @@ menus: true
 
 The image of a bot can hold everything: the character, its lorebook, and the world with its tree. One PNG is then all you need to keep a world or to give it to someone.
 
+To see some, look at the [official library](https://github.com/vmorsiani/lore-builder-library): the bots of the demo worlds, ready to download.
+
 ## Make one
 
 1. In the **Bots** tab, open a bot. Give it an image, or it gets a drawing with a question mark (before version 0.5, it needs one).
@@ -78,7 +80,7 @@ Create an empty repo for your library. In Lore Builder, open **File**, **Setting
 
 - **+ Publish**: it is not on git. Click to send it. You first see what goes out: the image, the cards, and the recommended persona if there is one.
 - **✓ On git**: it is there, and the same. Click to take it off git, and keep it on your computer.
-- **↑ Update**: it changed since it was sent, or it does not have [its folder](#one-folder-for-each-bot) yet. Click to send the new version. Nothing goes to git when you save.
+- **↑ Update**: it changed since it was sent. Click to send the new version. Nothing goes to git when you save.
 - **↓ Copy here**: it is only on git, for example because you published it from another computer. Click to have it in your folder too.
 
 ![My library with a repo: each image has a button that says whether it is on git](images/library-git.png)
@@ -87,25 +89,49 @@ When you remove an image that is on git, a box lets you take it off git too. It 
 
 > **In a public library, anyone can read everything inside an image**, and it stays in the history of the repo, even after you take it off. Only publish an image that you have the right to share.
 
-### One folder for each bot
+### One folder for each world
 
-*From version 0.6.* In the repo, each image has a folder of its own, with the same name: `Saltmere - Odile Marsh/Saltmere - Odile Marsh.png`. If you rename the bot or its world, the folder follows at the next **↑ Update**, with anything that you added in it. On your computer, the library stays a simple folder of images.
+*From version 0.7.1.* In the repo, each world has a folder:
 
-Each folder also has a page, `README.md`, with the image, its world and its scenario. The one at the root of the repo shows all the images, as a gallery, with a title for each world. GitHub shows these pages by itself. They follow each time you publish or take off an image. So do `library.json`, the list of the images, and the small pictures in `thumbnails`: with them, people can look at your library without downloading all of it. If you write or change a `README.md` yourself, Lore Builder leaves it as it is: remove it from the repo to have the automatic one back.
+```
+Saltmere/
+  README.md     the world and its bots, with a link to download each one
+  bots/         Odile Marsh.png, Bram Tillery.png
+  images/       the pictures of its page
+  page.json     only if the world has a page
+```
+
+- **The files in `bots` are the ones to download.** Each one holds the character and its cards. The pictures in `images` are only there for the page: the name of a portrait starts with `portrait-`.
+- **`README.md`** shows the bots with their scenario. Under each one, **Download this bot** gives the PNG. If the world has [a page](page.md#put-it-in-your-library-on-git), it is there too.
+- **Two worlds with the same name** each have their folder: the second one is `Saltmere 2`.
+- **The bots without a world** are together in `Without a world`.
+- **If you rename the world**, the folder follows at the next **↑ Update** of one of its bots or of its page, with everything in it.
+
+The `README.md` at the root of the repo shows all the images as a gallery. A click on one of them leads to its world. GitHub shows these pages by itself.
 
 ![The page of the repo on GitHub: the images side by side, under the name of their world](images/gallery.png)
 
-From version 0.7, the name of a world can lead to [a page that presents it](page.md#put-it-in-your-library-on-git).
+They follow each time you publish or take off an image. So do `library.json`, the list of the images, and the small pictures in `thumbnails`: with them, people can look at your library without downloading all of it. If you write or change a `README.md` yourself, Lore Builder leaves it as it is: remove it from the repo to have the automatic one back.
 
-If someone still publishes to the same repo with version 0.5, these files fall behind. **My library…** then shows a button to update them.
+On your computer, the library stays a simple folder of images.
 
-The images that version 0.4 or 0.5 published are at the root of the repo, and still work there. They show **↑ Update**: click it to move one to its folder, with its name of today. If you put images in folders yourself, for example `Sea/`, they stay there: `Sea/Saltmere - Odile Marsh/`.
+### Move a repo of an earlier version
+
+Before version 0.7.1, each bot had a folder at the root of the repo, or was there on its own. **My library…** then shows a button, **See what moves…**. It lists each file, with its new place. Nothing moves before you click **Move them**.
+
+- **Nothing is lost.** The files that you added or changed yourself are kept. What was next to a bot goes to a folder with its name, in the one of its world.
+- **It is a single change in the repo**: if the connection stops, the repo is as before, and you can click again.
+- **You have to do it before you publish something else** to this repo.
+- A link that you gave to a file that moves no longer works. People who follow your library in Lore Builder see no difference, also with version 0.6 or 0.7.0.
+- If you put images in a folder yourself, for example `Sea/`, they stay in it: `Sea/Saltmere/bots/Odile Marsh.png`.
+
+Update Lore Builder on all your computers. If one of them still publishes with an earlier version, it uses the former folders again. **My library…** then shows a button that puts everything back in its place.
 
 **In version 0.4**, there is no folder: **Publish to library…**, on a bot, sends its image straight to the repo, and **My library…** shows what is there.
 
 ## Open the library of someone
 
-*From version 0.6.* **My library…** can show the libraries of other people too. The one of Lore Builder, with the demo world, is already in the list.
+*From version 0.6.* **My library…** can show the libraries of other people too. The [official one](https://github.com/vmorsiani/lore-builder-library), with the demo worlds, is already in the list.
 
 1. In **My library…**, click **Add a library…**, and paste its address on GitHub. You need no account.
 2. Look around. Only small pictures are downloaded, so a large library opens fast too.

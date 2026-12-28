@@ -18,6 +18,14 @@ const WORLDS = [{ demo: "saltmere", id: "saltmere-demo-world" }, { demo: "bracke
 const MAIN = "odile-marsh.yaml";
 const [repo, yes] = process.argv.slice(2);
 if (!repo) { console.error("Usage: node scripts/publish-demo.mjs <repo> [--yes]"); process.exit(1); }
+// A repo of an earlier version first gets one folder for each world. Without --yes, a plan can only tell that.
+const first = new Publisher(mkdtempSync(join(tmpdir(), "lore-demo-"))), { moves, movesId } = (await first.libraryState(repo, [])).state;
+for (const { from, to } of moves) console.log(`Moves: ${from} -> ${to}`);
+if (moves.length) {
+  if (yes !== "--yes") process.exit(0);
+  await first.arrangeLibrary(repo, movesId);
+  console.log("Moved.");
+}
 for (const { demo, id } of WORLDS) {
   const work = mkdtempSync(join(tmpdir(), "lore-demo-")), { root } = demoNamed(demo);
   try {

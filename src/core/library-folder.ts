@@ -7,6 +7,7 @@ import { compare, LoreError } from "./card.js";
 import { contentOf, readCharacter } from "./character-file.js";
 import { contentId, describe, type Identified, type LibraryImage, MAX_IMAGE } from "./library.js";
 import { byWorld } from "./library-index.js";
+import { nameHere } from "./library-layout.js";
 import { botFile, folderName, isFormerBotFile } from "./names.js";
 import type { LibraryFile } from "./publish.js";
 import { settingsFolder } from "./settings-folder.js";
@@ -206,9 +207,9 @@ export class LibraryFolder {
     this.write({ ...known, saved: bot === undefined ? others : { ...others, [root]: left } });
   }
 
-  /** Adds an image of the repo, which is then a version of ours, with the date that it has there. */
-  addFromGit(name: string, image: Buffer, changedAt?: number) {
-    const done = this.add(name, image), known = this.known(), id = contentId(image);
+  /** Adds an image of the repo, which is then a version of ours, with the date that it has there. `path` is its path in the repo. */
+  addFromGit(path: string, image: Buffer, changedAt?: number) {
+    const found = describe(path, image), done = this.add(found ? nameHere(path, found.image) : path, image), known = this.known(), id = contentId(image);
     if (!known.fromGit.includes(id)) this.write({ ...known, fromGit: [...known.fromGit, id] });
     if (done.isNew && changedAt !== undefined) utimesSync(join(this.root, done.file), new Date(), new Date(changedAt));
     return done;
@@ -217,12 +218,15 @@ export class LibraryFolder {
   /** What is already here of the images of another library. */
   matchLibrary(link: string, images: { path: string; content: string; key: string }[]): (Here | undefined)[] {
     const { images: mine, identified } = this.list(), keyOf = new Map(identified.map((i) => [i.path, i.key]));
+    // An image that only moved in that library is not a new version. Its next one is then found at its new place.
+    const known = this.known(), moved = images.filter((i) => known.origins[i.content]?.link === link && !images.some((o) => o.content === i.content && o.path === known.origins[i.content]!.path));
+    if (moved.length) this.write({ ...known, origins: { ...known.origins, ...Object.fromEntries(moved.map((i) => [i.content, { link, path: i.path }])) } });
     return images.map(({ path, content, key }) => {
       const same = mine.find((i) => i.id === content);
       if (same) return { file: same.path, isOld: false };
       // Without a world inside, two characters of the same name can be unrelated.
       const isIt = (file: string) => key !== "" && !key.startsWith("~") && keyOf.get(file) === key;
-      const former = mine.find((i) => i.origin?.link === link && i.origin.path === path) ?? mine.find((i) => i.origin?.link === link && isIt(i.path));
+      const former = mine.find((i) => i.origin?.link === link && (moved.some((m) => m.content === i.id) ? undefined : i.origin.path) === path) ?? mine.find((i) => i.origin?.link === link && isIt(i.path));
       if (former) return { file: former.path, isOld: true };
       const own = mine.find((i) => i.isOurs && isIt(i.path)); // made here: what is there is not newer
       return own && { file: own.path, isOld: false };
@@ -235,7 +239,7 @@ export class LibraryFolder {
     if (!found) throw new LoreError("There is no character inside this image.");
     const [here] = this.matchLibrary(origin.link, [{ path: origin.path, content, key: found.key }]);
     if (here?.isOld) this.remove(here.file);
-    const { file } = this.add(origin.path, image), known = this.known();
+    const { file } = this.add(nameHere(origin.path, found.image), image), known = this.known();
     this.write({ ...known, origins: { ...known.origins, [content]: { link: origin.link, path: origin.path } } });
     return { file };
   }

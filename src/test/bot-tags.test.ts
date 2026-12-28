@@ -9,7 +9,7 @@ import { addBot, listBots, saveBot } from "../core/bots.js";
 import { readCharacter } from "../core/character-file.js";
 import { describe } from "../core/library.js";
 import { formatIndex, readIndex } from "../core/library-index.js";
-import { libraryReadmes } from "../core/readme.js";
+import { galleryReadme, worldReadme } from "../core/readme.js";
 import { exportBot } from "../core/sillytavern.js";
 import { Universe } from "../core/universe.js";
 
@@ -42,9 +42,8 @@ test("the tags of a bot go to its file for SillyTavern, back from it, and to the
     assert.deepEqual(readIndex(formatIndex([entry]))![0]!.tags, ["Horror"]);
     const { tags: _, ...without } = entry;
     assert.equal(readIndex(formatIndex([without]))![0]!.tags, undefined, "a list from an earlier version");
-    const pages = libraryReadmes([shown], () => "odile");
-    assert.match(pages.get("odile/README.md")!, /Tags: 👻 Horror\n/);
-    assert.match(pages.get("README.md")!, /<sub>👻 Horror<\/sub>/);
-    assert.ok(!libraryReadmes([without], () => "odile").get("README.md")!.includes("<sub>"));
+    assert.match(worldReadme("Saltmere", [{ image: shown, path: "bots/Odile.png" }]), /Tags: 👻 Horror\n/);
+    assert.match(galleryReadme([{ name: "Saltmere", bots: [shown] }]), /<sub>👻 Horror<\/sub>/);
+    assert.ok(!galleryReadme([{ name: "Saltmere", bots: [without] }]).includes("<sub>"));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

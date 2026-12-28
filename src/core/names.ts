@@ -4,12 +4,13 @@ export function folderName(name: string): string {
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(clean) ? `${clean}_` : clean;
 }
 
-const short = (name: string) => folderName(folderName(name).slice(0, 80));
+/** The same, not too long. */
+export const shortName = (name: string) => folderName(folderName(name).slice(0, 80));
 /** The file of a bot, in the library or downloaded. The world comes first, so that its bots are together. */
-export const botFile = (bot: string, world: string) => [short(world), short(bot) || "bot"].filter(Boolean).join(" - ");
+export const botFile = (bot: string, world: string) => [shortName(world), shortName(bot) || "bot"].filter(Boolean).join(" - ");
 /** Whether a file still has the name that version 0.5 gave: the bot, then the world, and maybe a number. */
 export function isFormerBotFile(title: string, bot: string, world: string): boolean {
-  const plain = (s: string) => s.normalize("NFC").toLowerCase(), former = `${short(bot) || "bot"} - ${short(world) || "world"}`;
+  const plain = (s: string) => s.normalize("NFC").toLowerCase(), former = `${shortName(bot) || "bot"} - ${shortName(world) || "world"}`;
   return former !== botFile(bot, world) && plain(title.replace(/ \d+$/, "")) === plain(former);
 }
 

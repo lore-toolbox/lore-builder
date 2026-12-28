@@ -2433,6 +2433,7 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
       : !git ? [h("p", { role: "status" }, "Looking at what is on git…")]
       : [h("p", {}, h("strong", {}, visibilityLabel(git.visibility)), ` · ${git.repo} `, git.web !== undefined && h("a", { href: git.web, target: "_blank", rel: "noreferrer" }, "Open"),
         ` · ${[fresh && `${fresh} not on git`, changed && `${changed} changed since`, away.length && `${away.length} only on git`].filter(Boolean).join(", ") || "all of them are there"}`),
+      ...(git.moves.length ? [h("div", { className: "banner" }, h("p", {}, "Your repo still has a folder for each bot. Now, each world has one, with all its bots, so that people find the right file."), h("button", { onclick: () => void attempt(async () => { await putInOrder(git); }) }, "See what moves…"))] : []),
       ...(git.isBehind ? [h("div", { className: "banner" }, h("p", {}, "The page of the repo and its list of images are not up to date."), h("button", { onclick: () => void attempt(updateList) }, "Update them"))] : []),
       ...(away.length > 1 ? [h("div", {}, h("button", { onclick: () => void attempt(() => copyHere(away)) }, `Copy the ${away.length} that are only on git here`))] : [])]),
     chips,
@@ -2447,6 +2448,27 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
 }
 
 const pictureAt = (src: string) => h("img", { src, alt: "", loading: "lazy" });
+
+/** Each world has a folder in the repo. Shows what is elsewhere, and moves it. False if someone did not want to: nothing else can be sent before. */
+async function putInOrder(git?: LibraryGit): Promise<boolean> {
+  if (!git) {
+    toast("Looking at what is on git…");
+    try { git = await api<LibraryGit>("library/git", {}); } finally { toast(""); }
+  }
+  const { moves, movesId, signer, visibility, repo } = git, title = "Give each world its own folder";
+  if (!moves.length) return true;
+  const bots = moves.filter((m) => /\.png$/i.test(m.to) && /\/bots\/[^/]+$/.test(m.to));
+  if (!await choose(title, [{ label: "Move them", value: true }],
+    h("p", {}, h("strong", {}, visibilityLabel(visibility)), ` · ${repo}`),
+    h("p", {}, "In your repo, each world now has one folder: its bots are in “bots”, the pictures of its page in “images”, and its README shows them all. Before, each bot had a folder at the root."),
+    h("p", {}, `${countOf(moves.length, "file")} will move${bots.length ? `, with ${countOf(bots.length, "bot")} among them` : ""}:`),
+    h("div", { className: "report moves" }, messageList(moves.map((m) => `${m.from} → ${m.to}`))),
+    h("p", { className: "hint" }, "Nothing is lost: what you added or changed yourself is kept, and the move is a single change in the repo. Your files on this computer stay as they are. A link that you gave to one of these files no longer works."))) return false;
+  if (!await signed(title, signer, async () => { toast("Moving them…"); await api("library/arrange", { id: movesId }); return true; })) return false;
+  if (libraryOpen) await loadLibrary();
+  toast("Each world has its own folder in the repo");
+  return true;
+}
 
 /** After an earlier version of the tool published, which knows nothing of the list. */
 async function updateList() {
@@ -2553,6 +2575,7 @@ async function signed<T>(title: string, signer: Signer | undefined, run: () => P
 }
 
 async function takeOffGit(image: LibraryImage, { path, id }: { path: string; id: string }) {
+  if (shelfGit!.moves.length) return void await putInOrder(shelfGit); // its path changes: the library then shows it at its new one
   const { visibility, signer } = shelfGit!, title = `Take off git: ${fileTitle(path)}`, isHere = shelf!.images.some((i) => i === image);
   if (!await choose(title, [{ label: "Take off git", value: true, className: "remove" }],
     h("p", {}, isHere ? "The image leaves the repo. It stays in your library, on this computer." : "The image leaves the repo. It is not on this computer: copy it here first if you want to keep it."),
@@ -2564,6 +2587,7 @@ async function takeOffGit(image: LibraryImage, { path, id }: { path: string; id:
 }
 
 async function takePageOff({ folder, name, id }: LibraryGit["pages"][number]) {
+  if (shelfGit!.moves.length) return void await putInOrder(shelfGit);
   const { visibility, signer } = shelfGit!, title = `Take off git: the page of ${name}`;
   if (!await choose(title, [{ label: "Take off git", value: true, className: "remove" }],
     h("p", {}, "The page leaves the repo, with its pictures. The world and its choices for the page stay as they are."), historyNote(visibility))) return;
@@ -2576,6 +2600,7 @@ async function takePageOff({ folder, name, id }: LibraryGit["pages"][number]) {
 async function publishPage(root: string, name: string) {
   const title = `Publish page: ${name}`;
   let message = "";
+  if (!await putInOrder(libraryOpen ? shelfGit : undefined)) return;
   for (;;) {
     toast("Looking at what goes out…");
     let plan: PagePlan;
@@ -2585,7 +2610,7 @@ async function publishPage(root: string, name: string) {
       message !== "" && h("p", { className: "form-error", role: "alert" }, message),
       h("p", {}, h("strong", {}, visibilityLabel(visibility)), ` · ${repo} `, web !== undefined && h("a", { href: web, target: "_blank", rel: "noreferrer" }, "Open")),
       h("p", {}, isDone ? "It is already on git, as it is now." : kind === "added" ? "Its folder there, new: " : "Its folder there: ", !isDone && h("strong", {}, folder)),
-      was !== undefined && h("p", {}, `It leaves ${was}, with anything that you added in it.`),
+      was !== undefined && h("p", {}, `It leaves ${was}, with everything in it.`),
       changes.length > 0 && messageList(changes.map((c) => `${c.path} (${c.kind})`)),
       readme === "theirs" && h("p", { className: "banner" }, "You wrote or changed the README.md of this folder. It stays as it is, so the page does not change there. Remove it from the repo to have the automatic one back."),
       images > 0 ? h("p", { className: "banner" }, `The page only shows what you chose, but this repo also has ${countOf(images, "image")} of this world. ${images === 1 ? "It holds" : "They hold"} its cards: ${visibility === "private" ? "whoever has access" : visibility === "public" ? "anyone" : "if the repo is public, anyone"} can read them there, secrets included.`)
@@ -2610,6 +2635,7 @@ async function removeImage(image: Stored) {
     there && h("label", { className: "checkbox" }, alsoGit, "Also take it off git"), there && historyNote(shelfGit!.visibility),
     Boolean(shelf!.repo) && !shelfGit && h("p", { className: "hint" }, "What is on git is not known now, so it does not change there."))) return;
   if (there && alsoGit.checked) {
+    if (shelfGit!.moves.length) return void await putInOrder(shelfGit); // then asked again, with its new place
     const done = await signed(title, shelfGit!.signer, async () => { toast("Taking it off git…"); await api("library/take-off", there); return true; });
     if (!done) return;
   }
@@ -2622,11 +2648,12 @@ async function removeImage(image: Stored) {
 async function publishImage(image: Stored) {
   const title = `Publish image: ${fileTitle(image.path)}`, { path: file } = image;
   let message = "", isSigning = false;
+  if (!await putInOrder(shelfGit)) return;
   for (;;) {
     toast("Looking at what goes out…");
     let plan: LibraryPlan & { inside: CharacterView };
     try { plan = await api("library/plan", { file }); } finally { toast(""); }
-    const { visibility, kind, path, was, signer, inside, web, repo, size } = plan;
+    const { visibility, kind, path, was, folderWas, signer, inside, web, repo, size } = plan;
     let again = false;
     const reload = () => { again = true; dismiss(); };
     const fields = signerFields(signer ?? { name: "", email: "" }), why = h("p", { className: "form-error", role: "alert" });
@@ -2646,14 +2673,14 @@ async function publishImage(image: Stored) {
       h("div", { className: "found" }, h("img", { src: storedUrl(image), alt: `Image of ${image.name}` }), h("div", {},
         h("p", {}, h("strong", {}, path)),
         h("p", {}, isDone ? "It is already on git, as it is now." : kind === "added" ? "New on git." : kind === "same" ? "The same image, in a new place." : "Replaces the version that is on git."),
-        was !== undefined && h("p", {}, `It leaves ${was}.`),
+        folderWas !== undefined ? h("p", {}, `The folder of its world was ${folderWas}. It gets its new name, with everything in it.`) : was !== undefined && h("p", {}, `It leaves ${was}.`),
         h("p", { className: "hint" }, `${Math.max(1, Math.round(size / 1000))} kB`))),
       h("p", {}, inside.world !== undefined ? `Inside: the bot, and the world ${inside.world} with ${countOf(inside.cards.length, "card")}.`
         : inside.cards.length ? `Inside: the character, and a lorebook of ${countOf(inside.cards.length, "card")}.` : "Inside: the character, without a lorebook."),
       inside.cards.length > 0 && h("details", {}, h("summary", {}, "See the cards"), messageList(inside.cards.map((c) => c.name + (c.isOff ? " (draft or off)" : "")))),
       inside.persona !== "" && h("details", { open: true }, h("summary", {}, "The recommended persona is inside too"), h("pre", {}, inside.persona)),
       inside.notes !== "" && h("details", {}, h("summary", {}, "Creator’s notes"), h("pre", {}, inside.notes)),
-      !isDone && h("p", { className: "hint" }, plan.gallery === "ours" ? "README.md, at the root of the repo, shows all its images. Each folder has one too. They follow by themselves."
+      !isDone && h("p", { className: "hint" }, plan.gallery === "ours" ? "README.md, at the root of the repo, shows all its images. The folder of each world has one too. They follow by themselves."
         : "The repo has a README.md that you wrote or changed there. It stays as it is, so it does not show the new images."),
       !isDone && (canSend
         ? h("p", {}, "Signed ", h("strong", {}, `${signer!.name} <${signer!.email}>`), " ", h("button", { type: "button", onclick: () => { isSigning = true; reload(); } }, "Change…"))

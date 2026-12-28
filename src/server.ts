@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BotExportOptions, type BotSaved, type CardView, type Got, type Home, type LibraryGit, type LibraryPage, type OtherLibrary, type Preview, type PreviewRequest, type State, type ToolSettings, type NewVersion, UpdateView, WORLD_HEADER } from "./api.js";
 import { aiContext, AiStore, listModels, suggestText, testAi } from "./core/ai.js";
@@ -274,6 +274,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       return {};
     },
     "/api/library/page/take-off": async ({ folder: of, id }) => { await publisher.removePage(config.library_repo, String(of), String(id)); return {}; },
+    "/api/library/arrange": async ({ id }) => { await publisher.arrangeLibrary(config.library_repo, String(id)); return {}; },
     "/api/library/refresh": async () => { await publisher.refreshLibrary(config.library_repo); return {}; },
     "/api/library/take-off": async ({ path, id }) => { await publisher.removeImage(config.library_repo, String(path), String(id)); return {}; },
   };
@@ -408,7 +409,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/library/copy": ({ id, path }) => {
       const image = onGit.image(String(id), String(path));
       if (!image) throw new LoreError("The library changed in the meantime. Open it again.");
-      return folder.addFromGit(basename(String(path)), image, gitDates[String(path)]);
+      return folder.addFromGit(String(path), image, gitDates[String(path)]);
     },
     "/api/library/remove": (b) => { folder.remove(b.file); return {}; },
     "/api/library/restore": (b) => folder.restore(b.item),

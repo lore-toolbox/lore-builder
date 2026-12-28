@@ -1,12 +1,14 @@
 /** Images of characters, each with its world inside: what they hold, and the ones of a repo that is open in the page. */
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { type Character, readCharacter } from "./character-file.js";
 import { TAGS, tagsIn } from "./bot-tags.js";
 import { compare, LoreError } from "./card.js";
+import { contentId } from "./content-id.js";
 import { byWorld } from "./library-index.js";
 import { characterIn } from "./png.js";
 import { demoVersion } from "./demo-version.js";
 
+export { contentId };
 export const MAX_IMAGE = 14_000_000;
 const MAX_IMAGES = 500;
 
@@ -26,6 +28,8 @@ export interface Identified {
   key: string;
   /** Whether it comes from a world of this computer, or from the repo. */
   isOurs?: boolean;
+  /** For an image of the repo: the file that it has on a computer. */
+  file?: string;
 }
 
 /** The images that have a character, among the files of a repo. The others are only pictures. */
@@ -38,9 +42,6 @@ export function imagesIn(files: Iterable<readonly [path: string, file: Buffer]>)
   }
   return found.sort(([a], [b]) => compare(a, b));
 }
-
-/** The name that git gives to this content. */
-export const contentId = (file: Buffer) => createHash("sha1").update(`blob ${file.length}\0`).update(file).digest("hex");
 
 const MAX_START = 280;
 function startOf(text: unknown, name: string): string {
@@ -72,7 +73,7 @@ export function matchImages(local: Identified[], remote: Identified[]): Map<stri
       if (theirs) { found.set(mine.path, theirs); taken.add(theirs.path); }
     }
   };
-  const isSameFile = (a: Identified, b: Identified) => fileOf(a.path) === fileOf(b.path);
+  const isSameFile = (a: Identified, b: Identified) => fileOf(a.path) === fileOf(b.path) || (b.file !== undefined && fileOf(a.path) === fileOf(b.file));
   pass((a, b) => a.id === b.id && isSameFile(a, b), local, true);
   pass((a, b) => a.id === b.id, local, true);
   // The version of someone else comes last: it must not take the place of ours.

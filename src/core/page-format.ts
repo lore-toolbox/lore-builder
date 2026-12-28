@@ -34,6 +34,8 @@ export type Block =
   | { kind: "text"; text: string }
   /** `file`: in page/, or the one of a bot. Without any, it is still to be added. */
   | { kind: "picture"; alt: string; file?: string; bot?: string }
+  /** Where the README of a library speaks of a bot: a link to get it, what it is, and the bots that the page does not show. */
+  | { kind: "bots"; part: "get" | "about" | "others"; bot: string }
   | { kind: "credit" };
 
 export const BOTS_HEADING = "Who you chat with";
@@ -69,16 +71,19 @@ export function pageBlocks(choices: PageChoices, source: PageSource): Block[] {
       if (found?.heading !== heading) continue;
       blocks.push({ kind: "name", text: found.name });
       if (item.picture) blocks.push({ kind: "picture", alt: found.name, ...(item.picture !== true ? { file: item.picture } : found.hasImage && { bot: item.bot! }) });
+      if (item.bot !== undefined) blocks.push({ kind: "bots", part: "get", bot: item.bot });
       add(item.text?.trim() ? item.text : found.usual);
+      if (item.bot !== undefined) blocks.push({ kind: "bots", part: "about", bot: item.bot });
     }
   }
+  blocks.push({ kind: "bots", part: "others", bot: "" });
   if (!choices.noCredit) blocks.push({ kind: "credit" });
   return blocks;
 }
 
 type PictureBlock = Extract<Block, { kind: "picture" }>;
 /** Where a picture is. Undefined for the ones to add: `missing` says if a text keeps their place. */
-export interface Pictures { address: (picture: PictureBlock) => string | undefined; missing: "show" | "hide" }
+export interface Pictures { address: (picture: PictureBlock) => string | undefined; missing: "show" | "hide"; /** What to write in the places for the bots. Without it, they do not show. */ bots?: (part: "get" | "about" | "others", bot: string) => string }
 /** For a site that keeps its own pictures. */
 export const TO_ADD: Pictures = { address: () => undefined, missing: "show" };
 
@@ -117,6 +122,7 @@ const TAGS = { title: "h1", heading: "h2", name: "h3" } as const;
 /** Simple tags only: a site can remove the others. */
 export function toHtml(blocks: Block[], { address, missing }: Pictures): string {
   return blocks.flatMap((b): string[] => {
+    if (b.kind === "bots") return [];
     if (b.kind === "text") return [textToHtml(b.text)];
     if (b.kind === "credit") return [`<p><em>Made with <a href="${TOOL}">Lore Builder</a></em></p>`];
     if (b.kind !== "picture") return [`<${TAGS[b.kind]}>${escapeHtml(b.text)}</${TAGS[b.kind]}>`];
@@ -128,9 +134,11 @@ export function toHtml(blocks: Block[], { address, missing }: Pictures): string 
 export const plainMarkdown = (text: string) => text.replace(/[\\`*_[\]<>]/g, "\\$&");
 const LEVELS = { title: "#", heading: "##", name: "###" } as const;
 
-export function toMarkdown(blocks: Block[], { address, missing }: Pictures): string {
+export const CREDIT = `*Made with [Lore Builder](${TOOL})*`;
+export function toMarkdown(blocks: Block[], { address, missing, bots }: Pictures): string {
   return blocks.flatMap((b): string[] => {
-    if (b.kind === "credit") return [`*Made with [Lore Builder](${TOOL})*`];
+    if (b.kind === "credit") return [CREDIT];
+    if (b.kind === "bots") return bots ? [bots(b.part, b.bot)] : [];
     // Two spaces keep a line break.
     if (b.kind === "text") {
       const lines = b.text.replace(/</g, "&lt;").split("\n").map((l) => l.trimEnd().replace(/^#+\s+(.*)$/, "**$1**"));

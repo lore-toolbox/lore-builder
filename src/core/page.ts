@@ -7,7 +7,9 @@ import { cleanPng } from "./png.js";
 import { LoreError, slug } from "./card.js";
 import { ConflictError } from "./edit.js";
 import { type Block, pageBlocks, type PageChoices, type PageItem, type PageSource, type Picture, resolve, toFile, toMarkdown } from "./page-format.js";
-import { README, sealed } from "./readme.js";
+import { contentId } from "./content-id.js";
+import { PICTURES } from "./library-layout.js";
+import { placeFor, README, sealed } from "./readme.js";
 import { typeOf } from "./sections.js";
 import { hash, type Universe, writeAtomic } from "./universe.js";
 
@@ -137,21 +139,24 @@ export function readmeOf(universe: Universe): Map<string, Buffer> | undefined {
   return files.set(README, Buffer.from(sealed(text, "page")));
 }
 
-/** The page for a library on git: its README, with its pictures next to it. `isTaken` tells the names of other files there. */
-export function libraryPageOf(universe: Universe, isTaken: (name: string) => boolean): Map<string, Buffer> {
+/**
+ * The page for a library on git: its README, still without what depends on the bots of the repo, and its pictures.
+ * The portrait of a bot says so in its name: nobody must take it for the bot. `there` gives the id of the other files there.
+ */
+export function libraryPageOf(universe: Universe, there: (name: string) => string | undefined): Map<string, Buffer> {
   const { choices } = readPage(universe), source = sourceOf(universe);
   if (!choices.intro && !choices.items.some((i) => resolve(i, source))) throw new LoreError("Nothing is on the page yet. Write an introduction, or choose what goes on it.");
   const files = new Map<string, Buffer>(), names = new Map<string, string>();
   const text = toMarkdown(pageBlocks(choices, source), {
-    missing: "hide", address: (picture) => {
+    missing: "hide", bots: placeFor, address: (picture) => {
       const path = onDisk(universe, picture);
       if (!path || names.has(path)) return path && names.get(path);
-      const isPng = /\.png$/i.test(path), base = slug(basename(path).replace(/\.\w+$/, "")), name = (n: number) => `${base}${n > 1 ? `-${n}` : ""}.${isPng ? "png" : "jpg"}`;
-      let n = 1;
-      while (files.has(name(n)) || isTaken(name(n))) n++;
-      const image = readFileSync(path);
+      const isPng = /\.png$/i.test(path), base = `${PICTURES}${picture.bot !== undefined ? "portrait-" : ""}${slug(basename(path).replace(/\.\w+$/, ""))}`, name = (n: number) => `${base}${n > 1 ? `-${n}` : ""}.${isPng ? "png" : "jpg"}`;
       // Nothing but the picture: an image with a character inside would be one of the library.
-      files.set(name(n), isPng ? cleanPng(image) : image);
+      const image = isPng ? cleanPng(readFileSync(path)) : readFileSync(path), id = contentId(image);
+      let n = 1;
+      while (files.has(name(n)) || (there(name(n)) ?? id) !== id) n++;
+      files.set(name(n), image);
       names.set(path, name(n));
       return name(n);
     },
