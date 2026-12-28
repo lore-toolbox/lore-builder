@@ -204,7 +204,7 @@ button.help[aria-expanded="true"] { background: var(--soft); border-color: var(-
 .mentions > div + div { margin-top: 6px; }
 .mentions:empty { display: none; }
 .mentions span { color: var(--muted); }
-.mentions button { padding: 2px 8px; }
+.mentions button { padding: 2px 8px; white-space: normal; max-width: 100%; text-align: left; overflow-wrap: anywhere; }
 .report del { color: var(--error); }
 .report ins { color: var(--accent); text-decoration: none; font-weight: 600; }
 .path { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }

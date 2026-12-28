@@ -73,6 +73,9 @@ jobs:
           test -f ~/"world-builder/Try me/world.yaml"
           curl -sf http://localhost:4545/api/world/demo -H "Content-Type: application/json" -d "{}"
           test -f ~/"world-builder/Saltmere demo/world/locations/harbor.md"
+          test -f ~/"world-builder/Saltmere demo/notes/characters/odile-marsh.md"
+          curl -sf http://localhost:4545/api/world/demo -H "Content-Type: application/json" -d '{"id": "brackenhold"}'
+          test -f ~/"world-builder/Brackenhold demo/world.yaml"
 
   publish:
     if: ${{ !cancelled() && github.ref_type == 'tag' && needs.package.result == 'success' }}

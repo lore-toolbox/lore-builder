@@ -4,8 +4,8 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const NODE = "v26.15.1";
@@ -56,18 +56,18 @@ async function addNode(target, runtime) {
 
 const crlf = (text) => text.replaceAll("\n", "\r\n");
 
-rmSync(out, { recursive: true, force: true });
+// Only the former zips: the draft of the release notes can be there too.
+if (existsSync(out)) for (const f of readdirSync(out)) if (f.endsWith(".zip")) rmSync(join(out, f));
+rmSync(work, { recursive: true, force: true });
 for (const [system, { node, launcher }] of Object.entries(TARGETS)) {
   const folder = join(work, system, "lore-builder"), app = join(folder, "app");
   mkdirSync(app, { recursive: true });
   cpSync(join(root, "lib"), join(app, "lib"), { recursive: true, filter: (p) => p !== join(root, "lib", "test") });
   cpSync(join(root, "web"), join(app, "web"), { recursive: true });
-  cpSync(join(root, "demo", "world"), join(app, "demo", "world"), { recursive: true });
-  cpSync(join(root, "demo", "bots"), join(app, "demo", "bots"), { recursive: true });
-copyFileSync(join(root, "demo", "world.yaml"), join(app, "demo", "world.yaml"));
+  // The whole demo, with its notes and its example chat, but not what a start of it here has left.
+  const demo = join(root, "demo");
+  cpSync(demo, join(app, "demo"), { recursive: true, filter: (p) => !/^(dist$|dist[\\/]|\.)/.test(relative(demo, p)) });
   cpSync(join(root, "demos"), join(app, "demos"), { recursive: true });
-  // The example chat, for Learn from a chat.
-  if (existsSync(join(root, "demo", "chats"))) cpSync(join(root, "demo", "chats"), join(app, "demo", "chats"), { recursive: true });
   for (const f of ["package.json", "LICENSE"]) copyFileSync(join(root, f), join(app, f));
   for (const d of Object.keys(dependencies)) cpSync(join(root, "node_modules", d), join(app, "node_modules", d), { recursive: true });
   await addNode(node, join(app, "runtime"));

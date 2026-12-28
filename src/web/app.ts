@@ -366,6 +366,7 @@ async function remove(card: CardView) {
 }
 
 function select(path: string) {
+  const isOther = path !== openPath || tab !== "world";
   openPath = path;
   tab = "world";
   trashOpen = false;
@@ -373,6 +374,7 @@ function select(path: string) {
   renderBots();
   renderTree();
   renderEditor();
+  if (isOther) $("editor").scrollTop = 0; // a link at the bottom of a card opens the top of the other
   schedulePreview();
 }
 
@@ -1202,8 +1204,10 @@ function showTab(next: typeof tab) {
 }
 
 function selectBot(file: string) {
+  const isOther = file !== openBot || tab !== "bots";
   openBot = file;
   showTab("bots");
+  if (isOther) $("editor").scrollTop = 0;
 }
 
 function renderBots() {
@@ -2963,7 +2967,8 @@ function renderWorldMenu() {
   publish.classList.toggle("dimmed", !state.git.repo || !state.ai.canSetUp);
   const learn = menuItem("Learn from a chat…", () => learnFromChat());
   learn.classList.toggle("dimmed", !state.ai.ready);
-  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", () => worldCheckup()), menuItem("Map of the world…", worldMap), learn, menuItem("Import notes…", () => importNotes()), menuItem("Page of the world…", worldPage), publish,
+  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", () => worldCheckup()), menuItem("Map of the world…", worldMap), h("hr"),
+    menuItem("Import notes…", () => importNotes()), learn, h("hr"), menuItem("Page of the world…", worldPage), publish, h("hr"),
     ...submenu("Backup", menuItem("Save backup", backUpWorld), menuItem("Load backup…", restoreWorld)));
 }
 
@@ -3026,7 +3031,7 @@ async function checkUpdates() {
     h("p", {}, found.isNew ? `Version ${found.latest} is out. You have version ${version}.` : `You have version ${version}, and there is nothing newer.`),
     found.isNew && h("p", {}, h("a", { href: found.web, target: "_blank", rel: "noreferrer" }, isGit ? "See what changed" : "See what changed, and download it")),
     found.isNew && h("p", { className: "hint" }, isGit ? "You got Lore Builder with git. To update: stop it, run git pull then npm install in its folder, and start it again." : "Extract the new zip, and start it. Your worlds are not in the folder of Lore Builder: they stay as they are."),
-    h("label", { className: "checkbox" }, box, "Look at the start, at most once a day"),
+    h("label", { className: "checkbox" }, box, "Look by itself when Lore Builder starts, at most once a day"),
     h("p", { className: "hint" }, UPDATES_HINT));
 }
 $("updates").onclick = () => { $("help-menu").hidePopover(); void attempt(checkUpdates); };
@@ -3472,6 +3477,8 @@ async function worldMap() {
   });
   const picture = svg("svg", { class: "map", role: "img", "aria-label": `${countOf(cards.length, "card")} and what links them. The same is in the list below.` }, ...strokes, ...wide.flatMap((l) => l ?? []), ...balls.map((b) => b.g));
 
+  /** Of the names, once they are on the screen. */
+  const widths: number[] = [];
   let zoom = 1, left = 0, top = 0, pointed: number | undefined;
   /** Puts everything in its place. The names keep their size, and one that would cover another is left out. */
   const draw = () => {
@@ -3480,7 +3487,7 @@ async function worldMap() {
     lines.forEach(({ a, b }, i) => { const p = place[a]!, q = place[b]!; for (const [k, v] of Object.entries({ x1: p.x, y1: p.y, x2: q.x, y2: q.y })) { strokes[i]!.setAttribute(k, v.toFixed(1)); wide[i]?.setAttribute(k, v.toFixed(1)); } });
     const first = pointed === undefined ? [] : [pointed, ...near[pointed]!];
     for (const i of new Set([...first, ...byWeight])) {
-      const { g, circle, icon, label } = balls[i]!, { x, y } = place[i]!, r = sizes[i]! * scale, half = [...names[i]!].length * 3.4 + 4;
+      const { g, circle, icon, label } = balls[i]!, { x, y } = place[i]!, r = sizes[i]! * scale, half = (widths[i] ||= label.getComputedTextLength()) / 2 + 3;
       g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
       circle.setAttribute("r", r.toFixed(1));
       icon.style.fontSize = `${r.toFixed(1)}px`;
@@ -3545,7 +3552,7 @@ async function worldMap() {
   const closed = choose("Map of the world", [{ label: "Close", value: true }],
     h("p", { className: "hint" }, "A thick line between two cards: a link that you wrote, point at it to read it. A thin line: one names the other. A dashed line: one is inside the other. The more cards name it, the bigger the ball. Click one to open its card."),
     h("div", { className: "map-frame" }, picture, said, h("div", { className: "map-tools" }, tool("+", "Closer", () => zoomBy(1.4)), tool("−", "Further", () => zoomBy(1 / 1.4)), tool("⤢", "See all", fit))),
-    h("p", { className: "hint" }, `${countOf(cards.length, "card")}. ${unnamed ? `No other card names ${unnamed} of them.` : "Each one is named by another."}${alone.length ? ` ${alone.length} without any line ${alone.length > 1 ? "are" : "is"} at the bottom.` : ""}`),
+    h("p", { className: "hint" }, `${countOf(cards.length, "card")}. ${unnamed ? `${unnamed} of them ${unnamed > 1 ? "are" : "is"} named by no other card.` : "Each one is named by another."}${alone.length ? ` ${alone.length} without any line ${alone.length > 1 ? "are" : "is"} at the bottom.` : ""}`),
     h("details", {}, h("summary", {}, "The same as a list"), h("ul", { className: "map-list" }, ...cards.map((_, i) => h("li", {}, button(i),
       ...(named[i]!.length ? [" names ", ...named[i]!.flatMap((j, n) => [n ? ", " : "", button(j)])] : [" names no other card"]), naming[i]!.length ? "" : ", and none names it", ...links[i]!.flatMap(({ j, text }) => [". Link to ", button(j), text && `: ${text}`]))))));
   fit();
@@ -4481,7 +4488,7 @@ function cardSettings(settings: ToolSettings): Child[] {
 function updateSettings(settings: ToolSettings): Child[] {
   const box = h("input", { type: "checkbox", checked: settings.updates.isOn });
   return [settingsForm([
-    h("label", { className: "checkbox" }, box, "Look for a new version at the start, at most once a day"),
+    h("label", { className: "checkbox" }, box, "Look for a new version when Lore Builder starts, at most once a day"),
     h("p", { className: "hint" }, UPDATES_HINT),
     h("p", { className: "hint" }, "To look now: Check for updates…, in the Help menu."),
   ], async () => {
@@ -4573,6 +4580,7 @@ for (const type of ["dragleave", "drop"] as const) document.addEventListener(typ
 document.addEventListener("drop", (e) => {
   const file = botForm?.file, dropped = e.dataTransfer?.files[0], isForm = worldOpen() && $("editor").contains(e.target as Node) && !libraryOpen && !document.body.classList.contains("in-settings");
   if (!dropped) return;
+  if (e.dataTransfer!.items[0]?.webkitGetAsEntry()?.isDirectory || (!worldOpen() && /\.(md|zip)$/i.test(dropped.name))) return toast(worldOpen() ? "To import a folder of notes, open the menu of the world, then Import notes…" : "To import notes, first open a world, or create one.");
   if (libraryOpen && !document.body.classList.contains("in-settings") && /\.png$/i.test(dropped.name)) return void attempt(() => addToLibrary([...e.dataTransfer!.files].filter((f) => /\.png$/i.test(f.name))));
   if (isForm && file && tab === "bots" && !trashOpen) void attempt(() => setImage(file, dropped));
   else if (/\.jsonl$/i.test(dropped.name)) void attempt(() => learnFromChat(dropped));
