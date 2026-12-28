@@ -87,7 +87,7 @@ export function sectionFor(tags: string[]): string {
 }
 
 /** The tag of a section, spelled as in the cards of this type. */
-const tagOf = (dir: string, cards: Card[]) =>
+export const tagOf = (dir: string, cards: Card[]) =>
   cards.filter((c) => sectionFor(c.tags) === dir).map((c) => c.tags[mainTag(c.tags)]).find((t) => t !== undefined)
     ?? sectionIn(dir)?.tag ?? dir;
 

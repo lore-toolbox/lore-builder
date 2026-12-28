@@ -20,7 +20,7 @@ When you are done, you send it all to JanitorAI or to SillyTavern.
 2. [Make your first world](first-world.md), or look around in the demo world first.
 3. [Put it on JanitorAI](janitorai.md), or [use it in SillyTavern](sillytavern.md).
 
-You already have a lorebook? Bring it from [JanitorAI](janitorai.md) or from [SillyTavern](sillytavern.md#bring-a-lorebook-here).
+You already have a lorebook? Bring it from [JanitorAI](janitorai.md) or from [SillyTavern](sillytavern.md#bring-a-lorebook-here). Your world is in [Obsidian, or in other Markdown notes](obsidian.md)? Bring those too.
 
 ## Then, if you want
 

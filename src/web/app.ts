@@ -28,7 +28,9 @@ import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headi
 import type { TryAnswer, TryCard, TryMessage, TryView } from "../core/try-bot.js";
 import type { Trashed } from "../core/trash.js";
 import { ancestorsOf, DRAFTS, folderOf, INBOX, insideOf, isCardPath, isInside, parentOf, placeOf, topOf, WORLD_CARD } from "../core/tree.js";
+import type { NoteFile, NoteItem, NotesRequest, NotesView } from "../core/markdown-notes.js";
 import type { WorldInfoView } from "../core/world-info.js";
+import { readZip } from "../core/zip.js";
 import { entriesOf } from "../core/world-info-format.js";
 import type { DemoCopy, FolderList, Opened, WorldInfo } from "../core/worlds.js";
 
@@ -112,7 +114,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -2413,6 +2415,96 @@ async function importWorldInfo(data: unknown, name: string): Promise<boolean> {
   return isDone;
 }
 
+const isMarkdown = (path: string) => /\.md$/i.test(path) && !/(^|\/)(\.|__MACOSX)/.test(path);
+
+/** Reads the notes of a folder, of a zip, or given one by one. The other files are not read. */
+async function readNoteFiles(files: File[]): Promise<NoteFile[]> {
+  const found: NoteFile[] = [];
+  for (const file of files) {
+    const path = file.webkitRelativePath || file.name;
+    if (/\.zip$/i.test(file.name) && !file.webkitRelativePath) found.push(...await readZip(file, isMarkdown));
+    else if (isMarkdown(path)) found.push({ path, text: await file.text() });
+  }
+  if (!found.length) throw new Error("There is no Markdown note here: files that end in .md.");
+  if (found.reduce((sum, f) => sum + f.text.length, 0) > 12_000_000) throw new Error("These notes are too large to read at once. Choose a smaller folder.");
+  return found;
+}
+
+/** Markdown notes, such as a vault of Obsidian. Shows the cards they would make, then makes those that are ticked. */
+async function importNotes(files?: File[]) {
+  let notes = files && await readNoteFiles(files);
+  if (!notes) {
+    const error = h("p", { className: "form-error", role: "alert" });
+    const picker = (label: string, input: HTMLInputElement) => {
+      input.onchange = () => void (async () => {
+        try { error.textContent = ""; notes = await readNoteFiles([...input.files!]); dismiss(); }
+        catch (e) { error.textContent = (e as Error).message; }
+        input.value = "";
+      })();
+      return [input, h("button", { type: "button", onclick: () => input.click() }, label)];
+    };
+    await ask("Import notes", "Close",
+      h("p", {}, "Turn Markdown notes into cards: a vault of Obsidian, a folder of notes, or a few files. You see the cards before anything is added, and your notes do not change."),
+      error,
+      h("div", { className: "actions" }, ...picker("Choose a folder…", h("input", { type: "file", webkitdirectory: true, hidden: true })), ...picker("Choose files or a zip…", h("input", { type: "file", accept: ".md,.zip", multiple: true, hidden: true }))),
+      h("p", { className: "hint" }, "For a folder, your browser asks to “upload” it. It only goes to Lore Builder, on your computer."));
+    if (!notes) return;
+  }
+  const request: NotesRequest & { places: Record<string, string>; ticks: Record<string, boolean> } = { files: notes, places: {}, ticks: {} };
+  let found = await api<NotesView>("notes/look", request);
+  const isOn = (item: NoteItem) => request.ticks[item.path] ?? item.isOn;
+  const body = h("div"), summary = h("p", {}), much = h("p", { className: "banner", hidden: true }, "This is a lot for one lorebook: the more cards there are, the more of them come up at the same time in a chat. You can start with those that your story needs, and import the others later.");
+  const count = () => {
+    const all = found.items.filter((i) => !i.isFolder), on = all.filter(isOn).length;
+    summary.textContent = `${on} of ${countOf(all.length, "note")} ${on === 1 ? "becomes a card" : "become cards"}`;
+    much.hidden = on <= 100;
+  };
+  const WHY = { twin: "already in this world", empty: "no text", index: "about its folder" };
+  const boxes = new Map<string, HTMLInputElement>();
+  const show = () => {
+    const inside = new Map<string, NoteItem[]>(), top = new Map<string, NoteItem[]>();
+    for (const item of found.items) {
+      const [map, key] = !item.parent ? [top, item.place] as const : "item" in item.parent ? [inside, item.parent.item] as const : [top, `in ${item.parent.card}`] as const;
+      map.set(key, [...(map.get(key) ?? []), item]);
+    }
+    boxes.clear();
+    const row = (item: NoteItem): HTMLElement => {
+      const children = inside.get(item.path) ?? [], icon = item.type || item.place !== INBOX ? sectionType(item.type ?? item.place).icon : "📄";
+      const box = h("input", { type: "checkbox", checked: isOn(item), ariaLabel: `Import ${item.name}`, onchange: () => { request.ticks[item.path] = box.checked; count(); } });
+      if (!item.isFolder) boxes.set(item.path, box);
+      const marks = [item.why && WHY[item.why], item.notes && "private notes", item.tokens > state.maxTokens && `~${item.tokens} tokens`].filter((m) => typeof m === "string" && m !== "") as string[];
+      return h("li", {},
+        item.isFolder ? h("div", { className: "note" }, `${icon} ${item.name} `, h("span", { className: "mark" }, item.twin ? "already in this world" : "folder, a card without a text"))
+          : h("div", { className: "note" }, box, h("details", {}, h("summary", {}, `${icon} ${item.name} `, ...marks.map((m) => h("span", { className: "mark" }, m))),
+            h("p", { className: "hint" }, `${item.path} · Keys: ${item.keys.join(", ")}`), item.summary !== "" && h("p", {}, item.summary),
+            h("pre", {}, item.text || "No text."), item.notes !== "" && h("p", { className: "hint" }, "🔒 Private notes, only for you:"), item.notes !== "" && h("pre", {}, item.notes))),
+        children.length > 0 && h("ul", {}, ...children.map(row)));
+    };
+    const choices = [{ value: INBOX, label: "Inbox, to be sorted" }, ...SECTIONS.map((s) => ({ value: s.dir, label: `${s.icon} ${s.label}` })), { value: "skip", label: "Leave out" }];
+    const label = (key: string) => key.startsWith("in ") ? `Inside ${nameAt(key.slice(3))}` : key === INBOX ? "Inbox, to be sorted" : sectionType(key).label;
+    const setAll = (on: boolean) => { for (const [path, box] of boxes) request.ticks[path] = box.checked = on; count(); };
+    body.replaceChildren(h("div", { className: "note-import" },
+      h("fieldset", {}, h("legend", {}, "Where each folder goes"), h("div", { className: "folders" }, ...found.folders.map(({ folder, place, count }) => {
+        const select = h("select", {}, ...choices.map((c) => h("option", { value: c.value }, c.label)));
+        select.value = place;
+        select.onchange = () => void attempt(async () => { request.places[folder] = select.value; found = await api<NotesView>("notes/look", request); show(); });
+        return h("label", {}, h("span", {}, folder || "Notes in no folder", " ", h("span", { className: "mark" }, String(count))), select);
+      })), h("p", { className: "hint" }, "A note that says its own type, in its properties or its tags, follows it. The folders inside become cards that hold the others.")),
+      found.damaged.length > 0 && h("div", {}, h("p", {}, "The properties at the top of these notes cannot be read. They go to the private notes of their card:"), messageList(found.damaged)),
+      h("div", { className: "actions" }, summary, h("button", { type: "button", onclick: () => setAll(true) }, "Tick all"), h("button", { type: "button", onclick: () => setAll(false) }, "None")), much,
+      h("div", { className: "note-tree" }, ...[...top].sort(([a], [b]) => Number(a === INBOX) - Number(b === INBOX)).flatMap(([key, items]) => [h("h3", {}, label(key)), h("ul", {}, ...items.map(row))])),
+      h("p", { className: "hint" }, "Click a note to see its card. Links become plain names. Comments, and the properties that have no place in a card, go to its private notes. Pictures are left out.")));
+    count();
+  };
+  show();
+  await askUntilDone("Import notes", "Import", [body], async () => {
+    const added = await api<{ cards: number; toSort: number }>("notes/add", request);
+    await refresh();
+    showTab("world");
+    toast(`${countOf(added.cards, "card")} added${added.toSort ? `, ${added.toSort} of them in the inbox, at the bottom of the tree` : ""}. Your world was backed up before.`);
+  });
+}
+
 /** Shows what is inside the file of a character, then asks where it goes. False if the user cancels. */
 async function importCharacter(file: Blob): Promise<boolean> {
   let isDone = false;
@@ -2640,7 +2732,7 @@ function renderWorldMenu() {
   publish.classList.toggle("dimmed", !state.git.repo || !state.ai.canSetUp);
   const learn = menuItem("Learn from a chat…", () => learnFromChat());
   learn.classList.toggle("dimmed", !state.ai.ready);
-  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", () => worldCheckup()), learn, menuItem("Page of the world…", worldPage), publish,
+  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", () => worldCheckup()), learn, menuItem("Import notes…", () => importNotes()), menuItem("Page of the world…", worldPage), publish,
     ...submenu("Backup", menuItem("Save backup", backUpWorld), menuItem("Load backup…", restoreWorld)));
 }
 
@@ -3983,6 +4075,7 @@ document.addEventListener("drop", (e) => {
   if (libraryOpen && !document.body.classList.contains("in-settings") && /\.png$/i.test(dropped.name)) return void attempt(() => addToLibrary([...e.dataTransfer!.files].filter((f) => /\.png$/i.test(f.name))));
   if (isForm && file && tab === "bots" && !trashOpen) void attempt(() => setImage(file, dropped));
   else if (/\.jsonl$/i.test(dropped.name)) void attempt(() => learnFromChat(dropped));
+  else if (worldOpen() && !libraryOpen && /\.(md|zip)$/i.test(dropped.name)) { const files = [...e.dataTransfer!.files]; void attempt(() => importNotes(files)); }
   else if (/\.(png|json)$/i.test(dropped.name)) void attempt(async () => { await importCharacter(dropped); });
 });
 

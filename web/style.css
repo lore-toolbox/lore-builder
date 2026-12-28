@@ -399,3 +399,17 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .replayed small { display: block; color: var(--muted); }
 .replay .said { margin-top: 12px; }
 .replay .row { align-items: end; }
+
+.note-import, .note-import .folders { display: flex; flex-direction: column; gap: 12px; }
+.note-import .folders { gap: 6px; max-height: 210px; overflow-y: auto; }
+.note-import .folders label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.note-import .folders select { width: 220px; flex: none; }
+.note-import .actions p { flex: 1; }
+.note-tree { max-height: 42vh; overflow-y: auto; }
+.note-tree h3 { margin: 10px 0 4px; font-size: 13px; color: var(--muted); }
+.note-tree ul { margin: 0; padding: 0; list-style: none; }
+.note-tree ul ul { margin-left: 9px; padding-left: 16px; border-left: 1px solid var(--line); }
+.note-tree .note { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; }
+.note-tree .note input { flex: none; }
+.note-tree pre { margin: 4px 0; }
+.note-tree details { flex: 1; min-width: 0; border: 0; padding: 0; }

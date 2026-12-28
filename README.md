@@ -10,6 +10,8 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
 - **A simulator** shows which cards a message triggers, and why. Checks warn about what could go wrong. Replay a real chat to see which cards come up too often, or never.
 - **Back and forth with JanitorAI**: every setting is kept, and if a text changed on both sides, you choose.
 - **SillyTavern too**: bring a World Info lorebook, and send it back with its settings. Your characters go there as PNG cards, with their lorebook inside.
+- **Your notes from Obsidian**, or any folder of Markdown files, become cards. You see them first.
+- **Private notes** in each card, that never leave with an export.
 - **A check-up of the whole world**: names that have no card yet, and cards that never come up.
 - **Optional, with AI**, with your own API key or a model on your computer:
   - **Learn from a chat** of SillyTavern: AI proposes what your world should remember, with the passage it comes from. You accept or refuse.

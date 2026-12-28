@@ -33,6 +33,7 @@ import { lookAtTry, tryBot } from "./core/try-bot.js";
 import { addPicture, pageFile, picturePath, readPage, removePicture, savePage } from "./core/page.js";
 import { importJson } from "./core/import.js";
 import { lint } from "./core/lint.js";
+import { addMarkdownNotes, lookAtNotes } from "./core/markdown-notes.js";
 import { lostNotes, readNotes, versionOf } from "./core/notes.js";
 import { replay } from "./core/replay.js";
 import { simulate } from "./core/sim.js";
@@ -56,6 +57,7 @@ const STATIC: Record<string, [file: string, type: string]> = {
   "/core/languages.js": [join(LIB, "core", "languages.js"), "text/javascript"],
   "/core/names.js": [join(LIB, "core", "names.js"), "text/javascript"],
   "/core/page-format.js": [join(LIB, "core", "page-format.js"), "text/javascript"],
+  "/core/zip.js": [join(LIB, "core", "zip.js"), "text/javascript"],
   "/core/chat.js": [join(LIB, "core", "chat.js"), "text/javascript"],
   "/core/world-info-format.js": [join(LIB, "core", "world-info-format.js"), "text/javascript"],
 };
@@ -424,6 +426,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/library/save": (u, b) => folder.saveBot(u, libraryFileOf(u, b.file, b.withOff === true, shareAs(u)), { withOff: b.withOff === true }),
     "/api/character/add": (u, b) => { const added = addCharacter(u, characterOf(b), { lore: b.lore === true, flat: b.flat === true }); folder.forget(u.root, added.file); return added; },
     "/api/world-info/add": (u, b) => ({ cards: addWorldInfo(u, readWorldInfo(b.data), b.skipTwins === true) }),
+    "/api/notes/look": (u, b) => lookAtNotes(u, b),
+    "/api/notes/add": (u, b) => addMarkdownNotes(u, b),
     "/api/page": (u) => readPage(u),
     "/api/page/save": (u, b) => savePage(u, b.hash, b.choices),
     "/api/page/picture/add": (u, b) => ({ file: addPicture(u, b.name, b.jpeg) }),
