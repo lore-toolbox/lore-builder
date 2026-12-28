@@ -28,7 +28,7 @@ import { followed, type Link, linksOf } from "../core/links.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
 import { type Level, LEVELS, levelsOf } from "../core/levels.js";
-import { allTagsIn, BOT_TAGS, TAGS, tagsIn } from "../core/bot-tags.js";
+import { allTagsIn, BOT_TAGS, FOR_ADULTS, tagIcon, TAGS, tagsIn } from "../core/bot-tags.js";
 import { layOut, type Pull } from "../core/map-layout.js";
 import type { TryAnswer, TryCard, TryMessage, TryView } from "../core/try-bot.js";
 import type { Trashed } from "../core/trash.js";
@@ -1484,6 +1484,9 @@ function greetingFields(file: string): HTMLElement {
   return list;
 }
 
+/** A tag with its emoji, which a screen reader leaves out. */
+const tagText = (tag: string): Child[] => [h("span", { className: "tag-icon", ariaHidden: "true" }, tagIcon(tag)), tag];
+
 /** The tags of a bot, chosen in a list that is the same for everybody. Those that came with its file stay, apart. */
 function botTagsField(file: string): HTMLElement {
   const now = () => tagsIn(botDrafts.get(file)?.fields[TAGS] ?? botAt(file)?.fields[TAGS]), { others } = now();
@@ -1500,9 +1503,9 @@ function botTagsField(file: string): HTMLElement {
   const put = (tag: string, isOn: boolean) => { const { listed, others } = now(); set(BOT_TAGS.filter((t) => (t === tag ? isOn : listed.includes(t))), others); draw(); };
   const draw = () => {
     const { listed } = now(), left = BOT_TAGS.filter((t) => !listed.includes(t));
-    chosen.replaceChildren(...listed.map((tag) => h("span", { className: "tag" }, tag, h("button", { type: "button", ariaLabel: `Remove the tag ${tag}`, onclick: () => { put(tag, false); add.focus(); } }, "×"))), add);
+    chosen.replaceChildren(...listed.map((tag) => h("span", { className: "tag" }, ...tagText(tag), h("button", { type: "button", ariaLabel: `Remove the tag ${tag}`, onclick: () => { put(tag, false); add.focus(); } }, "×"))), add);
     // The list stays open, to add several.
-    list.replaceChildren(...left.map((tag, i) => h("button", { type: "button", onclick: () => { put(tag, true); (list.children[Math.min(i, list.children.length - 1)] as HTMLElement | undefined ?? add).focus(); } }, tag)));
+    list.replaceChildren(...left.map((tag, i) => h("button", { type: "button", className: tag === FOR_ADULTS ? "apart" : "", onclick: () => { put(tag, true); (list.children[Math.min(i, list.children.length - 1)] as HTMLElement | undefined ?? add).focus(); } }, ...tagText(tag))));
     add.textContent = list.hidden ? "+ Tag" : "Done";
     add.ariaExpanded = String(!list.hidden);
   };
@@ -2319,7 +2322,7 @@ function searchOf(tiles: { words: string; tags: string[]; element: HTMLElement }
   const all = BOT_TAGS.filter((tag) => tiles.some((t) => t.tags.includes(tag)));
   shelfTags = new Set(all.filter((tag) => shelfTags.has(tag)));
   const chips = all.map((tag) => {
-    const count = h("small"), button = h("button", { onclick: () => { if (!shelfTags.delete(tag)) shelfTags.add(tag); filter(); } }, tag, count);
+    const count = h("small"), button = h("button", { className: tag === FOR_ADULTS ? "apart" : "", onclick: () => { if (!shelfTags.delete(tag)) shelfTags.add(tag); filter(); } }, ...tagText(tag), count);
     return { button, draw: () => {
       const left = tiles.filter((t) => !t.element.hidden && t.tags.includes(tag)).length;
       count.textContent = String(left);

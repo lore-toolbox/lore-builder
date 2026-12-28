@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { tagsIn } from "../core/bot-tags.js";
+import { BOT_TAGS, tagIcon, tagsIn } from "../core/bot-tags.js";
 import { addBot, listBots, saveBot } from "../core/bots.js";
 import { readCharacter } from "../core/character-file.js";
 import { describe } from "../core/library.js";
@@ -18,6 +18,11 @@ test("the tags of the list are known in any spelling, and the others are kept ap
   assert.deepEqual(tagsIn("horror, foggy"), { listed: ["Horror"], others: ["foggy"] });
   assert.deepEqual(tagsIn(["Drama", "slow-burn"]), { listed: ["Slow burn"], others: ["Drama"] }, "one that left the list stays in the file");
   assert.deepEqual(tagsIn(undefined), { listed: [], others: [] });
+});
+
+test("each tag has its own emoji", () => {
+  assert.equal(new Set(BOT_TAGS.map(tagIcon).filter(Boolean)).size, BOT_TAGS.length);
+  assert.equal(tagIcon("Drama"), "");
 });
 
 test("the tags of a bot go to its file for SillyTavern, back from it, and to the library", () => {
@@ -38,8 +43,8 @@ test("the tags of a bot go to its file for SillyTavern, back from it, and to the
     const { tags: _, ...without } = entry;
     assert.equal(readIndex(formatIndex([without]))![0]!.tags, undefined, "a list from an earlier version");
     const pages = libraryReadmes([shown], () => "odile");
-    assert.match(pages.get("odile/README.md")!, /Tags: Horror\n/);
-    assert.match(pages.get("README.md")!, /<sub>Horror<\/sub>/);
+    assert.match(pages.get("odile/README.md")!, /Tags: 👻 Horror\n/);
+    assert.match(pages.get("README.md")!, /<sub>👻 Horror<\/sub>/);
     assert.ok(!libraryReadmes([without], () => "odile").get("README.md")!.includes("<sub>"));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

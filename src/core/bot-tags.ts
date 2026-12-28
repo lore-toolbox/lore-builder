@@ -6,6 +6,12 @@ export const TAGS = "tags";
  * Adding one is easy. Removing one is not: it is in the images that people shared. */
 export const BOT_TAGS = ["Fantasy", "Sci-fi", "Horror", "Mystery", "Romance", "Slow burn", "Adventure", "Slice of life", "Comedy", "Historical", "School", "Survival", "Mature"];
 
+/** Only for the eye: never in a file, except for the pages that people read. */
+const ICONS: Record<string, string> = { Fantasy: "🐉", "Sci-fi": "🚀", Horror: "👻", Mystery: "🔍", Romance: "❤️", "Slow burn": "🕯️", Adventure: "🧭", "Slice of life": "☕", Comedy: "😄", Historical: "📜", School: "🎒", Survival: "🏕️", Mature: "🔞" };
+export const tagIcon = (tag: string) => ICONS[tag] ?? "";
+/** Says who it is for, not what the story is. */
+export const FOR_ADULTS = "Mature";
+
 const keyOf = (tag: string) => tag.normalize("NFC").toLowerCase().replace(/[\s_-]+/g, "");
 const LISTED = new Map(BOT_TAGS.map((tag) => [keyOf(tag), tag]));
 

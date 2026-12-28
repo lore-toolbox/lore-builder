@@ -474,6 +474,8 @@ dialog.with-map { width: min(1300px, 96vw); max-height: 94vh; }
 .levels .row { align-items: end; }
 #sim-level select { width: 100%; margin: 4px 0; }
 .bot-tags { margin: 0; border: 0; padding: 0; }
+.tag-icon { margin-right: 5px; font-size: .9em; }
+.types .apart, .chips .apart { margin-left: 14px; }
 .bot-tags .types { gap: 6px; align-items: center; }
 .bot-tags .types[hidden] { display: none; }
 .bot-tags .types button { padding: 3px 10px; font-size: 13px; }

@@ -1,5 +1,6 @@
 /** The README files that this tool makes in a repo. A seal at the end tells them from the ones that someone wrote or changed. */
 import { createHash } from "node:crypto";
+import { tagIcon } from "./bot-tags.js";
 import type { LibraryImage } from "./library.js";
 import { byWorld } from "./library-index.js";
 import { escapeHtml, plainMarkdown, TOOL } from "./page-format.js";
@@ -26,6 +27,8 @@ const PER_ROW = 4, TAGS_IN_CELL = 5;
 /** The page of a world, and the paths of the images that hold this world. */
 export interface WorldPage { name: string; folder: string; images: Set<string> }
 
+const withIcon = (tag: string) => `${tagIcon(tag)} ${tag}`.trim();
+
 /** One for each image that has its own folder, and one at the root with all of them. `folderOf` gives the folder of an image, and `smallOf` its small picture. */
 export function libraryReadmes(images: LibraryImage[], folderOf: (path: string) => string | undefined, smallOf: (path: string) => string | undefined = () => undefined, pages: WorldPage[] = []): Map<string, string> {
   const files = new Map<string, string>();
@@ -37,14 +40,14 @@ export function libraryReadmes(images: LibraryImage[], folderOf: (path: string) 
       `# ${plainMarkdown(image.name)}`,
       `![${plainMarkdown(image.name)}](${addressOf(image.path.slice(folder.length + 1))})`,
       ...(about ? [`**${plainMarkdown(about)}**`] : []), ...(image.creator ? [`By ${plainMarkdown(image.creator)}`] : []),
-      ...(image.tags?.length ? [`Tags: ${image.tags.map(plainMarkdown).join(", ")}`] : []),
+      ...(image.tags?.length ? [`Tags: ${image.tags.map((t) => plainMarkdown(withIcon(t))).join(", ")}`] : []),
       ...(image.scenario ? [plainMarkdown(image.scenario)] : []),
       `The image holds the bot${image.hasTree ? " and its world" : image.cards ? " and its lorebook" : ""}. Download the PNG itself, not a copy of what the screen shows, then import it in SillyTavern or in [Lore Builder](${TOOL}).`,
     ].join("\n\n"), "library"));
   }
   const cell = (image: LibraryImage) => {
     const folder = folderOf(image.path), to = addressOf(folder ?? image.path), about = inside({ ...image, world: "" }); // the world is above
-    return `<td align="center" valign="top" width="180"><a href="${escapeHtml(to)}"><img src="${escapeHtml(addressOf(smallOf(image.path) ?? image.path))}" alt="${escapeHtml(image.name)}" width="160"></a><br><strong>${escapeHtml(image.name)}</strong>${about ? `<br>${escapeHtml(about)}` : ""}${image.tags?.length ? `<br><sub>${escapeHtml(image.tags.slice(0, TAGS_IN_CELL).join(", "))}${image.tags.length > TAGS_IN_CELL ? "…" : ""}</sub>` : ""}</td>`;
+    return `<td align="center" valign="top" width="180"><a href="${escapeHtml(to)}"><img src="${escapeHtml(addressOf(smallOf(image.path) ?? image.path))}" alt="${escapeHtml(image.name)}" width="160"></a><br><strong>${escapeHtml(image.name)}</strong>${about ? `<br>${escapeHtml(about)}` : ""}${image.tags?.length ? `<br><sub>${escapeHtml(image.tags.slice(0, TAGS_IN_CELL).map(withIcon).join(", "))}${image.tags.length > TAGS_IN_CELL ? "…" : ""}</sub>` : ""}</td>`;
   };
   // Two worlds can have the same name: the one with a page has a title of its own.
   const worlds = new Map<string, { world: string; page?: WorldPage; bots: LibraryImage[] }>();
