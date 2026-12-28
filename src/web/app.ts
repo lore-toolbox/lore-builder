@@ -862,6 +862,13 @@ function textField(card: CardView, label: string): HTMLElement {
 }
 let helpOpen = false;
 
+/** The way back of Open its card. A card with several bots has one button for each. */
+function botButtons(card: CardView): Child[] {
+  const bots = state.bots.filter((b) => ownCardOf(b)?.path === card.path);
+  if (bots.length) return bots.map((b) => h("button", { onclick: () => selectBot(b.file) }, bots.length > 1 ? `Open bot: ${botName(b)}` : "Open its bot"));
+  return [typeOf(tagsOf(card)).label === sectionIn(CHARACTERS)?.label && h("button", { onclick: () => void attempt(() => createBot(current(card))) }, "Make a bot from this card…")];
+}
+
 /** What the author keeps for themselves. The server leaves it out of all that goes out, see notes.ts. */
 function notesField(card: CardView): HTMLElement {
   const notes = h("textarea", { className: "notes", value: notesOf(card), ariaLabel: "Private notes", placeholder: "What is still undecided, what this card hides, what the scene is for…" });
@@ -899,7 +906,7 @@ function renderEditor() {
     banner,
     h("div", { className: "card-tools" },
       h("button", { id: "write-ai", className: state.ai.ready ? "" : "dimmed", onclick: () => void attempt(() => writeWithAi(current(card))) }, "Write with AI…"),
-      typeOf(tagsOf(card)).label === sectionIn(CHARACTERS)?.label && h("button", { onclick: () => void attempt(() => createBot(current(card))) }, "Make a bot from this card…"),
+      ...botButtons(card),
       enabledSwitch(card),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => remove(card)) }, trashIcon())),
     isDraft(card.path) && h("p", { className: "hint" }, "Draft: exported as disabled, so it never triggers. Turn it on or change its place to publish it."),

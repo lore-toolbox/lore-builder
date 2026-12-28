@@ -44,7 +44,7 @@ The lorebook inside a character comes with it: see [Worlds inside an image](libr
 
 A bot is the character you talk to. It is not part of the lorebook: the AI gets it with every message, while a card only comes when its keys come up.
 
-Open the **Bots** tab, above the tree, and create one. Or open the card of a character and choose **Make a bot from this card…**.
+Open the **Bots** tab, above the tree, and create one. Or open the card of a character and choose **Make a bot from this card…**. Once it has a bot, the card shows **Open its bot** instead (from version 0.8), and the bot shows **Open its card**.
 
 ![A bot, field by field, each with its size and a Copy button](images/bots.png)
 
