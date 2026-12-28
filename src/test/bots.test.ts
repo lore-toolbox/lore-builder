@@ -76,6 +76,8 @@ test("the SillyTavern character has every field, and the lorebook only when aske
   assert.equal(alone.data.first_mes, bot("odile-marsh.yaml").fields.first_mes);
   assert.equal(alone.data.character_book, undefined);
   assert.equal(full.data.character_book.name, "Saltmere");
+  // The name in the format of characters, which other sites show.
+  assert.ok(full.data.character_book.entries.every((e: any) => e.name === e.comment));
   assert.deepEqual(full.data.character_book.entries.map((e: any) => [e.comment, e.keys, e.content]),
     JSON.parse(build(u).json!).map((e: any) => [e.name, e.key, e.content]));
 });

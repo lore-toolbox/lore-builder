@@ -151,7 +151,8 @@ export interface BotExport extends Omit<SillyTavernResult, "out"> {
 /** An entry as SillyTavern itself writes it inside a character (convertWorldInfoToCharacterBook). */
 function toBookEntry(e: Meta): Meta {
   return {
-    id: e.uid, keys: e.key, secondary_keys: e.keysecondary, comment: e.comment, content: e.content,
+    // The name is the one of the format of characters: other sites show it, and SillyTavern has the comment instead.
+    id: e.uid, keys: e.key, secondary_keys: e.keysecondary, name: e.comment, comment: e.comment, content: e.content,
     constant: e.constant, selective: e.selective, insertion_order: e.order, enabled: !e.disable,
     position: e.position === 0 ? "before_char" : "after_char", use_regex: true,
     extensions: {
