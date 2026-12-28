@@ -12,6 +12,7 @@ menu:
   - { url: /first-world.html, title: Make your first world }
   - { url: /janitorai.html, title: Put it on JanitorAI }
   - { url: /sillytavern.html, title: Use it in SillyTavern }
+  - { url: /obsidian.html, title: Bring notes from Obsidian }
   - { url: /ai.html, title: Write with AI }
   - { url: /chats.html, title: Learn from a chat }
   - { url: /checkup.html, title: Check a whole world }

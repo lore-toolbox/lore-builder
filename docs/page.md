@@ -45,6 +45,8 @@ A site can remove some of the formatting. The page only uses simple titles, para
 2. The page gets a folder with the name of the world, such as `Saltmere/`, with its pictures. In the gallery of the repo, the name of the world now leads there.
 3. When you change the page, or a card that it shows, **My library…** shows **↑ Update** next to its name. Nothing goes out by itself.
 
+![My library, with the page of the world under the bots, and whether it is on git](images/library-page.png)
+
 The small trash can, on the same line, takes the page off git. Your world and your choices stay.
 
 - **What you add in that folder yourself stays**, also a `README.md` or a picture that you changed. If the world gets another name, the folder follows at the next update, with everything in it.

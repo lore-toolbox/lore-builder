@@ -18,6 +18,8 @@ This is a copy, made once. What you change later in a note does not reach its ca
 3. Look at the cards. Click a note to see what it becomes. Nothing is added yet.
 4. Untick what you do not want, and click **Import**. Your world is backed up first.
 
+![The import window: where each folder goes, and the cards that the notes become](images/import-notes.png)
+
 > **Take what your story needs, not everything.** In a chat, the cards that come up share a limited space. A few dozen good ones work better than a whole vault.
 
 ## Where the cards go

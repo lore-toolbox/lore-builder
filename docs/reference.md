@@ -70,6 +70,8 @@ When you rename a card, the editor shows where the former name still is in the o
 
 Who the culprit is, what a scene is for, what is still undecided: write it in **Private notes**, under the text of a card. Only you see it. The filter above the tree finds it too.
 
+![A card with its text for the model and, under it, the private notes](images/notes.png)
+
 Your notes are in a file of their own, in `notes/`, and not in the card. So they are never in an export, in the image of a bot, on the page of a world, or in what is sent to an AI. They do not count in the tokens and trigger nothing. They follow their card when it is moved, deleted or restored, and they are in the backups.
 
 Only **Publish…** can send them: to a private repo, unless you untick **With the private notes**, and to a public one only if you tick it.

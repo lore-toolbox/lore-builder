@@ -28,6 +28,8 @@ What matters most:
 - **Text sent to the model**: what the AI learns. Write short facts, not a story. **Insert sections** under it adds headings to fill in, such as Appearance or Atmosphere, so that you do not start from a blank page.
 - **Short description**: a few words shown in the list of the place that contains this card.
 
+*From version 0.7*, **Private notes**, under the text, is for you alone: a secret, or what is still undecided. It never goes to the AI. [More about them](reference.md#private-notes)
+
 Click **Save**, or press `Ctrl+S`. A card is not saved by itself.
 
 ## Put cards inside each other
