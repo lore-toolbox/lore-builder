@@ -6,7 +6,7 @@ import { dirname } from "./node/path.js";
 Object.assign(globalThis, { Buffer, process: { platform: "linux", env: {} } });
 const KEPT = "lore-builder-demo", HOME = "/home/you", ONLY = document.body.dataset.guest;
 /** GitHub does not let another site get a whole repo. */
-const CLOSED = ["/api/world/download"];
+const CLOSED = ["/api/world/download", "/api/updates"];
 
 // The program and its demo world.
 const write = (path, data) => { mkdirSync(dirname(`/app/${path}`), { recursive: true }); writeFileSync(`/app/${path}`, data); };

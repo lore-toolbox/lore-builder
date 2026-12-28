@@ -143,7 +143,7 @@ The first worlds used to have areas (`areas/<name>/_index.md`) with places (`poi
 
 They are in the folder `.lore-builder` of your home folder, which is hidden on most systems. **Open folder** in the settings shows it.
 
-- `config.yaml`: the limit of tokens, the network, the git repo of the worlds (`git_repo`) and of the library (`library_repo`), and who signs what is published (`git_name`, `git_email`), and the debugging tools (`debug`). You can edit it by hand, and start Lore Builder again.
+- `config.yaml`: the limit of tokens, the network, the git repo of the worlds (`git_repo`) and of the library (`library_repo`), and who signs what is published (`git_name`, `git_email`), the debugging tools (`debug`), and the daily look for a new version (`check_updates`, off at first). You can edit it by hand, and start Lore Builder again.
 - `ai.json`: the provider, the model and the API key, readable. Keep it to yourself.
 - `recent.json`, `git.json`, `library.json` and `repos/`: the worlds opened lately, what was published where, and the image of each bot in the library.
 - `libraries.json`: the libraries of other people in your list.

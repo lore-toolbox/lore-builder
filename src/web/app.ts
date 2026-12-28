@@ -1,4 +1,4 @@
-import type { BotSaved, CardView, Got, Home, LibraryGit, LibraryPage, OtherLibrary, Preview, State, ToolSettings } from "../api.js";
+import type { BotSaved, CardView, Got, Home, LibraryGit, LibraryPage, OtherLibrary, Preview, State, ToolSettings, UpdateView } from "../api.js";
 import type { AiContext, Suggestion } from "../core/ai.js";
 import type { Meta } from "../core/card.js";
 import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA } from "../core/bot-fields.js";
@@ -114,7 +114,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -2838,6 +2838,29 @@ $("about").onclick = () => {
     h("p", {}, link("https://github.com/vmorsiani/lore-builder", "github.com/vmorsiani/lore-builder")));
 };
 
+/** Nothing is asked without this click, unless the box was ticked before. */
+async function checkUpdates() {
+  const { version, found, isAutomatic, isGit } = await api<UpdateView>("updates", { isAsked: true });
+  if (!found) return;
+  showNewVersion(found);
+  const box = h("input", { type: "checkbox", checked: isAutomatic });
+  box.onchange = () => void attempt(async () => {
+    try { await api("tool/updates", { isOn: box.checked }); } catch (e) { box.checked = !box.checked; throw e; }
+  });
+  await ask("Check for updates", "Close",
+    h("p", {}, found.isNew ? `Version ${found.latest} is out. You have version ${version}.` : `You have version ${version}, and there is nothing newer.`),
+    found.isNew && h("p", {}, h("a", { href: found.web, target: "_blank", rel: "noreferrer" }, isGit ? "See what changed" : "See what changed, and download it")),
+    found.isNew && h("p", { className: "hint" }, isGit ? "You got Lore Builder with git. To update: stop it, run git pull then npm install in its folder, and start it again." : "Extract the new zip, and start it. Your worlds are not in the folder of Lore Builder: they stay as they are."),
+    h("label", { className: "checkbox" }, box, "Look by itself, once a day"),
+    h("p", { className: "hint" }, "It asks GitHub for the number of the latest version. Nothing about you or your worlds is sent."));
+}
+$("updates").onclick = () => { $("help-menu").hidePopover(); void attempt(checkUpdates); };
+
+function showNewVersion({ isNew, latest }: { isNew: boolean; latest: string }) {
+  $("updates").textContent = isNew ? `Version ${latest} is out…` : "Check for updates…";
+  document.querySelector("[popovertarget=help-menu]")!.textContent = isNew ? "Help •" : "Help";
+}
+
 const worldOpen = () => state.root !== "";
 
 async function showHome() {
@@ -4183,3 +4206,5 @@ async function openPage() {
     h("p", {}, "A copy of the world as it was before is in:"), h("div", { className: "path" }, backup));
 }
 void attempt(openPage);
+// Only an answer when the box in Check for updates is ticked. No connection is no reason to say something.
+void api<UpdateView>("updates", {}).then(({ found }) => { if (found) showNewVersion(found); }, () => {});

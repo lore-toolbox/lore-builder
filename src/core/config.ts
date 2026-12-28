@@ -26,9 +26,11 @@ export interface Config {
   git_email: string;
   /** Shows what helps to find a problem, such as the export of the proposals. */
   debug: boolean;
+  /** Asks GitHub once a day whether there is a new version. */
+  check_updates: boolean;
 }
 
-export const DEFAULTS: Config = { max_tokens: Universe.defaultMaxTokens, listen: false, address: "0.0.0.0", port: 4545, whitelist: [], hosts: [], git_repo: "", library_repo: "", git_name: "", git_email: "", debug: false };
+export const DEFAULTS: Config = { max_tokens: Universe.defaultMaxTokens, listen: false, address: "0.0.0.0", port: 4545, whitelist: [], hosts: [], git_repo: "", library_repo: "", git_name: "", git_email: "", debug: false, check_updates: false };
 
 export const TEMPLATE = `# The settings of Lore Builder. Start it again after a change.
 
@@ -73,6 +75,9 @@ git_email:
 
 # true: show the tools that help to find a problem, such as the export of the proposals of AI.
 debug: ${DEFAULTS.debug}
+
+# true: ask GitHub once a day whether there is a new version. Nothing about you or your worlds is sent.
+check_updates: ${DEFAULTS.check_updates}
 `;
 
 const plain = (ip: string) => ip.replace(/^::ffff:(?=\d+\.)/i, "");
@@ -111,6 +116,7 @@ export function parseConfig(text: string): { config: Config; warnings: string[] 
   const config = { ...DEFAULTS, ...given } as Config;
   if (!Number.isInteger(config.max_tokens) || config.max_tokens < 1) throw new LoreError("max_tokens must be a whole number above 0");
   if (typeof config.listen !== "boolean") throw new LoreError("listen must be true or false");
+  if (typeof config.check_updates !== "boolean") throw new LoreError("check_updates must be true or false");
   if (typeof config.debug !== "boolean") throw new LoreError("debug must be true or false");
   if (typeof config.address !== "string" || !isIP(config.address)) throw new LoreError("address must be an IP address of this computer, or 0.0.0.0");
   if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) throw new LoreError("port must be a number from 1 to 65535");

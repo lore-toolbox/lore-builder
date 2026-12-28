@@ -5,7 +5,7 @@ import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type BotSaved, type CardView, type Got, type Home, type LibraryGit, type LibraryPage, type OtherLibrary, type Preview, type PreviewRequest, type State, type ToolSettings, WORLD_HEADER } from "./api.js";
+import { type BotSaved, type CardView, type Got, type Home, type LibraryGit, type LibraryPage, type OtherLibrary, type Preview, type PreviewRequest, type State, type ToolSettings, type UpdateView, WORLD_HEADER } from "./api.js";
 import { aiContext, AiStore, listModels, suggestText, testAi } from "./core/ai.js";
 import { backUp, listBackups, restoreBackup } from "./core/backup.js";
 import { botFiles, createBot, imagePath, listBots, ownCardOf, removeBot, restoreBot, saveBot, setBotImage } from "./core/bots.js";
@@ -39,6 +39,7 @@ import { replay } from "./core/replay.js";
 import { simulate } from "./core/sim.js";
 import { emptyTrash, listTrash, restoreCard } from "./core/trash.js";
 import { hash, Universe } from "./core/universe.js";
+import { Updates } from "./core/updates.js";
 import { upgrade } from "./core/upgrade.js";
 import { createWorld, defaultFolder, listFolder, exampleChat, openDemo, openWorld, RecentWorlds, saveSettings } from "./core/worlds.js";
 
@@ -163,9 +164,9 @@ function refuse(req: IncomingMessage, res: ServerResponse, message: string) {
 }
 
 /** Where the settings of the tool are. */
-export interface Files { configFile: string; ai?: AiStore; publisher?: Publisher; folder?: LibraryFolder; libraries?: LibraryList; remote?: RemoteLibraries; demo?: DemoSource; learnt?: LearnStore; /** Shows the debugging tools, whatever the settings say. */ dev?: boolean; /** Ends the program, when another copy takes its place. */ quit?: () => void }
+export interface Files { configFile: string; ai?: AiStore; publisher?: Publisher; folder?: LibraryFolder; libraries?: LibraryList; remote?: RemoteLibraries; demo?: DemoSource; learnt?: LearnStore; updates?: Updates; /** Shows the debugging tools, whatever the settings say. */ dev?: boolean; /** Ends the program, when another copy takes its place. */ quit?: () => void }
 
-export function createLoreServer(recent = new RecentWorlds(), startConfig: Config = DEFAULTS, { configFile, ai = new AiStore(), publisher = new Publisher(), folder = new LibraryFolder(), libraries = new LibraryList(), remote = new RemoteLibraries(), demo = new DemoSource(remote, OFFICIAL.link), learnt = new LearnStore(), dev = false, quit }: Files = { configFile: "config.yaml" }) {
+export function createLoreServer(recent = new RecentWorlds(), startConfig: Config = DEFAULTS, { configFile, ai = new AiStore(), publisher = new Publisher(), folder = new LibraryFolder(), libraries = new LibraryList(), remote = new RemoteLibraries(), demo = new DemoSource(remote, OFFICIAL.link), learnt = new LearnStore(), updates = new Updates(), dev = false, quit }: Files = { configFile: "config.yaml" }) {
   const config = { ...startConfig };
   Universe.defaultMaxTokens = config.max_tokens;
   const useSigner = () => { publisher.signer = { name: config.git_name, email: config.git_email }; };
@@ -211,6 +212,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       Universe.defaultMaxTokens = config.max_tokens = saveConfig(configFile, { max_tokens: maxTokens }).max_tokens;
       return settings();
     },
+    "/api/tool/updates": ({ isOn }) => { config.check_updates = saveConfig(configFile, { check_updates: isOn }).check_updates; return {}; },
     "/api/tool/debug": ({ isOn }) => { config.debug = saveConfig(configFile, { debug: isOn }).debug; return settings(); },
     // What is not given stays as it is.
     "/api/tool/git": ({ repo, library, name, email }) => {
@@ -315,6 +317,11 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
 
   /** Actions that need no open world. */
   const actions: Record<string, (b: any) => unknown> = {
+    // `isAsked`: someone clicked. Otherwise GitHub is only asked if the setting is on, which it is not at first.
+    "/api/updates": async ({ isAsked }): Promise<UpdateView> => {
+      const found = isAsked === true ? await updates.look(version) : config.check_updates ? await updates.today(version) : undefined;
+      return { version, ...(found && { found }), isAutomatic: config.check_updates, isGit: existsSync(join(LIB, "..", ".git")) };
+    },
     "/api/folder": (b) => listFolder(b.path),
     "/api/world/create": (b) => fresh(createWorld(b.name, b.folder).root),
     "/api/world/demo": async (b) => {

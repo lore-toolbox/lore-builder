@@ -8,6 +8,7 @@ import type { LibraryState, Signer } from "./core/publish.js";
 import type { Bot } from "./core/bots.js";
 import type { Meta } from "./core/card.js";
 import type { Config } from "./core/config.js";
+import type { Found } from "./core/updates.js";
 import type { Edit } from "./core/edit.js";
 import type { Problem } from "./core/lint.js";
 import type { SimHit } from "./core/sim.js";
@@ -106,6 +107,9 @@ export interface LibraryPage {
 }
 /** The repo of the library. `others` are the images that are only there; `id` is the one of their content. */
 export interface LibraryGit extends LibraryState { others: { id: string; images: (LibraryImage & { id: string; publishedAt?: number })[] } }
+
+/** `found` is missing when nobody asked, and the check of each day is off. */
+export interface UpdateView { version: string; found?: Found; isAutomatic: boolean; /** The tool came with git, not from a zip. */ isGit: boolean }
 
 /** The settings of the tool, which are not those of a world. */
 export interface ToolSettings {
