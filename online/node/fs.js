@@ -76,8 +76,15 @@ export function rmSync(path, { recursive = false, force = false } = {}) {
 }
 export const utimesSync = (path, _, mtime) => { find(path).mtimeMs = mtime instanceof Date ? mtime.getTime() : Number(mtime) * 1000; };
 
-/** What is below a folder, to keep it while the page opens another world. */
-export const keep = (dir) => JSON.stringify(inside(dir).map((p) => { const { data, mtimeMs } = all.get(p); return [p, mtimeMs, ...(data ? [Buffer.from(data).toString("base64")] : [])]; }));
+/** What is below a folder, to keep it while the page opens another world. A copy of a file of the program is only named: the browser keeps about 5 million characters. */
+export function keep(dir) {
+  const own = new Map(inside("/app").flatMap((p) => { const { data } = all.get(p); return data ? [[textOf(data), p]] : []; }));
+  return JSON.stringify(inside(dir).map((p) => { const { data, mtimeMs } = all.get(p); if (!data) return [p, mtimeMs]; const text = textOf(data), same = own.get(text); return same ? [p, mtimeMs, null, same] : [p, mtimeMs, text]; }));
+}
+const textOf = (data) => Buffer.from(data).toString("base64");
 export function bringBack(kept) {
-  for (const [path, mtimeMs, data] of JSON.parse(kept)) all.set(path, { mtimeMs, ...(data !== undefined && { data: Buffer.from(data, "base64") }) });
+  for (const [path, mtimeMs, text, same] of JSON.parse(kept)) {
+    const data = same ? all.get(same)?.data : text !== undefined ? Buffer.from(text, "base64") : undefined;
+    if (data || text === undefined) all.set(path, { mtimeMs, ...(data && { data }) });
+  }
 }

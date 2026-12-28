@@ -13,6 +13,8 @@ Open **Page of the world…** in the menu under the name of the world. On the le
 
 ![The window of the page: the texts on the left, and the page on the right](images/page.png)
 
+The demo **Saltmere** comes with a page that is already started, with a map and two portraits. To see it, open **Try a demo…** on the start screen, then **Page of the world…**.
+
 ## Choose what goes on it
 
 **Nothing goes on the page by itself**, so that no secret slips in.

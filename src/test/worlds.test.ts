@@ -14,6 +14,7 @@ import { lint } from "../core/lint.js";
 import { imagePath, listBots, ownCardOf } from "../core/bots.js";
 import { Universe } from "../core/universe.js";
 import { folderName } from "../core/names.js";
+import { missingOnPage, pageFile, picturePath, readPage, savePage } from "../core/page.js";
 import { createWorld, DEMO, demoNamed, DEMOS, exampleChat, listFolder, openDemo, openWorld, RecentWorlds, saveSettings } from "../core/worlds.js";
 
 let dir: string;
@@ -68,7 +69,7 @@ test("the first import still asks about a world card that was edited", () => {
 test("the demo opens as a copy, which keeps its changes", () => {
   const { root } = openDemo(join(dir, "worlds")), u = new Universe(root), card = u.file("locations/harbor.md");
   assert.deepEqual(readdirSync(join(dir, "worlds")), ["Saltmere demo"]);
-  assert.deepEqual(readdirSync(root).sort(), ["bots", "notes", "world", "world.yaml"]);
+  assert.deepEqual(readdirSync(root).sort(), ["bots", "notes", "page", "world", "world.yaml"]);
   assert.equal(u.name, "Saltmere");
   assert.deepEqual(lint(u.loadAll(), u.config()), []);
   writeFileSync(card, "changed");
@@ -97,6 +98,16 @@ test("a copy of an earlier demo is renewed, and goes to the trash can", () => {
   assert.deepEqual([readFileSync(card, "utf8"), existsSync(u.bots)], [harbor, true]);
   const [former] = recent.deleted();
   assert.equal(readFileSync(new Universe(former!.folder).file("locations/harbor.md"), "utf8"), "mine");
+});
+
+test("the demo comes with a page that is already started, and changing it is an edit", () => {
+  const folder = join(dir, "paged"), u = new Universe(openDemo(folder).root), page = readPage(u);
+  assert.equal(page.choices.picture, "map-of-saltmere.jpg");
+  assert.ok(existsSync(picturePath(u, page.choices.picture)));
+  assert.deepEqual(missingOnPage(u), []);
+  assert.ok(pageFile(u).includes("data:image/jpeg;base64,"));
+  savePage(u, page.hash, { ...page.choices, intro: "Mine." });
+  assert.equal(openDemo(folder).isEdited, true);
 });
 
 test("only a copy of the demo that was edited is known as such", () => {

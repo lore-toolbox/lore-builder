@@ -26,7 +26,7 @@ let made = 0;
 /** A world, a repo for the library, and a computer. */
 function start() {
   const n = ++made, u = new Universe(join(dir, `world-${n}`)), repo = join(dir, `library-${n}.git`), work = join(dir, `work-${n}`), p = new Publisher(join(dir, `home-${n}`), async () => "private");
-  cpSync(DEMO, u.root, { recursive: true, filter: (f) => !/(bram-tillery|ines-corran)\.(yaml|png)$/.test(f) });
+  cpSync(DEMO, u.root, { recursive: true, filter: (f) => f !== join(DEMO, "page") && !/(bram-tillery|ines-corran)\.(yaml|png)$/.test(f) });
   setBotImage(u, ODILE, PIXEL);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", repo]);
   const git = (...args: string[]) => execFileSync("git", ["-C", repo, "-c", "core.quotePath=false", ...args], { encoding: "utf8" });

@@ -20,7 +20,7 @@ const HARBOR = "locations/harbor.md", ODILE = "odile-marsh.yaml";
 let made = 0;
 function newWorld() {
   const u = new Universe(join(dir, `world-${++made}`));
-  cpSync(DEMO, u.root, { recursive: true });
+  cpSync(DEMO, u.root, { recursive: true, filter: (f) => f !== join(DEMO, "page") });
   return u;
 }
 const source = { name: "Saltmere", cards: [

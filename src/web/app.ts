@@ -3354,6 +3354,8 @@ async function worldPage() {
     // Its text is escaped, and this document runs no script.
     const { body } = new DOMParser().parseFromString(html, "text/html");
     for (const a of body.querySelectorAll("a")) Object.assign(a, { target: "_blank", rel: "noreferrer" });
+    // Made again here: the online demo has no server, and gives the address itself.
+    for (const img of body.querySelectorAll("img")) img.replaceWith(h("img", { src: img.getAttribute("src")!, alt: img.alt }));
     view.replaceChildren(...body.childNodes);
   };
   const changed = () => { isChanged = true; clearTimeout(timer); timer = window.setTimeout(() => void saveNow(), 500); show(); };

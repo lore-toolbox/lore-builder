@@ -102,7 +102,7 @@ export function demoNamed(id: unknown = DEMOS[0]!.id) {
 /** What a world contains, as one value. Exporting adds a share_id: that is not an edit, and neither is the number of the demo. */
 function contentOf(universe: Universe): string {
   const { demo: _, share_id: __, demo_version: ___, ...settings } = (parse(readFileSync(universe.settings, "utf8")) ?? {}) as Record<string, unknown>;
-  const files = [universe.world, universe.notes, universe.bots].flatMap((dir) => !existsSync(dir) ? [] :
+  const files = [universe.world, universe.notes, universe.bots, join(universe.root, "page")].flatMap((dir) => !existsSync(dir) ? [] :
     readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)));
   return hash(JSON.stringify([settings, files.map((f) => [relative(universe.root, f).replaceAll("\\", "/"), hash(readFileSync(f))]).sort()]));
 }
@@ -148,6 +148,7 @@ export function openDemo(folder = defaultFolder(), source = DEMO, name = DEMOS[0
   cpSync(original.world, join(partial, "world"), { recursive: true });
   if (existsSync(original.notes)) cpSync(original.notes, join(partial, "notes"), { recursive: true });
   if (existsSync(original.bots)) cpSync(original.bots, join(partial, "bots"), { recursive: true });
+  if (existsSync(join(source, "page"))) cpSync(join(source, "page"), join(partial, "page"), { recursive: true });
   writeFileSync(join(partial, "world.yaml"), `${readFileSync(original.settings, "utf8").trimEnd()}\n# Which demo this is a copy of, used by the tool\ndemo: "${latest}"\n`);
   renameSync(partial, copy.root); // last: an interrupted copy never looks complete
   return { root: copy.root, isOld: false, isEdited: false };

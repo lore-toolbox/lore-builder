@@ -74,3 +74,18 @@ test("the files in memory behave like the ones on disk", async () => {
   try { assert.deepEqual(steps(memory, "/m"), steps(realFs, disk)); }
   finally { realFs.rmSync(disk, { recursive: true }); }
 });
+
+test("what the online demo keeps is light: a copy of its own files is only named", async () => {
+  const { bringBack, keep, mkdirSync, readFileSync, rmSync, writeFileSync } = await standIn("fs"), picture = realCrypto.randomBytes(9000);
+  for (const folder of ["/app/demo", "/kept/world"]) mkdirSync(folder, { recursive: true });
+  writeFileSync("/app/demo/map.jpg", picture);
+  writeFileSync("/kept/world/map.jpg", picture);
+  writeFileSync("/kept/world/mine.md", "é mine");
+  writeFileSync("/kept/world/empty.md", "");
+  const kept = keep("/kept");
+  assert.ok(kept.length < 1000);
+  rmSync("/kept/world", { recursive: true });
+  bringBack(kept);
+  assert.deepEqual([...readFileSync("/kept/world/map.jpg")], [...picture]);
+  assert.deepEqual(["mine.md", "empty.md"].map((f) => readFileSync(`/kept/world/${f}`, "utf8")), ["é mine", ""]);
+});
