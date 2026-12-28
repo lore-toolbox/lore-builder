@@ -34,3 +34,16 @@ Until then, it also shows in the **Checks** on the right, as a reminder. It neve
 **Not a contradiction** removes it for good.
 
 AI misses some, above all in a large world: it is read in parts, and each card is compared with those that name it. The drafts are not compared.
+
+## See the world as a map
+
+*From version 0.7.* Open the menu under the name of the world, and choose **Map of the world…**. Each card is a ball:
+
+- A line between two balls: the text of one card names the other.
+- A dashed line: one card is inside the other.
+- The more cards name it, the bigger the ball. The color is the type of the card.
+- The cards without any line are at the bottom.
+
+Point at a ball to see only what is linked to it, and click it to open its card. Use the wheel to go closer, and drag to move around. In a large world, some names only show when you go closer. **The same as a list** says it all in words.
+
+The map is only for looking: the lines come from your texts, as **Mentions** and **Mentioned by** do. The card of the world itself is not on it.

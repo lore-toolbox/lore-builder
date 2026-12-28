@@ -25,6 +25,7 @@ import type { LearnView, Proposals, ProposalView } from "../core/learn.js";
 import { LANGUAGES } from "../core/languages.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
+import { layOut, type Pull } from "../core/map-layout.js";
 import type { TryAnswer, TryCard, TryMessage, TryView } from "../core/try-bot.js";
 import type { Trashed } from "../core/trash.js";
 import { ancestorsOf, DRAFTS, folderOf, INBOX, insideOf, isCardPath, isInside, parentOf, placeOf, topOf, WORLD_CARD } from "../core/tree.js";
@@ -114,7 +115,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -949,12 +950,15 @@ function renderEditor() {
 const textsOf = (card: CardView) => `${String(value(card, "summary") ?? "")}\n\n${bodyOf(card)}`;
 let mentions = h("div");
 
+/** Finds the cards that a text names. The card of the world is everywhere, so it does not count. */
+const nameFinder = () => mentionFinder(state.cards.filter((c) => c.path !== WORLD_CARD)
+  .map((c) => ({ path: c.path, name: nameOf(c), keys: ((value(c, "keys") as unknown[] | null) ?? []).map(String) })), state.genericKeys);
+
 /** The cards that the open card names, and those that name it. The card of the world is everywhere, so it only counts as one that names. */
 function renderMentions() {
   const card = cardAt(openPath);
   if (!card || trashOpen || tab !== "world") return;
-  const find = mentionFinder(state.cards.filter((c) => c.path !== WORLD_CARD)
-    .map((c) => ({ path: c.path, name: nameOf(c), keys: ((value(c, "keys") as unknown[] | null) ?? []).map(String) })), state.genericKeys);
+  const find = nameFinder();
   const row = (label: string, paths: string[]) => paths.length > 0 && h("div", {}, h("span", {}, label),
     ...paths.map((path) => h("button", { type: "button", title: `world/${path}`, onclick: () => select(path) }, `${iconOf(cardAt(path)!)} ${nameAt(path)}`)));
   const named = find(textsOf(card)).filter((path) => path !== card.path);
@@ -2788,7 +2792,7 @@ function renderWorldMenu() {
   publish.classList.toggle("dimmed", !state.git.repo || !state.ai.canSetUp);
   const learn = menuItem("Learn from a chat…", () => learnFromChat());
   learn.classList.toggle("dimmed", !state.ai.ready);
-  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", () => worldCheckup()), learn, menuItem("Import notes…", () => importNotes()), menuItem("Page of the world…", worldPage), publish,
+  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", () => worldCheckup()), menuItem("Map of the world…", worldMap), learn, menuItem("Import notes…", () => importNotes()), menuItem("Page of the world…", worldPage), publish,
     ...submenu("Backup", menuItem("Save backup", backUpWorld), menuItem("Load backup…", restoreWorld)));
 }
 
@@ -3223,6 +3227,127 @@ async function worldPage() {
   await saveNow();
   if (isChanged) toast(error.textContent ?? "");
   else if (isPublishing) await publishPage(state.root, state.name);
+}
+
+// --- The map of the world ---
+
+function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>, ...children: (Node | string)[]): SVGElementTagNameMap[K] {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, v] of Object.entries(attributes)) el.setAttribute(name, String(v));
+  el.append(...children);
+  return el;
+}
+
+/** The cards as balls, with a line between two when one names the other. Only to look at: a click opens the card. */
+async function worldMap() {
+  const cards = state.cards.filter((c) => c.path !== WORLD_CARD), at = new Map(cards.map((c, i) => [c.path, i])), find = nameFinder();
+  if (!cards.length) return toast("This world has no card yet.");
+  const named = cards.map((c) => find(textsOf(c)).flatMap((path) => { const i = at.get(path); return i === undefined || path === c.path ? [] : [i]; }));
+  const naming = cards.map(() => [] as number[]);
+  named.forEach((to, i) => to.forEach((j) => naming[j]!.push(i)));
+  const parents = cards.map((c) => at.get(parentOf(c.path) ?? ""));
+  // One line for two cards that name each other. A dashed one from a card to those inside it.
+  const lines: (Pull & { isInside: boolean })[] = named.flatMap((to, i) => to.filter((j) => i < j || !named[j]!.includes(i)).map((j) => ({ a: i, b: j, pull: 1, isInside: false })));
+  const joined = new Set(lines.flatMap(({ a, b }) => [`${a} ${b}`, `${b} ${a}`]));
+  parents.forEach((p, i) => { if (p !== undefined && !joined.has(`${p} ${i}`)) lines.push({ a: p, b: i, pull: 0.6, isInside: true }); });
+
+  const points = layOut(cards.length, lines), names = cards.map(nameOf), sizes = naming.map((n) => 13 + Math.min(13, 3 * Math.sqrt(n.length)));
+  const near = cards.map((_, i) => new Set([i])), byWeight = cards.map((_, i) => i).sort((i, j) => naming[j]!.length - naming[i]!.length);
+  for (const { a, b } of lines) { near[a]!.add(b); near[b]!.add(a); }
+  const open = (i: number) => { dismiss(); select(cards[i]!.path); };
+
+  const strokes = lines.map(({ isInside }) => svg("line", { class: isInside ? "inside" : "" }));
+  const balls = cards.map((c, i) => {
+    const type = typeOf(tagsOf(c)), circle = svg("circle", {}), icon = svg("text", { class: "icon-of" }, type.icon), label = svg("text", { class: "name" }, names[i]!);
+    circle.style.setProperty("--hue", String(type.rank * 47 % 360));
+    const g = svg("g", { class: `ball${isEnabled(c) && !offBy(c.path) ? "" : " off"}${c.path === openPath ? " open" : ""}` }, svg("title", {}, names[i]!), circle, icon, label);
+    g.onpointerenter = () => show(i);
+    g.onpointerleave = () => show();
+    return { g, circle, icon, label };
+  });
+  const picture = svg("svg", { class: "map", role: "img", "aria-label": `${countOf(cards.length, "card")} and what links them. The same is in the list below.` }, ...strokes, ...balls.map((b) => b.g));
+
+  let zoom = 1, left = 0, top = 0, pointed: number | undefined;
+  /** Puts everything in its place. The names keep their size, and one that would cover another is left out. */
+  const draw = () => {
+    const { width, height } = picture.getBoundingClientRect(), taken: [number, number, number, number][] = [], scale = Math.min(1.6, Math.max(0.45, Math.sqrt(zoom)));
+    const place = points.map(({ x, y }) => ({ x: x * zoom + left, y: y * zoom + top }));
+    lines.forEach(({ a, b }, i) => { const p = place[a]!, q = place[b]!; for (const [k, v] of Object.entries({ x1: p.x, y1: p.y, x2: q.x, y2: q.y })) strokes[i]!.setAttribute(k, v.toFixed(1)); });
+    const first = pointed === undefined ? [] : [pointed, ...near[pointed]!];
+    for (const i of new Set([...first, ...byWeight])) {
+      const { g, circle, icon, label } = balls[i]!, { x, y } = place[i]!, r = sizes[i]! * scale, half = [...names[i]!].length * 3.4 + 4;
+      g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+      circle.setAttribute("r", r.toFixed(1));
+      icon.style.fontSize = `${r.toFixed(1)}px`;
+      label.setAttribute("y", (r + 13).toFixed(1));
+      const box: typeof taken[number] = [x - half, y + r + 2, x + half, y + r + 17], isSeen = x > 0 && x < width && y > 0 && y < height;
+      // The names of the cards that count most may go over a ball, the others not.
+      const coversBall = byWeight.indexOf(i) > 11 && !first.includes(i) && place.some((p, j) => j !== i && Math.abs(p.x - x) < half + 4 && p.y > box[1] - 4 && p.y < box[3] + 4);
+      const isFree = isSeen && !coversBall && (i === pointed || !taken.some((t) => t[0] < box[2] && box[0] < t[2] && t[1] < box[3] && box[1] < t[3]));
+      if (isFree) taken.push(box);
+      label.style.display = isFree ? "" : "none";
+    }
+  };
+  const show = (i?: number) => {
+    if (drag?.isMoving) return;
+    pointed = i;
+    picture.classList.toggle("pointing", i !== undefined);
+    balls.forEach(({ g }, j) => g.classList.toggle("near", i !== undefined && near[i]!.has(j)));
+    lines.forEach(({ a, b }, j) => strokes[j]!.classList.toggle("near", a === i || b === i));
+    draw();
+  };
+  const fit = () => {
+    const { width, height } = picture.getBoundingClientRect(), xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+    const [x1, x2, y1, y2] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    zoom = Math.min(1.5, Math.max(40, width - 110) / (x2 - x1 || 1), Math.max(40, height - 80) / (y2 - y1 || 1));
+    left = width / 2 - (x1 + x2) / 2 * zoom;
+    top = height / 2 - (y1 + y2) / 2 * zoom - 6;
+    draw();
+  };
+  const zoomBy = (by: number, x = picture.clientWidth / 2, y = picture.clientHeight / 2) => {
+    const next = Math.min(4, Math.max(0.05, zoom * by));
+    left = x - (x - left) * next / zoom;
+    top = y - (y - top) * next / zoom;
+    zoom = next;
+    draw();
+  };
+  let drag: { x: number; y: number; isMoving: boolean; ball?: number } | undefined;
+  picture.addEventListener("wheel", (e) => { e.preventDefault(); const r = picture.getBoundingClientRect(); zoomBy(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), e.clientX - r.x, e.clientY - r.y); }, { passive: false });
+  picture.onpointerdown = (e) => {
+    if (e.button) return;
+    const ball = balls.findIndex((b) => b.g.contains(e.target as Node));
+    drag = { x: e.clientX, y: e.clientY, isMoving: false, ...(ball >= 0 && { ball }) };
+    picture.setPointerCapture(e.pointerId);
+  };
+  picture.onpointermove = (e) => {
+    if (!drag) return;
+    const x = e.clientX - drag.x, y = e.clientY - drag.y;
+    if (!drag.isMoving && Math.hypot(x, y) < 5) return;
+    Object.assign(drag, { x: e.clientX, y: e.clientY, isMoving: true });
+    left += x;
+    top += y;
+    draw();
+  };
+  picture.onpointerup = () => { const { isMoving, ball } = drag ?? {}; drag = undefined; if (!isMoving && ball !== undefined) open(ball); };
+  picture.onpointercancel = () => { drag = undefined; };
+
+  const button = (i: number) => h("button", { type: "button", className: "link", onclick: () => open(i) }, `${iconOf(cards[i]!)} ${names[i]}`);
+  const alone = near.flatMap((n, i) => (n.size === 1 ? [i] : [])), unnamed = naming.flatMap((n, i) => (n.length ? [] : [i])).length;
+  const tool = (text: string, label: string, onclick: () => void) => h("button", { type: "button", title: label, ariaLabel: label, onclick }, text);
+  const dialog = $<HTMLDialogElement>("dialog");
+  dialog.classList.add("wide", "with-map");
+  const closed = choose("Map of the world", [{ label: "Close", value: true }],
+    h("p", { className: "hint" }, "A line between two cards: one names the other. A dashed line: one is inside the other. The more cards name it, the bigger the ball. Click one to open its card."),
+    h("div", { className: "map-frame" }, picture, h("div", { className: "map-tools" }, tool("+", "Closer", () => zoomBy(1.4)), tool("−", "Further", () => zoomBy(1 / 1.4)), tool("⤢", "See all", fit))),
+    h("p", { className: "hint" }, `${countOf(cards.length, "card")}. ${unnamed ? `No other card names ${unnamed} of them.` : "Each one is named by another."}${alone.length ? ` ${alone.length} without any line ${alone.length > 1 ? "are" : "is"} at the bottom.` : ""}`),
+    h("details", {}, h("summary", {}, "The same as a list"), h("ul", { className: "map-list" }, ...cards.map((_, i) => h("li", {}, button(i),
+      ...(named[i]!.length ? [" names ", ...named[i]!.flatMap((j, n) => [n ? ", " : "", button(j)])] : [" names no other card"]), naming[i]!.length ? "" : ", and none names it")))));
+  fit();
+  const watch = new ResizeObserver(() => fit());
+  watch.observe(picture);
+  await closed;
+  watch.disconnect();
+  dialog.classList.remove("wide", "with-map");
 }
 
 // --- Writing with AI ---

@@ -417,3 +417,23 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .note-tree .note input { flex: none; }
 .note-tree pre { margin: 4px 0; }
 .note-tree details { flex: 1; min-width: 0; border: 0; padding: 0; }
+
+/* The map of the world */
+dialog.with-map { width: min(1300px, 96vw); max-height: 94vh; }
+.map-frame { position: relative; }
+.map { display: block; width: 100%; height: 62vh; min-height: 260px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: grab; touch-action: none; user-select: none; }
+.map line { stroke: var(--muted); stroke-width: 1.3; opacity: .55; }
+.map line.inside { stroke-dasharray: 2 4; opacity: .5; }
+.map .ball { cursor: pointer; }
+.map circle { --hue: 0; fill: light-dark(hsl(var(--hue) 50% 84%), hsl(var(--hue) 30% 27%)); stroke: light-dark(hsl(var(--hue) 35% 55%), hsl(var(--hue) 35% 55%)); stroke-width: 1.3; }
+.map .open circle { stroke: var(--accent); stroke-width: 3.5; }
+.map .off { opacity: .45; }
+.map text { text-anchor: middle; fill: var(--text); pointer-events: none; }
+.map .icon-of { dominant-baseline: central; }
+.map .name { font-size: 12px; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+.map.pointing .ball:not(.near), .map.pointing line:not(.near) { opacity: .15; }
+.map.pointing line.near { stroke: var(--accent); opacity: 1; }
+.map-tools { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
+.map-tools button { width: 32px; height: 32px; padding: 0; }
+.map-list { max-height: 30vh; overflow-y: auto; }
+.map-list .link { display: inline; color: var(--accent); }
