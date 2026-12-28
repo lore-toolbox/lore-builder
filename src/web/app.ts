@@ -83,7 +83,7 @@ class ApiError extends Error {
 
 async function api<T>(path: string, body?: unknown, signal?: AbortSignal, world = worldRoot): Promise<T> {
   const headers = { "X-World": encodeURIComponent(world), "Content-Type": "application/json" };
-  const res = await fetch(`/api/${path}`, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body), signal });
+  const res = await fetch(`api/${path}`, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body), signal });
   const data = await res.json();
   if (!res.ok) throw new ApiError(data.error, res.status, data.reason);
   return data;
@@ -372,7 +372,7 @@ function updateAddress() {
   const gone = (before.card !== undefined && !cardAt(before.card)) || (before.bot !== undefined && !botAt(before.bot));
   const address = Object.entries({ world: worldRoot || undefined, ...now }).filter(([, v]) => v !== undefined)
     .map(([name, v]) => `${name}=${encodeURIComponent(v!).replaceAll("%2F", "/")}`).join("&");
-  history[gone ? "replaceState" : "pushState"](null, "", address ? `/?${address}` : "/");
+  history[gone ? "replaceState" : "pushState"](null, "", address ? `./?${address}` : "./");
 }
 
 /** Shows what the address says, or the world alone if it is no longer there. */
@@ -1206,7 +1206,7 @@ async function exportBot(bot: Bot) {
   await showNotes(result);
 }
 
-const imageUrl = (bot: Bot) => `/api/bot/image?${new URLSearchParams({ world: state.root, file: bot.file, version: bot.image ?? "" })}`;
+const imageUrl = (bot: Bot) => `api/bot/image?${new URLSearchParams({ world: state.root, file: bot.file, version: bot.image ?? "" })}`;
 
 /** Enough for an avatar, and small enough for the file to be easy to share. */
 const MAX_WIDTH = 1024, MAX_HEIGHT = 1536;
@@ -1688,7 +1688,7 @@ async function createWorldCard() {
 
 // --- Worlds ---
 
-const openInPage = (root: string) => location.assign(`/?world=${encodeURIComponent(root)}`);
+const openInPage = (root: string) => location.assign(`./?world=${encodeURIComponent(root)}`);
 const editedOn = (w: WorldInfo) => `edited ${new Date(w.lastEdited).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
 
 /** A dialog that stays open, with its error, until the action works or the user cancels. */
@@ -1782,7 +1782,7 @@ async function closeWorld() {
   if (!await settleUnsaved("Close without them", "These changes are lost if you close the world now:")) return;
   drafts.clear();
   botDrafts.clear();
-  location.assign("/");
+  location.assign("./");
 }
 
 async function openWorld() {
@@ -1833,7 +1833,7 @@ async function getOne(link: string, folder: string) {
 
 /** The images in the library of someone else. A click shows what is inside, like a file dropped on the page. */
 async function showLibrary({ id, images, hasList }: LibraryView, worlds: { folder: string; name: string }[], link: string) {
-  const url = (image: LibraryImage) => `/api/library/image?${new URLSearchParams({ id, path: image.path })}`;
+  const url = (image: LibraryImage) => `api/library/image?${new URLSearchParams({ id, path: image.path })}`;
   const search = h("input", { type: "search", placeholder: "Find a character, a world or an author", ariaLabel: "Find a character, a world or an author" });
   for (;;) {
     let chosen: LibraryImage | undefined, folder: string | undefined, next: "keep" | "whole" | undefined;
@@ -1880,9 +1880,9 @@ async function showLibrary({ id, images, hasList }: LibraryView, worlds: { folde
 
 /** The small picture of an image of a repo, or the image itself if there is none. */
 function smallPicture(id: string, image: { path: string; hasSmall?: boolean }) {
-  const picture = h("img", { alt: "", loading: "lazy" }), whole = `/api/library/image?${new URLSearchParams({ id, path: image.path })}`;
+  const picture = h("img", { alt: "", loading: "lazy" }), whole = `api/library/image?${new URLSearchParams({ id, path: image.path })}`;
   picture.onerror = () => { picture.onerror = null; picture.src = whole; };
-  picture.src = image.hasSmall ? `/api/library/small?${new URLSearchParams({ id, path: image.path })}` : whole;
+  picture.src = image.hasSmall ? `api/library/small?${new URLSearchParams({ id, path: image.path })}` : whole;
   return picture;
 }
 
@@ -1901,8 +1901,8 @@ let guest: { known: KnownLibrary; view?: OtherLibrary; error?: string } | undefi
 
 type Stored = LibraryPage["images"][number];
 type Remote = LibraryGit["others"]["images"][number];
-const storedUrl = (image: Stored) => `/api/library/file?${new URLSearchParams({ file: image.path, id: image.id })}`;
-const remoteUrl = (id: string, image: { path: string }) => `/api/library/image?${new URLSearchParams({ id, path: image.path })}`;
+const storedUrl = (image: Stored) => `api/library/file?${new URLSearchParams({ file: image.path, id: image.id })}`;
+const remoteUrl = (id: string, image: { path: string }) => `api/library/image?${new URLSearchParams({ id, path: image.path })}`;
 const fileTitle = (path: string) => path.replace(/^.*\//, "").replace(/\.png$/i, "");
 
 function openMyLibrary() { guest = undefined; return openLibrary(); }
@@ -2560,7 +2560,7 @@ async function deleteWorld() {
     await ask("World deleted", "OK",
       h("p", {}, `${state.name} is in the trash can. You can restore it from there: it is in the File menu when no world is open, or at the bottom left of any world.`),
       leftovers && h("p", {}, "The former folder had other files, which were not touched:"), leftovers && h("div", { className: "path" }, state.root));
-    location.assign("/");
+    location.assign("./");
   }, "remove");
 }
 
@@ -2721,7 +2721,7 @@ function signerFields(signer: Signer, fallback?: Signer) {
 }
 
 async function publishWorld() {
-  if (!state.ai.canSetUp) return void await ask("Publish", "OK", h("p", {}, "A world can only be published from the computer that runs Lore Builder."));
+  if (!state.ai.canSetUp) return void await ask("Publish", "OK", h("p", {}, document.body.dataset.guest ?? "A world can only be published from the computer that runs Lore Builder."));
   if (!state.git.repo) {
     const where = await choose("Publish", [{ label: "Choose a repo", value: "settings" }, { label: "One only for this world", value: "world" }, { label: "Not now", value: "" }],
       h("p", {}, "Send this world to a git repo, for example on GitHub, to keep a copy elsewhere or to share it."),
@@ -2883,7 +2883,7 @@ async function worldPage() {
     view.replaceChildren(...body.childNodes);
   };
   const changed = () => { isChanged = true; clearTimeout(timer); timer = window.setTimeout(() => void saveNow(), 500); show(); };
-  const pictureUrl = (file: string) => `/api/page/picture?${new URLSearchParams({ world: state.root, file })}`;
+  const pictureUrl = (file: string) => `api/page/picture?${new URLSearchParams({ world: state.root, file })}`;
   /** Draws the form again, and gives the focus back to the button that was used. */
   const redraw = (focus = "") => { changed(); render(); if (focus) form.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus(); };
   const button = (label: string, key: string, onclick: () => unknown, props: Partial<HTMLButtonElement> = {}) => {
@@ -3037,7 +3037,7 @@ async function worldPage() {
 async function hasAi(title: string, what: string): Promise<boolean> {
   if (state.ai.ready) return true;
   const about = h("p", {}, `${what} It needs an API key from an AI provider, or a model on your own computer.`);
-  if (!state.ai.canSetUp) await ask(title, "OK", about, h("p", {}, "Set it up on the computer that runs Lore Builder: File, then Settings, then AI."));
+  if (!state.ai.canSetUp) await ask(title, "OK", about, h("p", {}, document.body.dataset.guest ?? "Set it up on the computer that runs Lore Builder: File, then Settings, then AI."));
   else if (await choose(title, [{ label: "Set up AI", value: true }, { label: "Not now", value: false }], about)) await openSettings("AI");
   return false;
 }
@@ -4001,7 +4001,7 @@ async function openPage() {
   showAddress();
   await refresh();
   showLibraryFromAddress();
-  const events = new EventSource(`/api/events?world=${encodeURIComponent(worldRoot)}`);
+  const events = new EventSource(`api/events?world=${encodeURIComponent(worldRoot)}`);
   events.onmessage = () => { $("connection").textContent = ""; void attempt(() => refresh()); };
   stopWatching = () => events.close();
   events.onerror = () => { $("connection").textContent = "Lore Builder is not running anymore. Start it again to continue."; };
