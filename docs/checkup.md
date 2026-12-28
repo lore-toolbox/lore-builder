@@ -44,6 +44,8 @@ AI misses some, above all in a large world: it is read in parts, and each card i
 - The more cards name it, the bigger the ball. The color is the type of the card.
 - The cards without any line are at the bottom.
 
+![The map of the demo world: the ferry guild and the people around it, the harbor, and one card without any line](images/map.png)
+
 Point at a ball to see only what is linked to it, and click it to open its card. Use the wheel to go closer, and drag to move around. In a large world, some names only show when you go closer. **The same as a list** says it all in words.
 
 The map is only for looking: the lines come from your texts, as **Mentions** and **Mentioned by** do. The card of the world itself is not on it.

@@ -28,7 +28,7 @@ You already have a lorebook? Bring it from [JanitorAI](janitorai.md) or from [Si
 
 - [Write with AI](ai.md): describe an idea in one sentence, and get a draft of the card.
 - [Learn from a chat](chats.md): AI proposes what your world should remember of it.
-- [Check a whole world](checkup.md): names without a card, cards that never come up, contradictions.
+- [Check a whole world](checkup.md): names without a card, cards that never come up, contradictions, and a map of what links them.
 - [Try a bot](try.md): a short chat, with the cards that each message brings.
 - [Replay a chat](replay.md): see which cards come up too often in a real chat, and which never do.
 - [Keep your bots and their worlds as images](library.md), in a library on your computer.

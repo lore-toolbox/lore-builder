@@ -50,6 +50,16 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 
 ![My library: a grid of images, one showing its world, scenario and date, and one bot without an image](images/library.png)
 
+### Tags
+
+*From version 0.7.* In the **Bots** tab, tick the tags that fit the bot: Fantasy, Horror, Slice of life… The list is the same for everybody, so that a tag means the same in every library.
+
+In the library, yours or the one of someone else, click a tag to only see the bots that have it. Click a second one for those that have both. The search field, which is there from nine images on, finds them too.
+
+![My library, with only the bots that have the tag Mystery](images/tags.png)
+
+SillyTavern shows the same tags. The model does not get them. If a bot that you import has other tags, they stay in its file, and SillyTavern still shows them, but the library does not.
+
 A bot without an image gets a drawing with a question mark. It is only there to hold the bot: it does not become its image, here or when someone imports the file.
 
 An image that someone sent you is never replaced, even if it has the same bot.
