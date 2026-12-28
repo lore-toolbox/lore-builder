@@ -1,4 +1,4 @@
-import type { BotSaved, CardView, Got, Home, LibraryGit, LibraryPage, OtherLibrary, Preview, State, ToolSettings, UpdateView } from "../api.js";
+import type { BotSaved, CardView, Got, Home, LibraryGit, LibraryPage, OtherLibrary, Preview, State, ToolSettings, NewVersion, UpdateView } from "../api.js";
 import type { AiContext, Suggestion } from "../core/ai.js";
 import type { Meta } from "../core/card.js";
 import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA } from "../core/bot-fields.js";
@@ -2886,10 +2886,10 @@ $("about").onclick = () => {
     h("p", {}, link("https://github.com/vmorsiani/lore-builder", "github.com/vmorsiani/lore-builder")));
 };
 
-/** Nothing is asked without this click, unless the box was ticked before. */
+const UPDATES_HINT = "It asks GitHub for the number of the latest version. Nothing about you or your worlds is sent, and nothing is installed by itself.";
+
 async function checkUpdates() {
-  const { version, found, isAutomatic, isGit } = await api<UpdateView>("updates", { isAsked: true });
-  if (!found) return;
+  const { version, found, isAutomatic, isGit } = await api<UpdateView>("updates", {});
   showNewVersion(found);
   const box = h("input", { type: "checkbox", checked: isAutomatic });
   box.onchange = () => void attempt(async () => {
@@ -2899,14 +2899,28 @@ async function checkUpdates() {
     h("p", {}, found.isNew ? `Version ${found.latest} is out. You have version ${version}.` : `You have version ${version}, and there is nothing newer.`),
     found.isNew && h("p", {}, h("a", { href: found.web, target: "_blank", rel: "noreferrer" }, isGit ? "See what changed" : "See what changed, and download it")),
     found.isNew && h("p", { className: "hint" }, isGit ? "You got Lore Builder with git. To update: stop it, run git pull then npm install in its folder, and start it again." : "Extract the new zip, and start it. Your worlds are not in the folder of Lore Builder: they stay as they are."),
-    h("label", { className: "checkbox" }, box, "Look by itself, once a day"),
-    h("p", { className: "hint" }, "It asks GitHub for the number of the latest version. Nothing about you or your worlds is sent."));
+    h("label", { className: "checkbox" }, box, "Look at the start, at most once a day"),
+    h("p", { className: "hint" }, UPDATES_HINT));
 }
 $("updates").onclick = () => { $("help-menu").hidePopover(); void attempt(checkUpdates); };
 
 function showNewVersion({ isNew, latest }: { isNew: boolean; latest: string }) {
   $("updates").textContent = isNew ? `Version ${latest} is out…` : "Check for updates…";
   document.querySelector("[popovertarget=help-menu]")!.textContent = isNew ? "Help •" : "Help";
+  if (!isNew) $("new-version").hidden = true;
+}
+
+/** Without a click: a line that stays until it is closed, and does not come back for the same version. */
+async function lookForNewVersion() {
+  const { found } = await api<NewVersion>("tool/updates/today", {});
+  if (!found) return;
+  showNewVersion(found);
+  if (!found.isNew || found.isClosed) return;
+  const close = () => { $("new-version").hidden = true; void attempt(() => api("tool/updates/close", { latest: found.latest })); };
+  $("new-version").replaceChildren(h("span", {}, `Version ${found.latest} of Lore Builder is out.`),
+    h("a", { href: found.web, target: "_blank", rel: "noreferrer" }, "What’s new, and download"),
+    h("button", { className: "icon", title: "Close", ariaLabel: "Close", onclick: close }, "✕"));
+  $("new-version").hidden = false;
 }
 
 const worldOpen = () => state.root !== "";
@@ -4198,7 +4212,7 @@ const listed = (names: string[], and = "and") => names.length < 2 ? names.join()
 // --- Settings of the tool ---
 
 /** The sections of the page, in order. To add one, add its name here with what it shows. */
-const SETTINGS: Record<string, (settings: ToolSettings) => Child[]> = { AI: aiSettings, Cards: cardSettings, Git: gitSettings, Network: networkSettings, Debugging: debugSettings };
+const SETTINGS: Record<string, (settings: ToolSettings) => Child[]> = { AI: aiSettings, Cards: cardSettings, Git: gitSettings, Network: networkSettings, Updates: updateSettings, Debugging: debugSettings };
 
 async function openSettings(section = Object.keys(SETTINGS)[0]!) {
   let settings: ToolSettings;
@@ -4314,6 +4328,19 @@ function cardSettings(settings: ToolSettings): Child[] {
   ], async () => {
     Object.assign(settings, await api<ToolSettings>("tool/cards", { maxTokens: limit.valueAsNumber }));
     return state.ownMaxTokens === undefined ? "Saved." : `Saved. ${state.name} keeps its own limit of ${state.ownMaxTokens}.`;
+  }).form];
+}
+
+function updateSettings(settings: ToolSettings): Child[] {
+  const box = h("input", { type: "checkbox", checked: settings.updates.isOn });
+  return [settingsForm([
+    h("label", { className: "checkbox" }, box, "Look for a new version at the start, at most once a day"),
+    h("p", { className: "hint" }, UPDATES_HINT),
+    h("p", { className: "hint" }, "To look now: Check for updates…, in the Help menu."),
+  ], async () => {
+    Object.assign(settings, await api<ToolSettings>("tool/updates", { isOn: box.checked }));
+    if (!box.checked) $("new-version").hidden = true;
+    return "Saved.";
   }).form];
 }
 
@@ -4451,5 +4478,5 @@ async function openPage() {
     h("p", {}, "A copy of the world as it was before is in:"), h("div", { className: "path" }, backup));
 }
 void attempt(openPage);
-// Only an answer when the box in Check for updates is ticked. No connection is no reason to say something.
-void api<UpdateView>("updates", {}).then(({ found }) => { if (found) showNewVersion(found); }, () => {});
+// No connection, or a page opened from another device, is no reason to say something.
+void lookForNewVersion().catch(() => {});

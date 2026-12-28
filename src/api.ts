@@ -111,7 +111,9 @@ export interface LibraryPage {
 export interface LibraryGit extends LibraryState { others: { id: string; images: (LibraryImage & { id: string; publishedAt?: number })[] } }
 
 /** `found` is missing when nobody asked, and the check of each day is off. */
-export interface UpdateView { version: string; found?: Found; isAutomatic: boolean; /** The tool came with git, not from a zip. */ isGit: boolean }
+/** What the daily look found, without a click. `isClosed`: the user closed the message about this version. */
+export interface NewVersion { found?: Found & { isClosed: boolean } }
+export interface UpdateView { version: string; found: Found; isAutomatic: boolean; /** The tool came with git, not from a zip. */ isGit: boolean }
 
 /** The settings of the tool, which are not those of a world. */
 export interface ToolSettings {
@@ -119,6 +121,8 @@ export interface ToolSettings {
   cards: { maxTokens: number };
   /** `isForced`: on until the program ends, because it was started with --dev. */
   debug: { isOn: boolean; isForced: boolean };
+  /** Whether it looks for a new version by itself. */
+  updates: { isOn: boolean };
   /** `fallback`: the name and email of git. */
   git: { repo: string; library: string; signer: Signer; fallback: Signer };
   network: {

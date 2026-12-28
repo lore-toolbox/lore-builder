@@ -50,6 +50,10 @@ body.no-world #world-bar { display: none; }
 body.in-library:not(.in-settings) #library-bar { display: block; }
 body.in-library main, body.in-library #home, body.in-library #world-bar, body.in-settings #library { display: none; }
 
+#new-version { display: flex; align-items: center; gap: 12px; padding: 4px 16px; background: var(--soft); border-bottom: 1px solid var(--line); }
+#new-version a { color: inherit; }
+#new-version button { margin-left: auto; border-color: transparent; background: none; padding: 2px 8px; }
+
 /* Its place is set when it opens, under its button. */
 .menu { inset: auto; margin: 0; padding: 6px; width: 290px; max-height: 80vh; overflow-y: auto; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .menu button, .menu a { display: flex; width: 100%; gap: 8px; border: 0; background: none; text-align: left; padding: 8px 10px; }

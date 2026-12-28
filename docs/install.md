@@ -62,6 +62,8 @@ If the page does not open by itself, the small window gives its address. It is u
 
 Your worlds are in another folder, so they stay, and so do your settings. Only if you come from version 0.2 or earlier and changed the file `config.yaml`: copy it from the old folder to the new one before you start.
 
-*From version 0.7*, **Help**, **Check for updates…** tells you if there is a new version, and leads to its page. It asks GitHub only when you click. If you tick **Look by itself, once a day**, the **Help** menu gets a dot when a new version is out. Lore Builder only asks for the number of the latest version: nothing about you or your worlds is sent. GitHub sees your internet address, as any site does. Nothing is downloaded or installed by itself.
+*From version 0.7*, Lore Builder tells you when a new version is out: a line at the top of the page, with a link to what changed and to the download. Close it, and it does not come back for that version. To look yourself, choose **Check for updates…** in the **Help** menu.
+
+For this, it asks GitHub for the number of the latest version when it starts, at most once a day: nothing about you or your worlds is sent. GitHub sees your internet address, as any site does. Nothing is downloaded or installed by itself. To turn it off, untick the box in **File**, **Settings…**, **Updates**.
 
 The version you have is in **Help**, **About…**. In version 0.3 and earlier, it is at the top right of the page.

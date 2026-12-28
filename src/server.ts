@@ -5,7 +5,7 @@ import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type BotSaved, type CardView, type Got, type Home, type LibraryGit, type LibraryPage, type OtherLibrary, type Preview, type PreviewRequest, type State, type ToolSettings, type UpdateView, WORLD_HEADER } from "./api.js";
+import { type BotSaved, type CardView, type Got, type Home, type LibraryGit, type LibraryPage, type OtherLibrary, type Preview, type PreviewRequest, type State, type ToolSettings, type NewVersion, UpdateView, WORLD_HEADER } from "./api.js";
 import { aiContext, AiStore, listModels, suggestText, testAi } from "./core/ai.js";
 import { botAiContext, suggestBotText } from "./core/bot-ai.js";
 import { backUp, listBackups, restoreBackup } from "./core/backup.js";
@@ -196,7 +196,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       network.saved = existsSync(configFile) ? parseConfig(readFileSync(configFile, "utf8")).config : config;
       network.needsRestart = !sameValue(network.saved, config);
     } catch (e) { network.error = (e as Error).message; }
-    return { ai: ai.view(), cards: { maxTokens: config.max_tokens }, debug: { isOn: config.debug, isForced: dev }, git: { repo: config.git_repo, library: config.library_repo, signer: publisher.signer, fallback: await publisher.gitSigner() }, network };
+    return { ai: ai.view(), cards: { maxTokens: config.max_tokens }, debug: { isOn: config.debug, isForced: dev }, updates: { isOn: config.check_updates }, git: { repo: config.git_repo, library: config.library_repo, signer: publisher.signer, fallback: await publisher.gitSigner() }, network };
   };
   /** Only from this computer: another device must not read or change the settings of the tool, nor choose where the key goes. */
   const ownActions: Record<string, (b: any, signal: AbortSignal) => unknown> = {
@@ -215,7 +215,9 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       Universe.defaultMaxTokens = config.max_tokens = saveConfig(configFile, { max_tokens: maxTokens }).max_tokens;
       return settings();
     },
-    "/api/tool/updates": ({ isOn }) => { config.check_updates = saveConfig(configFile, { check_updates: isOn }).check_updates; return {}; },
+    "/api/tool/updates": ({ isOn }) => { config.check_updates = saveConfig(configFile, { check_updates: isOn }).check_updates; return settings(); },
+    "/api/tool/updates/today": async (): Promise<NewVersion> => ({ found: config.check_updates ? await updates.today(version) : undefined }),
+    "/api/tool/updates/close": ({ latest }) => { updates.close(latest); return {}; },
     "/api/tool/debug": ({ isOn }) => { config.debug = saveConfig(configFile, { debug: isOn }).debug; return settings(); },
     // What is not given stays as it is.
     "/api/tool/git": ({ repo, library, name, email }) => {
@@ -320,11 +322,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
 
   /** Actions that need no open world. */
   const actions: Record<string, (b: any) => unknown> = {
-    // `isAsked`: someone clicked. Otherwise GitHub is only asked if the setting is on, which it is not at first.
-    "/api/updates": async ({ isAsked }): Promise<UpdateView> => {
-      const found = isAsked === true ? await updates.look(version) : config.check_updates ? await updates.today(version) : undefined;
-      return { version, ...(found && { found }), isAutomatic: config.check_updates, isGit: existsSync(join(LIB, "..", ".git")) };
-    },
+    /** Someone clicked: GitHub is asked now. */
+    "/api/updates": async (): Promise<UpdateView> => ({ version, found: await updates.look(version), isAutomatic: config.check_updates, isGit: existsSync(join(LIB, "..", ".git")) }),
     "/api/folder": (b) => listFolder(b.path),
     "/api/world/create": (b) => fresh(createWorld(b.name, b.folder).root),
     "/api/world/demo": async (b) => {

@@ -26,11 +26,11 @@ export interface Config {
   git_email: string;
   /** Shows what helps to find a problem, such as the export of the proposals. */
   debug: boolean;
-  /** Asks GitHub once a day whether there is a new version. */
+  /** Asks GitHub at the start, at most once a day, whether there is a new version. */
   check_updates: boolean;
 }
 
-export const DEFAULTS: Config = { max_tokens: Universe.defaultMaxTokens, listen: false, address: "0.0.0.0", port: 4545, whitelist: [], hosts: [], git_repo: "", library_repo: "", git_name: "", git_email: "", debug: false, check_updates: false };
+export const DEFAULTS: Config = { max_tokens: Universe.defaultMaxTokens, listen: false, address: "0.0.0.0", port: 4545, whitelist: [], hosts: [], git_repo: "", library_repo: "", git_name: "", git_email: "", debug: false, check_updates: true };
 
 export const TEMPLATE = `# The settings of Lore Builder. Start it again after a change.
 
@@ -76,7 +76,7 @@ git_email:
 # true: show the tools that help to find a problem, such as the export of the proposals of AI.
 debug: ${DEFAULTS.debug}
 
-# true: ask GitHub once a day whether there is a new version. Nothing about you or your worlds is sent.
+# true: at the start, at most once a day, ask GitHub for the number of the latest version. Nothing about you or your worlds is sent.
 check_updates: ${DEFAULTS.check_updates}
 `;
 
