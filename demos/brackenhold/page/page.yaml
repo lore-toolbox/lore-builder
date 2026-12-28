@@ -3,6 +3,7 @@ intro: |-
   A walled market town on the last road before the Old Wood, under a mountain where a dragon sleeps. Humans, dwarves and elves share its narrow streets. Magic is real, and nobody gets it for free.
 
   People laugh loudly here, *but not on the side of the mountain*.
+picture: map-of-brackenhold.jpg
 items:
   - bot: sella-quickthorn.yaml
     text: The only guide of the Old Wood. She is paid in advance, half in coin and half in something that rhymes.
