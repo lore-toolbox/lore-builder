@@ -1,0 +1,17 @@
+# What the page of the world shows. World, Page of the world changes it.
+intro: |-
+  A walled market town on the last road before the Old Wood, under a mountain where a dragon sleeps. Humans, dwarves and elves share its narrow streets. Magic is real, and nobody gets it for free.
+
+  People laugh loudly here, *but not on the side of the mountain*.
+items:
+  - bot: sella-quickthorn.yaml
+    text: The only guide of the Old Wood. She is paid in advance, half in coin and half in something that rhymes.
+    picture: true
+  - bot: hobb-grindle.yaml
+    text: Captain of the Dragon Watch. He whispers, knits, and writes down every snore of the dragon.
+    picture: true
+  - card: locations/market-square.md
+  - card: locations/market-square/crooked-kettle.md
+  - card: locations/old-wood.md
+  - card: locations/old-wood/moth-road.md
+  - card: locations/sleeping-mountain.md

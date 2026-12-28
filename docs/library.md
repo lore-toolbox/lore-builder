@@ -40,7 +40,7 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 
 - **Your bots go there when you save them.** The new version takes the place of the former one. When you change the cards of the world, the images follow the next time you open the library.
 - **The name of a file** is the one of the world, then the one of the bot: `Saltmere - Odile Marsh.png`. The bots of a world are then together in the folder too. If you rename one of them, the file follows. In version 0.5, the bot came first: opening **My library…** renames these files.
-- **The bots that you already have** get there when you open **My library…**, if their world is in **Recent worlds**. Those that are not there are named at the bottom of the page: click **Add** to put one there.
+- **The bots that you already have** get there when you open **My library…**, if their world is in **Recent worlds**. Those that are not there have an empty place under the name of their world, or are named above the images: click **Add** to put one there.
 - **My library…** shows your bots first, then the images from others, then those that are only on git, if you use it. In each part, the images are grouped by world. If two images have the same bot and the same world, each says in which folder its world is: you probably have two copies of that world.
 - **Add an image that someone sent you**: open **My library…**, in the **Library** menu, and drop the PNG on the page. You can also put it in the folder yourself.
 - **Move the mouse over an image** for its world, the start of its scenario, and when it was last updated. On a phone, tap **i**.
@@ -48,7 +48,7 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 - **Click an image from someone else** to see what is inside, and import it.
 - **Change a bot that you imported**, or one of its cards: your version appears among your bots, marked **Your version**, the next time you open the library. The original stays with the images from others. Click it, then **Open your copy**, to go to yours.
 - **Send one to a friend**: click it, then **Export bot…**. You can also click **Open the folder**, and take the file.
-- **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder. Saving the bot does not bring it back, but **Add**, at the bottom of the page, does. In version 0.6 and earlier, it is **Save to library**, on the bot.
+- **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder. Saving the bot does not bring it back, but **Add**, in its empty place, does. In version 0.6 and earlier, it is **Save to library**, on the bot.
 
 ![My library: a grid of images, one showing its world, scenario and date, and one bot without an image](images/library.png)
 

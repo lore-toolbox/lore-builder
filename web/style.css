@@ -338,10 +338,16 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 @media (hover: hover) { .library-image:hover + .about { opacity: 1; visibility: visible; } }
 .stored .more { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; border-radius: 50%; font: italic 600 15px Georgia, serif; }
 @media (hover: hover) { .stored .more { display: none; } }
-.library-pages { max-width: 640px; }
-.library-pages h3 { font-size: 15px; margin-top: 18px; }
-#library .library-pages .hint { margin: 2px 0 10px; }
-.library-pages .stored-tools:last-child { border-bottom: 1px solid var(--line); }
+.stored.absent { border-style: dashed; background: none; min-height: 120px; }
+.stored.absent > p { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 10px; text-align: center; }
+.stored.absent small { color: var(--muted); }
+/* As wide as the images under it */
+.library-world > .world-page { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: 0; min-width: 100%; margin: 0 0 8px; font-size: 13px; }
+.world-page button { padding: 2px 7px; font-size: 13px; }
+.world-page .bin { margin-left: auto; padding: 3px 5px; }
+.world-page .same { color: var(--accent); }
+.world-page .changed { color: var(--warning); }
+#library .world-page .hint { margin: 0; }
 .stored-tools { display: flex; align-items: center; gap: 6px; padding: 6px; border-top: 1px solid var(--line); }
 .stored-tools button { padding: 4px 8px; font-size: 13px; }
 .stored-tools button:last-child:not(:only-child) { margin-left: auto; padding: 5px; }

@@ -13,7 +13,7 @@ Open **Page of the world…** in the menu under the name of the world. On the le
 
 ![The window of the page: the texts on the left, and the page on the right](images/page.png)
 
-The demo **Saltmere** comes with a page that is already started, with a map and two portraits. To see it, open **Try a demo…** on the start screen, then **Page of the world…**.
+Both demos come with a page that is already started: **Saltmere** has a map too. To see one, open **Try a demo…** on the start screen, then **Page of the world…**.
 
 ## Choose what goes on it
 
@@ -45,11 +45,11 @@ A site can remove some of the formatting. The page only uses simple titles, para
 
 1. In **Page of the world…**, click **Publish to my library…**. You first see what goes out.
 2. The page gets a folder with the name of the world, such as `Saltmere/`, with its pictures. In the gallery of the repo, the name of the world now leads there.
-3. When you change the page, or a card that it shows, **My library…** shows **↑ Update** next to its name. Nothing goes out by itself.
+3. When you change the page, or a card that it shows, **My library…** shows **↑ Update** under the name of the world. Nothing goes out by itself.
 
-![My library, with the page of the world under the bots, and whether it is on git](images/library-page.png)
+![My library: under the name of the world, its page, and whether it is on git](images/library-page.png)
 
-The small trash can, on the same line, takes the page off git. Your world and your choices stay.
+The small trash can next to it takes the page off git. Your world and your choices stay.
 
 - **What you add in that folder yourself stays**, also a `README.md` or a picture that you changed. If the world gets another name, the folder follows at the next update, with everything in it.
 - `page.json`, in the folder, tells Lore Builder which files are of the page. Leave it there.

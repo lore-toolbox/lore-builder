@@ -2271,21 +2271,38 @@ function imageTile(image: LibraryImage, { picture, status = "", note = "", isAwa
   // A finger does not hover.
   const more = h("button", { className: "more", ariaLabel: `Details of ${image.name}`, ariaExpanded: "false", onclick: () => { more.ariaExpanded = String(about.classList.toggle("open")); } }, "i");
   return {
-    world: image.world, key: "key" in image ? String(image.key) : "",
+    isEmpty: false, world: image.world, key: "key" in image ? String(image.key) : "",
     words: `${image.name} ${image.world} ${image.creator} ${image.path} ${(image.tags ?? []).join(" ")}`.toLowerCase(),
     tags: image.tags ?? [],
     element: h("div", { className: `stored${isAway ? " elsewhere" : ""}` }, open, about, more, h("div", { className: "stored-tools" }, ...tools)),
   };
 }
+/** In the place of an image, under the name of its world. */
+const emptyTile = (world: string, title: string, text: string, ...tools: Child[]) => ({
+  world, key: "", words: `${title} ${world}`.toLowerCase(), tags: [] as string[], isEmpty: true,
+  element: h("div", { className: "stored absent" }, h("p", {}, h("strong", {}, title), h("small", {}, text)), tools.length > 0 && h("div", { className: "stored-tools" }, ...tools)),
+});
+/** The page of a world in the repo of the library. */
+function pageLine(page: LibraryGit["pages"][number], web: string | undefined) {
+  const { name, folder, root, problem, isSame } = page;
+  return h("div", { className: "world-page" },
+    web !== undefined ? h("a", { href: `${web}/tree/HEAD/${folder.split("/").map(encodeURIComponent).join("/")}`, target: "_blank", rel: "noreferrer", title: `Read the page of ${name} in your repo` }, "Its page") : "Its page",
+    root === undefined ? h("span", { className: "hint" }, "Its world is not on this computer")
+      : problem !== undefined ? h("span", { className: "hint" }, problem)
+      : isSame ? h("span", { className: "same" }, "✓ On git")
+      : imageTool("↑ Update", `The page of ${name}: the one on git is not up to date. Publish it again`, () => publishPage(root, name), "changed"),
+    imageTool(trashIcon(), `Take the page of ${name} off git`, () => takePageOff(page), "bin"));
+}
+
 /** The images under the name of their world. Small groups share a row. */
-function byWorld(tiles: { world: string; key: string; element: HTMLElement }[], heading: "h3" | "h4", pages: OtherLibrary["pages"] = []) {
+function byWorld(tiles: { world: string; key: string; element: HTMLElement }[], heading: "h3" | "h4", pages: OtherLibrary["pages"] = [], under: (world: string) => Child[] = () => []) {
   const worlds = new Map<string, { world: string; web?: string; elements: HTMLElement[] }>();
   for (const { world, key, element } of tiles) {
     const web = pages.find((p) => key.startsWith(`${p.world}/`))?.web, group = JSON.stringify([world, web]);
     worlds.set(group, { world, ...(web !== undefined && { web }), elements: [...(worlds.get(group)?.elements ?? []), element] });
   }
   return h("div", { className: "library-worlds" }, ...[...worlds.values()].map(({ world, web, elements }) =>
-    h("section", { className: "library-world" }, h(heading, { title: world }, web !== undefined ? h("a", { href: web, target: "_blank", rel: "noreferrer", title: `${world}: read its page on GitHub` }, world) : world || "Without a world"), h("div", {}, ...elements))));
+    h("section", { className: "library-world" }, h(heading, { title: world }, web !== undefined ? h("a", { href: web, target: "_blank", rel: "noreferrer", title: `${world}: read its page on GitHub` }, world) : world || "Without a world"), ...under(world), h("div", {}, ...elements))));
 }
 const imageTool = (label: Child, title: string, action: () => Promise<void>, className = "") => h("button", { title, ariaLabel: title, className, onclick: () => void attempt(action) }, label);
 
@@ -2372,12 +2389,21 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
         : tool("↑ Update", `${name}: the one on git is not up to date. Publish it again`, () => publishImage(image), "changed")),
       tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
   });
-  const groups = [
-    { title: "Your bots", hint: "Made from your worlds. Each one follows its bot and its world. Click one to open or export its bot.", tiles: tilesOf(mine) },
-    { title: "From others", hint: "Downloaded, or added by hand. Click one to import it into a world.", tiles: tilesOf(added) },
-    { title: "Only on git", hint: "In your repo, and not on this computer.", tiles: away.map((image) => imageTile(image, { picture: pictureAt(remoteUrl(git!.others.id, image)), isAway: true, status: image.publishedAt === undefined ? "" : `Published on ${dateAndTime(image.publishedAt)}`, look: () => lookInside(remoteUrl(git!.others.id, image)) },
+  // The page of a world is under its name, with the bots that have no image here. A world with a page is there even without any image.
+  const pages = git?.pages ?? [], nameOf = (root: string) => mine.find((i) => i.bot?.root === root)?.world ?? missing.find((m) => m.root === root)?.world ?? pages.find((p) => p.root === root)?.name;
+  const worldOfPage = (page: LibraryGit["pages"][number]) => (page.root === undefined ? page.name : nameOf(page.root)!);
+  const isShown = (root: string) => mine.some((i) => i.bot?.root === root) || pages.some((p) => p.root === root);
+  const absent = missing.filter((m) => isShown(m.root)).map((m) => emptyTile(m.world, m.name, "Not in your library", tool("+ Add", `Add ${m.name}, of ${m.world}, to the library`, () => addMissing(m))));
+  const empty = (isHere: boolean, shown: { world: string }[]) => pages.filter((p) => (p.root !== undefined) === isHere).map(worldOfPage).filter((w, i, all) => all.indexOf(w) === i && !shown.some((t) => t.world === w))
+    .map((world) => emptyTile(world, "No image", isHere ? "This world has no bot in your library" : "Only its page is on git"));
+  const pagesUnder = (isHere: boolean) => (world: string) => pages.filter((p) => (p.root !== undefined) === isHere && worldOfPage(p) === world).map((page) => pageLine(page, git!.web));
+  const ours = [...tilesOf(mine), ...absent], awayTiles = away.map((image) => imageTile(image, { picture: pictureAt(remoteUrl(git!.others.id, image)), isAway: true, status: image.publishedAt === undefined ? "" : `Published on ${dateAndTime(image.publishedAt)}`, look: () => lookInside(remoteUrl(git!.others.id, image)) },
       tool("↓ Copy here", `${image.path}: only on git. Copy it to this computer`, () => copyHere([image])),
-      tool(trashIcon(), `Take ${image.path} off git`, () => takeOffGit(image, image)))) },
+      tool(trashIcon(), `Take ${image.path} off git`, () => takeOffGit(image, image))));
+  const groups = [
+    { title: "Your bots", hint: "Made from your worlds. Each one follows its bot and its world. Click one to open or export its bot.", tiles: [...ours, ...empty(true, ours)], under: pagesUnder(true) },
+    { title: "From others", hint: "Downloaded, or added by hand. Click one to import it into a world.", tiles: tilesOf(added) },
+    { title: "Only on git", hint: "In your repo, and not on this computer.", under: pagesUnder(false), tiles: [...awayTiles, ...empty(false, awayTiles)] },
   ].filter((g) => g.tiles.length), tiles = groups.flatMap((g) => g.tiles);
   const { search, chips, none } = searchOf(tiles);
   const fresh = images.filter((i) => git && i.isOurs && !git.images[i.path]).length, changed = Object.values(git?.images ?? {}).filter((i) => !i.isSame).length;
@@ -2399,16 +2425,10 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
       ...(git.isBehind ? [h("div", { className: "banner" }, h("p", {}, "The page of the repo and its list of images are not up to date."), h("button", { onclick: () => void attempt(updateList) }, "Update them"))] : []),
       ...(away.length > 1 ? [h("div", {}, h("button", { onclick: () => void attempt(() => copyHere(away)) }, `Copy the ${away.length} that are only on git here`))] : [])]),
     chips,
-    ...groups.map((g) => h("section", { className: "library-group" }, h("h3", {}, `${g.title} (${g.tiles.length})`), h("p", { className: "hint" }, g.hint), byWorld(g.tiles, "h4"))),
-    git !== undefined && git.pages.length > 0 && h("section", { className: "library-pages" }, h("h3", {}, `Pages of worlds (${git.pages.length})`), h("p", { className: "hint" }, "In your repo, for the readers. The name of each world leads there from the gallery."),
-      ...git.pages.map((page) => h("div", { className: "stored-tools" }, h("strong", {}, page.name), git.web !== undefined && h("a", { href: `${git.web}/tree/HEAD/${page.folder.split("/").map(encodeURIComponent).join("/")}`, target: "_blank", rel: "noreferrer" }, "Open"),
-        page.root === undefined ? h("span", { className: "hint" }, "Its world is not on this computer")
-          : page.problem !== undefined ? h("span", { className: "hint" }, page.problem)
-          : page.isSame ? h("span", { className: "same" }, "✓ On git") : tool("↑ Update", `The page of ${page.name}: the one on git is not up to date. Publish it again`, () => publishPage(page.root!, page.name), "changed"),
-        tool(trashIcon(), `Take the page of ${page.name} off git`, () => takePageOff(page))))),
+    missingLine(missing.filter((m) => !isShown(m.root))),
+    ...groups.map((g) => h("section", { className: "library-group" }, h("h3", {}, `${g.title} (${g.tiles.filter((t) => !t.isEmpty).length})`), h("p", { className: "hint" }, g.hint), byWorld(g.tiles, "h4", [], g.under))),
     !tiles.length && h("p", { className: "empty" }, "No image yet. A bot goes here when you save it."),
     none,
-    missingLine(missing),
     others.length > 0 && h("details", {}, h("summary", {}, `${countOf(others.length, "other image")} in the folder, without a character that can be read`), messageList(others)),
     h("div", { className: "path" }, folder),
   ];
@@ -2491,10 +2511,12 @@ async function openBotOf({ root, file }: BotAt) {
 }
 
 /** The bots that are not in the library, each with a button that puts it there. */
+const addMissing = async ({ root, bot }: Pick<LibraryPage["missing"][number], "root" | "bot">) => toast(`${await putInLibrary(root, bot)} is in your library`);
+/** For the worlds that the library does not show. */
 function missingLine(missing: LibraryPage["missing"]): Child {
   if (!missing.length) return undefined;
   const rows = missing.map(({ root, world, bot, name }) => h("span", { className: "missing" }, `${name}, of ${world}`,
-    h("button", { ariaLabel: `Add ${name}, of ${world}, to the library`, onclick: () => void attempt(async () => toast(`${await putInLibrary(root, bot)} is in your library`)) }, "Add")));
+    h("button", { ariaLabel: `Add ${name}, of ${world}, to the library`, onclick: () => void attempt(() => addMissing({ root, bot })) }, "Add")));
   return missing.length < 4 ? h("p", { className: "hint" }, "Not in your library: ", ...rows)
     : h("details", {}, h("summary", { className: "hint" }, `${missing.length} of your bots are not in your library`), h("p", { className: "hint" }, ...rows));
 }
