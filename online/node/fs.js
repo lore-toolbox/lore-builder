@@ -18,6 +18,8 @@ export function statSync(path, { throwIfNoEntry = true } = {}) {
   return file ? statsOf(at(path), file) : throwIfNoEntry ? fail("ENOENT", path) : undefined;
 }
 export const lstatSync = statSync;
+let made = 0;
+export const mkdtempSync = (start) => { const path = `${start}${++made}`; mkdirSync(path, { recursive: true }); return path; };
 export function mkdirSync(path, { recursive = false } = {}) {
   const dir = at(path), there = all.get(dir);
   if (there) { if (!recursive || there.data) fail("EEXIST", path); return; }

@@ -1,4 +1,5 @@
 import { Document, isCollection, isMap, isScalar, parseDocument, type Tags, visit } from "yaml";
+import type { FromLevel } from "./levels.js";
 import { sectionIn, withoutEmptyHeadings } from "./sections.js";
 import { DRAFTS, folderOf, parentOf, topOf, WORLD_CARD } from "./tree.js";
 
@@ -26,7 +27,7 @@ export type Logic = (typeof LOGIC)[number];
 
 /** Card fields, on top of those in DEFAULTS. */
 export const FRIENDLY = ["name", "id", "order", "rank", "keys", "secondary", "logic", "tags", "summary",
-  "priority", "insertion_order", "keysRaw", "keysecondaryRaw", "janitor", "sillytavern", "bots"];
+  "priority", "insertion_order", "keysRaw", "keysecondaryRaw", "janitor", "sillytavern", "bots", "level"];
 
 export const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -70,6 +71,8 @@ export class Card {
   get isScripted() {
     return Boolean(this.meta.activationScript) || (this.meta.activationMode ?? "standard") !== "standard";
   }
+  /** Only from a level of the story of a bot, see levels.ts. */
+  get level() { return this.meta.level as FromLevel | undefined; }
   get summary() { return this.meta.summary ? String(this.meta.summary) : ""; }
   get order() { return numberOr(this.meta.order, Infinity); }
   get rank() { return numberOr(this.meta.rank, 9999); }
@@ -96,6 +99,8 @@ export class Card {
   }
   get tags() { return "tags" in this.meta ? strings(this.meta.tags) : this.folderTags; }
 }
+
+export const isFromLevel = (v: unknown): v is FromLevel => typeof v === "object" && v !== null && ["bot", "from"].every((k) => typeof (v as Meta)[k] === "string");
 
 const HEADER = /^---\s*\n([\s\S]*?)\n---[ \t]*(?:\n([\s\S]*))?$/;
 // YAML 1.1: a bare yes/no is a boolean, so such words get quoted when written.
@@ -130,6 +135,8 @@ export function parseCard(rel: string, text: string): Card {
   for (const f of ["janitor", "sillytavern"]) {
     if (meta[f] != null && (typeof meta[f] !== "object" || Array.isArray(meta[f]))) throw new LoreError(`${f} must be a group of fields`);
   }
+  if (meta.level === null) delete meta.level;
+  if (meta.level !== undefined && !isFromLevel(meta.level)) throw new LoreError("level must be a group with bot and from");
   for (const f of ["order", "rank"]) {
     if (meta[f] != null && typeof meta[f] !== "number") throw new LoreError(`${f} must be a number`);
   }

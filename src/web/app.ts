@@ -26,6 +26,7 @@ import type { LearnView, Proposals, ProposalView } from "../core/learn.js";
 import { LANGUAGES } from "../core/languages.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
+import { type Level, LEVELS, levelsOf } from "../core/levels.js";
 import { allTagsIn, BOT_TAGS, TAGS, tagsIn } from "../core/bot-tags.js";
 import { layOut, type Pull } from "../core/map-layout.js";
 import type { TryAnswer, TryCard, TryMessage, TryView } from "../core/try-bot.js";
@@ -50,7 +51,7 @@ const LOGIC_LABELS: Record<string, string> = {
 /** Folder of the open world, from the address of the page. Empty on the start screen. */
 const worldRoot = new URLSearchParams(location.search).get("world") ?? "";
 
-let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], deleted: [], deletedImages: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "", library: "" }, hasExampleChat: false, debug: false };
+let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], deleted: [], deletedImages: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "", library: "" }, hasExampleChat: false, debug: false, experiments: false };
 let preview: Preview = { problems: [], conflicts: [], hits: [], total: 0, entries: 0, tokens: 0 };
 let openPath: string | undefined;
 /** Whether the trash can is shown instead of a card. */
@@ -439,7 +440,7 @@ function schedulePreview() {
     const draft = openPath ? drafts.get(openPath) : undefined;
     const result = await api<Preview>("preview", {
       text: $<HTMLTextAreaElement>("sim-text").value, path: openPath,
-      edit: draft && { fields: draft.fields, body: draft.body },
+      edit: draft && { fields: draft.fields, body: draft.body }, level: levelNow(),
     });
     if (turn !== previews) return;
     preview = result;
@@ -733,7 +734,7 @@ function tagInput(card: CardView, name: string, label: string, inherited?: strin
   return h("div", { className: "field" }, h("span", {}, label), box);
 }
 
-const EDITED_HERE = new Set(["name", "id", "order", "rank", "keys", "secondary", "logic", "tags", "summary", "keysRaw", "keysecondaryRaw",
+const EDITED_HERE = new Set(["name", "level", "id", "order", "rank", "keys", "secondary", "logic", "tags", "summary", "keysRaw", "keysecondaryRaw",
   "enabled", "constant", "matchWholeWords", "case_sensitive", "probability", "minMessages"]);
 
 /** Shows the JanitorAI and SillyTavern fields that the form does not edit, such as scripts, so that users know they are safe. */
@@ -927,6 +928,7 @@ function renderEditor() {
     tagInput(card, "keys", "Keys that trigger the entry"),
     tagInput(card, "secondary", "Secondary keys"),
     field("With secondary keys, trigger only if", logic),
+    levelField(card),
     textField(card, textLabel),
     notesField(card),
     actions,
@@ -947,6 +949,64 @@ function renderEditor() {
   renderCount();
   renderMentions();
 }
+
+// --- Levels of a story, a try that is only shown with --dev ---
+
+/** Each level of each bot, as a choice. */
+const levelChoices = () => (!state.experiments ? [] : state.bots.flatMap((b) => {
+  const levels = levelsOf(b.fields);
+  return levels ? levels.list.map((l, index) => ({ bot: b.file, index, from: l.name, label: `${b.name}: ${levels.label}, ${l.name}` })) : [];
+}));
+
+function levelField(card: CardView): HTMLElement | false {
+  const now = value(card, "level") as { bot: string; from: string } | null | undefined, choices = levelChoices();
+  if (!state.experiments || (!choices.length && !now)) return false;
+  const at = choices.findIndex((c) => c.bot === now?.bot && same(c.from.toLowerCase(), now.from.trim().toLowerCase()));
+  const select = h("select", {}, h("option", { value: "" }, "Always"), now ? at < 0 && h("option", { value: "lost" }, `${now.from}, which is no longer there`) : false,
+    ...choices.map((c, i) => h("option", { value: String(i) }, `From ${c.label}`)));
+  select.value = at >= 0 ? String(at) : now ? "lost" : "";
+  select.onchange = () => { if (select.value !== "lost") { const c = choices[Number(select.value)]; change(current(card), "level", select.value && c ? { bot: c.bot, from: c.from } : null); } };
+  return h("div", { className: "field" }, field("When in the story (a try)", select),
+    h("p", { className: "hint" }, "SillyTavern then only sends this card once the last reply of the bot says this level, or a later one. It is not in the list of the card that contains it either. On JanitorAI, it is off."));
+}
+
+/** The levels of a bot: a simple list. */
+function levelsField(file: string): HTMLElement | false {
+  if (!state.experiments) return false;
+  const bot = botAt(file)!, saved = botValue(bot, LEVELS) as { label?: string; list?: Level[] } | "" | undefined;
+  let list: Level[] = (saved ? saved.list ?? [] : []).map((l) => ({ ...l }));
+  const label = h("input", { value: (saved && saved.label) || "Bond" }), rows = h("div", { className: "levels" });
+  const keep = () => changeBot(file, LEVELS, list.length ? { label: label.value, list } : "");
+  label.oninput = keep;
+  const draw = () => rows.replaceChildren(...list.map((level, i) => {
+    const input = (key: keyof Level, name: string, placeholder: string) => {
+      const box = h("input", { value: level[key] ?? "", placeholder });
+      box.oninput = () => { if (box.value || key === "name") level[key] = box.value; else delete level[key]; list = [...list]; keep(); };
+      return field(name, box, key === "name" ? undefined : "wide");
+    };
+    return h("div", { className: "row" }, input("name", `Level ${i + 1}`, ["Strangers", "Regular", "Friends", "Close"][i] ?? ""),
+      input("leads", "What leads to it", i ? "They trust each other with something" : "Nothing: the story starts here"), input("behavior", "How {{char}} is then (optional)", "Teases, and asks more questions"),
+      h("button", { type: "button", title: "Remove this level", ariaLabel: `Remove level ${i + 1}`, onclick: () => { list = list.filter((_, j) => j !== i); keep(); draw(); } }, "✕"));
+  }));
+  draw();
+  return h("details", { open: list.length > 0 }, h("summary", {}, "Levels of the story (a try, shown with --dev)"),
+    h("div", { className: "form" }, h("p", { className: "hint" }, "The bot ends each reply with a line such as [Bond: Friends], and goes up one level at a time. In a card, you can then choose from which level it comes up. The export to SillyTavern does the rest."),
+      field("Label of the line", label), rows,
+      h("div", {}, h("button", { type: "button", onclick: () => { list = [...list, { name: "" }]; keep(); draw(); [...rows.querySelectorAll<HTMLInputElement>(".row")].at(-1)?.querySelector("input")?.focus(); } }, "+ Level"))));
+}
+
+/** The level that the simulator plays at. */
+let simLevel = "";
+const levelNow = () => { const c = levelChoices().find((c) => `${c.bot}/${c.from}` === simLevel); return c && { bot: c.bot, index: c.index }; };
+function renderSimLevel() {
+  const choices = levelChoices(), select = h("select", { ariaLabel: "Level of the story" }, h("option", { value: "" }, "No level said yet"), ...choices.map((c) => h("option", { value: `${c.bot}/${c.from}` }, c.label)));
+  if (!choices.some((c) => `${c.bot}/${c.from}` === simLevel)) simLevel = "";
+  select.value = simLevel;
+  select.onchange = () => { simLevel = select.value; schedulePreview(); };
+  $("sim-level").replaceChildren(...(choices.length ? [select] : []));
+}
+/** Why a card stayed out. */
+const blockedBy = () => (state.cards.some((c) => c.meta.level) ? "secondary keys or their level" : "secondary keys");
 
 /** The texts of a card where other cards can be named. */
 const textsOf = (card: CardView) => `${String(value(card, "summary") ?? "")}\n\n${bodyOf(card)}`;
@@ -1390,7 +1450,7 @@ function renderBotEditor() {
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
     h("div", { className: "title" }, field("Name", name)),
     imageField(file), botTagsField(file),
-    total, ...fields("main"), greetingFields(file), actions,
+    total, ...fields("main"), greetingFields(file), levelsField(file), actions,
     h("details", { open: BOT_FIELDS.some((f) => f.group === "more" && botText(bot, f.key)) }, h("summary", {}, "More fields"), h("div", { className: "form" }, ...fields("more"))),
     h("div", { className: "path" }, `bots/${file}`)));
   showBotTokens = () => {
@@ -1416,7 +1476,7 @@ function renderBotActions() {
   ] : [
     h("p", {}, "This bot was moved or deleted on disk. Your unsaved text:"),
     h("button", { onclick: discard }, "Discard it"),
-    h("pre", {}, Object.values(draft.fields).flat().join("\n\n")),
+    h("pre", {}, Object.values(draft.fields).flat().map((v) => (typeof v === "object" ? JSON.stringify(v, null, 2) : v)).join("\n\n")),
   ]));
   if (!bot) return;
   actions.replaceChildren(
@@ -1535,13 +1595,14 @@ const openButton = (path: string, label: string) => h("button", { className: "li
 
 function renderPanel() {
   const typed = $<HTMLTextAreaElement>("sim-text").value.trim() !== "";
+  if (!$("sim-level").contains(document.activeElement)) renderSimLevel();
   $("sim").replaceChildren(
     ...preview.hits.map((hit) => h("div", { className: `hit${hit.triggered ? "" : " blocked"}` },
       h("span", { className: "status" }, hit.triggered ? `~${hit.tokens} tokens` : "blocked"),
       openButton(hit.path, hit.name),
       h("small", {}, hit.keys.length ? `matched ${hit.keys.join(", ")}` : "always active"),
       hit.scripted && h("small", {}, "its script is not simulated"),
-      !hit.triggered && h("small", {}, `secondary keys found: ${hit.secondary.join(", ") || "none"}`))),
+      hit.level !== undefined ? h("small", {}, `only from the level ${hit.level}`) : !hit.triggered && h("small", {}, `secondary keys found: ${hit.secondary.join(", ") || "none"}`))),
     ...(typed ? [h("div", { className: "total" }, preview.hits.length ? `~${preview.total} tokens injected` : "No entry triggers.")] : []));
   const count = preview.problems.length + preview.conflicts.length;
   $("problem-count").textContent = count ? `(${count})` : "";
@@ -1627,6 +1688,7 @@ async function buildForJanitor(how: Delivery, acceptIds = false): Promise<void> 
     const waiting = result.withoutId.length
       ? ` ${result.withoutId.length} without an id: once this is saved on JanitorAI, copy its JSON from there and import it here.` : "";
     toast(`${result.count} entries ${DONE[how]}${result.disabled ? `, ${result.disabled} of them disabled` : ""} (~${result.tokens} tokens).${waiting}`);
+    if (result.withLevel.length) await ask("Exported, with something to know", "OK", h("p", {}, "These cards wait for a level of a bot. We do not know a way for JanitorAI to do that, so they are off there:"), messageList(result.withLevel));
   }
 }
 
@@ -3931,7 +3993,7 @@ async function tryIt(bot: Bot) {
   const cardsOf = (cards: TryCard[]) => {
     const [here, blocked] = [cards.filter((c) => !c.isBlocked), cards.filter((c) => c.isBlocked)];
     const names = (list: TryCard[]) => list.flatMap((c, i) => [i ? ", " : "", h("button", { type: "button", className: "link", title: `Open this card. Called by: ${c.by}`, onclick: () => { dismiss(); select(c.path); } }, c.name), ` (${c.by})`]);
-    return h("small", {}, here.length ? `Cards, ~${here.reduce((sum, c) => sum + c.tokens, 0)} tokens: ` : "No card came up.", ...names(here), ...(blocked.length ? [". Blocked by their secondary keys: ", ...names(blocked)] : []));
+    return h("small", {}, here.length ? `Cards, ~${here.reduce((sum, c) => sum + c.tokens, 0)} tokens: ` : "No card came up.", ...names(here), ...(blocked.length ? [`. Blocked by their ${blockedBy()}: `, ...names(blocked)] : []));
   };
   const render = () => {
     const busy = running !== undefined;
@@ -4055,7 +4117,7 @@ async function showReplay() {
     const line = (c: ReplaySummary) => {
       const was = run.before?.get(c.path);
       return h("div", { className: "replayed" }, open(c.path, c.name),
-        h("small", {}, [`${c.used} of ${count}`, was !== undefined && was !== c.used && `it was ${was}`, `~${c.tokens} tokens`, by(c), c.blocked > 0 && `blocked ${c.blocked} times by its secondary keys`, c.cut > 0 && `left out ${c.cut} times by the limit`,
+        h("small", {}, [`${c.used} of ${count}`, was !== undefined && was !== c.used && `it was ${was}`, `~${c.tokens} tokens`, by(c), c.blocked > 0 && `blocked ${c.blocked} times by its ${blockedBy().replace("their", "its")}`, c.cut > 0 && `left out ${c.cut} times by the limit`,
           c.isPartial && "it has settings that are not played"].filter(Boolean).join(" · ")));
     };
     const always = cards.filter((c) => c.isConstant), others = cards.filter((c) => !c.isConstant), isOften = (c: ReplaySummary) => count >= 4 && c.used * 2 >= count;
@@ -4068,7 +4130,7 @@ async function showReplay() {
       const names = new Map(cards.map((c) => [c.path, c.name]));
       const el = h("div", { className: `said${messages[message]!.isUser ? " you" : ""}`, tabIndex: -1 }, h("strong", {}, `${message + 1}. ${nameIn(message)}`), h("div", { className: "words" }, ...withActions(start)),
         h("small", {}, of.some((c) => !c.out) ? `~${tokens} tokens: ` : "No card came up.", ...of.filter((c) => !c.out).flatMap((c, i) => [i ? "; " : "", open(c.path, names.get(c.path) ?? c.path), ` (${c.calls.map((call) => cause(call, message)).join(", ") || "always there"})`])),
-        ...of.filter((c) => c.out).map((c) => h("small", { className: "warning" }, c.out === "blocked" ? "Blocked by its secondary keys: " : "Left out by the limit: ", open(c.path, names.get(c.path) ?? c.path), ` (${c.calls.map((call) => cause(call, message)).join(", ")})`)));
+        ...of.filter((c) => c.out).map((c) => h("small", { className: "warning" }, c.out === "blocked" ? `Blocked by its ${blockedBy().replace("their", "its")}: ` : "Left out by the limit: ", open(c.path, names.get(c.path) ?? c.path), ` (${c.calls.map((call) => cause(call, message)).join(", ")})`)));
       el.dataset.message = String(message);
       return el;
     };

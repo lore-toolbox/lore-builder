@@ -9,6 +9,7 @@ import { BOT_FIELDS, filledPersona, GREETINGS, NOTE, PERSONA } from "./bot-field
 import { imagePath, listBots } from "./bots.js";
 import { type Card, DEFAULTS, LoreError, type Meta, sameValue, tokens } from "./card.js";
 import { isOn, ordered, toJson } from "./export.js";
+import { greetingWithLevel, indexOfLevel, keyFromLevel, levelKey, type Levels, levelsOf, noteWithLevels } from "./levels.js";
 import { lint, type Problem } from "./lint.js";
 import { botFile, sillyTavernFile } from "./names.js";
 import { noImage } from "./no-image.js";
@@ -69,9 +70,43 @@ function lostFrom(card: Card): string[] {
   ];
 }
 
-/** The World Info, without writing it. `leftOut` is the path of a card that does not get its entry. */
-function worldInfo(universe: Universe, chain: boolean, leftOut?: string, withOff = true): SillyTavernResult {
-  const cards = universe.loadAll(), config = universe.config(), exported = ordered(cards).filter((c) => c.rel !== leftOut && (withOff || isOn(c, cards)));
+/** Lets the entry in only from its level up. The messages are searched from the newest, so only the last status line counts. */
+function fromLevel(entry: Meta, levels: Levels, i: number): Meta {
+  const key = levelKey(levels, i), keys = entry.key as string[], more = entry.selective && (entry.keysecondary as string[]).length > 0;
+  return {
+    ...entry, vectorized: false, // a search by meaning would not ask for the level
+    // The line is in the message of the bot, before the one of the user.
+    scanDepth: typeof entry.scanDepth === "number" ? Math.max(2, entry.scanDepth) : entry.scanDepth ?? null,
+    ...(entry.constant ? { constant: false, key: [key], keysecondary: [], selective: true, selectiveLogic: 0 }
+      : more ? { key: keys.map((k) => keyFromLevel(k, levels, i, { wholeWords: entry.matchWholeWords !== false, isCaseSensitive: entry.caseSensitive === true })) }
+      : { keysecondary: [key], selective: true, selectiveLogic: 0 }),
+  };
+}
+
+/** The sentence on how the character is at a level, as an entry of its own, near the end of the chat like the Character's Note. */
+const behaviorOf = (bot: string, levels: Levels, i: number, uid: number, order: number): Meta => ({
+  ...ONLY_THERE, preventRecursion: true, excludeRecursion: true, position: 4, depth: 4, role: 0, scanDepth: 10,
+  uid, displayIndex: uid, comment: `${bot}, ${levels.label}: ${levels.list[i]!.name}`, addMemo: true, content: levels.list[i]!.behavior,
+  key: [levelKey(levels, i, true)], keysecondary: [], selective: true, selectiveLogic: 0, constant: false, disable: false, order,
+  caseSensitive: false, matchWholeWords: true, probability: 100, useProbability: true, group: "", groupOverride: false, groupWeight: 100, delay: null,
+});
+
+/**
+ * The World Info, without writing it. `leftOut` is the path of a card that does not get its entry. `forBot` is the file of the bot
+ * that it goes with: the cards that wait for a level of another one stay out.
+ */
+function worldInfo(universe: Universe, chain: boolean, leftOut?: string, withOff = true, forBot?: string): SillyTavernResult {
+  const cards = universe.loadAll(), config = universe.config();
+  const exported = ordered(cards).filter((c) => c.rel !== leftOut && (withOff || isOn(c, cards)) && (!c.level || !forBot || c.level.bot === forBot));
+  const withLevels = listBots(universe).bots.flatMap((b) => { const levels = levelsOf(b.fields); return levels && (!forBot || b.file === forBot) ? [{ file: b.file, name: b.name, levels }] : []; });
+  // With the same label, the line of one bot would open the cards of the other.
+  const twins = withLevels.filter((b) => withLevels.some((o) => o !== b && o.levels.label.toLowerCase() === b.levels.label.toLowerCase()));
+  const levelOf = (c: Card): { levels: Levels; i: number } | string => {
+    const bot = withLevels.find((b) => b.file === c.level!.bot), i = bot ? indexOfLevel(bot.levels, c.level!.from) : -1;
+    return !bot || i < 0 ? `the level "${c.level!.from}" is no longer there, so it is off`
+      : twins.includes(bot) ? `its level: two bots have levels with the label "${bot.levels.label}", so it is off. Give each its own, or export the bot with its lorebook`
+      : /^@@/.test(c.text) ? "its level: a mark at the top of its text goes around it, so it is off" : { levels: bot.levels, i };
+  };
   const entries = exported.map((c, i) => toJson(c, i + 1, cards));
   const byOrder = entries.map((_, i) => i)
     .sort((a, b) => Number(entries[a]!.insertion_order) - Number(entries[b]!.insertion_order));
@@ -81,11 +116,20 @@ function worldInfo(universe: Universe, chain: boolean, leftOut?: string, withOff
     count: entries.length, disabled: exported.filter((c) => !isOn(c, cards)).length,
     tokens: entries.reduce((sum, e) => sum + tokens(e.content as string), 0),
     errors: lint(cards, config).filter((p) => p.level === "error"),
-    notKept: exported.flatMap((c) => lostFrom(c).map((message) => ({ path: c.rel, message }))),
+    notKept: exported.flatMap((c) => [...lostFrom(c), ...[c.level ? levelOf(c) : {}].filter((l) => typeof l === "string")].map((message) => ({ path: c.rel, message }))),
     pronouns: exported.flatMap((c, i) => pronounsIn(c.name, String(entries[i]!.content))),
   };
   if (result.errors.length) return result;
-  const world = Object.fromEntries(entries.map((e, i) => [i, toWorldInfo(e, exported[i]!, i, byOrder.indexOf(i) + 1, chain)]));
+  const all = entries.map((e, i) => {
+    const card = exported[i]!, entry = toWorldInfo(e, card, i, byOrder.indexOf(i) + 1, chain), level = card.level && levelOf(card);
+    return level && typeof level !== "string" ? fromLevel({ ...entry, disable: !isOn(card, cards) }, level.levels, level.i) : entry;
+  });
+  for (const { name, levels } of withLevels.filter((b) => !twins.includes(b))) {
+    levels.list.forEach((l, i) => { if (l.behavior) all.push(behaviorOf(name, levels, i, all.length, all.length + 1)); });
+  }
+  result.count = all.length;
+  result.tokens += all.slice(entries.length).reduce((sum, e) => sum + tokens(e.content as string), 0);
+  const world = Object.fromEntries(all.map((e, i) => [i, e]));
   result.json = JSON.stringify({ entries: world }, null, 2) + "\n";
   return result;
 }
@@ -138,7 +182,7 @@ export function creatorNotes(fields: Meta): string {
 export function exportBot(universe: Universe, file: string, withLorebook: boolean, chain = false, ownCard?: string, withOff = false, given?: NewShareId): BotExport {
   const bot = listBots(universe).bots.find((b) => b.file === file);
   if (!bot) throw new LoreError(`${file} is no longer there, or cannot be read.`);
-  const lorebook = withLorebook ? worldInfo(universe, chain, ownCard, withOff) : undefined;
+  const lorebook = withLorebook ? worldInfo(universe, chain, ownCard, withOff, file) : undefined;
   const result: BotExport = {
     fileName: `${botFile(bot.name, universe.name)}.json`, count: lorebook?.count ?? 0, disabled: lorebook?.disabled ?? 0,
     tokens: lorebook?.tokens ?? 0, errors: lorebook?.errors ?? [], notKept: lorebook?.notKept ?? [],
@@ -153,7 +197,8 @@ export function exportBot(universe: Universe, file: string, withLorebook: boolea
     const lost = Object.keys(c.sillytavern).filter((k) => !(k in IN_A_BOOK) && !["position", "selective", "keysecondary"].includes(k));
     if (c.isEntry && c.rel !== ownCard && lost.length) result.notKept.push({ path: c.rel, message: `${lost.join(", ")}: only a World Info file has a place for this` });
   }
-  const text = (key: string) => String(bot.fields[key] ?? "");
+  const levels = levelsOf(bot.fields), greeting = (t: string) => (levels ? greetingWithLevel(t, levels) : t);
+  const text = (key: string) => key === "first_mes" ? greeting(String(bot.fields[key] ?? "")) : key === NOTE && levels ? noteWithLevels(String(bot.fields[key] ?? ""), levels) : String(bot.fields[key] ?? "");
   const main = { name: bot.name, ...Object.fromEntries(["description", "personality", "scenario", "first_mes", "mes_example"].map((k) => [k, text(k)])) };
   const entries = lorebook && Object.values(JSON.parse(lorebook.json!).entries as Record<string, Meta>).map(toBookEntry);
   const shared = entries && shareWorld(universe, { file, fields: bot.fields }, universe.loadAll(), withOff, sealOf(entries), given);
@@ -165,7 +210,7 @@ export function exportBot(universe: Universe, file: string, withLorebook: boolea
     data: {
       ...main,
       creator_notes: creatorNotes(bot.fields), system_prompt: text("system_prompt"), post_history_instructions: text("post_history_instructions"),
-      alternate_greetings: bot.fields[GREETINGS] ?? [], tags: allTagsIn(bot.fields[TAGS]), creator: text("creator"), character_version: text("character_version"),
+      alternate_greetings: ((bot.fields[GREETINGS] as string[] | null | undefined) ?? []).map(greeting), tags: allTagsIn(bot.fields[TAGS]), creator: text("creator"), character_version: text("character_version"),
       // 4 messages before the end, as the system: the defaults of SillyTavern.
       extensions: { ...(text(NOTE).trim() && { depth_prompt: { prompt: text(NOTE), depth: 4, role: "system" } }), ...(shared && { [EXTENSION]: shared }) },
       ...(entries?.length && { character_book: { name: bookName, extensions: {}, entries } }),

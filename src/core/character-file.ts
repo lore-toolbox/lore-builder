@@ -4,6 +4,7 @@ import { BOT_FIELDS, GREETINGS, NOTE, PERSONA } from "./bot-fields.js";
 import { addBot, listBots } from "./bots.js";
 import { Card, LoreError, type Meta, sameValue } from "./card.js";
 import { addCards, botsOf, createWorldCard, linkToBot } from "./edit.js";
+import { greetingWithLevel, LEVELS, levelsOf, noteWithLevels } from "./levels.js";
 import { cleanPng, characterIn, isPng } from "./png.js";
 import { isNoImage } from "./no-image.js";
 import { checkShared, copiesOf, EXTENSION, type SharedWorld, sealOf } from "./shared-world.js";
@@ -79,6 +80,15 @@ export function readCharacter(file: Buffer): Character {
     if (text(own.creator_notes).trim()) fields.creator_notes = text(own.creator_notes);
     else delete fields.creator_notes;
   }
+  // The levels are written in the note and in the first messages: what the author wrote comes back, unless someone changed them.
+  const levels = own && levelsOf(own);
+  if (levels) {
+    fields[LEVELS] = levels;
+    if (text(fields[NOTE]) === noteWithLevels(text(own[NOTE]), levels)) { if (text(own[NOTE]).trim()) fields[NOTE] = text(own[NOTE]); else delete fields[NOTE]; }
+    if (text(fields.first_mes) === greetingWithLevel(text(own.first_mes), levels)) fields.first_mes = text(own.first_mes);
+    const mine = list(own[GREETINGS]).map(text);
+    if (sameValue(greetings, mine.map((g) => greetingWithLevel(g, levels))) && mine.length) fields[GREETINGS] = mine;
+  }
   return {
     fields, flat: toCards(entries), bookName: line(book.name), ...(image && !isNoImage(image) && { image: cleanPng(image) }), ...(world && { world }), ...(problem && { problem }),
   };
@@ -116,8 +126,9 @@ export function worldFromCharacter(character: Character, into: string, flat = fa
 /** The cards that remember the bot get the name of its file here. */
 function relink(universe: Universe, before: string, now: string) {
   for (const c of universe.loadAll()) {
-    if (!("bots" in c.meta)) continue;
+    if (!("bots" in c.meta) && !c.level) continue;
     const { bots: _, ...meta } = c.meta;
+    if (before && c.level?.bot === before) meta.level = { ...c.level, bot: now };
     universe.save(new Card(c.rel, meta, c.body));
     if (before && botsOf(c.meta).includes(before)) linkToBot(universe, c.rel, now);
   }

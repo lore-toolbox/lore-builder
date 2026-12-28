@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { Document, isMap, parseDocument } from "yaml";
 import { BOT_FIELDS, GREETINGS } from "./bot-fields.js";
 import { TAGS } from "./bot-tags.js";
-import { compare, LoreError, type Meta, sameValue, slug } from "./card.js";
+import { Card, compare, LoreError, type Meta, sameValue, slug } from "./card.js";
 import { botsOf, ConflictError, linkToBot, moveFile, trashStamp } from "./edit.js";
 import { render } from "./export.js";
+import { indexOfLevel, LEVELS, levelsOf, levelsProblem } from "./levels.js";
 import { cleanPng } from "./png.js";
 import { isOfType, withoutEmptyHeadings } from "./sections.js";
 import { WORLD_CARD } from "./tree.js";
@@ -113,10 +114,16 @@ function readUnchanged(universe: Universe, file: string, expected: string): stri
 /** Changes some fields: an empty one is removed. Comments, and the fields that the page does not know, are kept. Returns the new hash. */
 export function saveBot(universe: Universe, file: string, expected: string, changes: Meta): string {
   const doc = parseDoc(readUnchanged(universe, file, expected));
-  const known = [...BOT_FIELDS.map((f) => f.key), "name", GREETINGS, TAGS];
+  const known = [...BOT_FIELDS.map((f) => f.key), "name", GREETINGS, TAGS, LEVELS], before = levelsOf(doc.toJS() as Meta);
   for (const [key, value] of Object.entries(changes ?? {})) {
     if (!known.includes(key)) throw new LoreError(`unknown field: ${key}`);
     if (key === "name") { doc.set(key, checkName(value)); continue; }
+    if (key === LEVELS && value) {
+      const problem = levelsProblem(value);
+      if (problem) throw new LoreError(problem);
+      doc.set(key, doc.createNode(levelsOf({ [LEVELS]: value })));
+      continue;
+    }
     if (key === GREETINGS || key === TAGS) {
       if (!Array.isArray(value) || !value.every(isText)) throw new LoreError(`${key} must be a list of texts`);
     } else if (!isText(value)) throw new LoreError(`${key} must be a text`);
@@ -125,6 +132,14 @@ export function saveBot(universe: Universe, file: string, expected: string, chan
     else doc.set(key, doc.createNode(value));
   }
   write(universe, file, doc, doc.toJS() as Meta);
+  const after = levelsOf(doc.toJS() as Meta);
+  // A level with another name, at the same place: the cards that wait for it follow.
+  if (LEVELS in changes && before && after && before.list.length === after.list.length) {
+    for (const c of universe.load().cards) {
+      const i = c.level?.bot === file ? indexOfLevel(before, c.level.from) : -1;
+      if (i >= 0 && indexOfLevel(after, c.level!.from) < 0) universe.save(new Card(c.rel, { ...c.meta, level: { bot: file, from: after.list[i]!.name } }, c.body));
+    }
+  }
   return hash(readFileSync(pathOf(universe, file), "utf8"));
 }
 

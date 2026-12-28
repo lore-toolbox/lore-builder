@@ -1,4 +1,6 @@
-import { type Card, tokens } from "./card.js";
+import { type Card, type Meta, tokens } from "./card.js";
+import type { Levels } from "./levels.js";
+import { indexOfLevel, levelIn, levelsOf } from "./levels.js";
 import { isOn, ordered, render } from "./export.js";
 
 export interface SimHit {
@@ -12,7 +14,24 @@ export interface SimHit {
   constant: boolean;
   /** The entry also has a script or a special mode, which is not simulated. */
   scripted: boolean;
+  /** The level that the card waits for, when it is what blocks it. */
+  level?: string;
 }
+
+/** Whether the story is far enough for a card. */
+export type Reached = (card: Card) => boolean;
+/** Without a level, a card that waits for one stays out. */
+export const noLevel: Reached = (card) => !card.level;
+/** At this level of this bot. */
+export const atLevel = (bot: { file: string; fields: Meta }, index: number): Reached => {
+  const levels = levelsOf(bot.fields);
+  return (card) => { const from = card.level?.bot === bot.file && levels ? indexOfLevel(levels, card.level.from) : -1; return !card.level || (from >= 0 && from <= index); };
+};
+/** At the level that these messages say, the newest last. */
+export const levelSaid = (bot: { file: string; fields: Meta }, messages: string[]): Reached => {
+  const levels: Levels | undefined = levelsOf(bot.fields);
+  return atLevel(bot, levels ? levelIn(levels, messages) : -1);
+};
 
 /** Finds a key of the card in a text. */
 export function patternOf(key: string, card: Card): RegExp {
@@ -37,11 +56,11 @@ export function callsOf(card: Card, comesUp: (key: string) => boolean): Pick<Sim
 }
 
 /** Which entries a message triggers, and why. */
-export function simulate(text: string, cards: Card[]): { hits: SimHit[]; total: number } {
+export function simulate(text: string, cards: Card[], reached = noLevel): { hits: SimHit[]; total: number } {
   const hits: SimHit[] = [];
   for (const c of ordered(cards)) {
     const calls = isOn(c, cards) && callsOf(c, (k) => matches(k, text, c));
-    if (calls) hits.push({ path: c.rel, name: c.name, tokens: tokens(render(c, cards)), ...calls, constant: c.constant, scripted: c.isScripted });
+    if (calls) hits.push({ path: c.rel, name: c.name, tokens: tokens(render(c, cards)), ...calls, ...(!reached(c) && { triggered: false, level: c.level!.from }), constant: c.constant, scripted: c.isScripted });
   }
   return { hits, total: hits.reduce((sum, h) => sum + (h.triggered ? h.tokens : 0), 0) };
 }

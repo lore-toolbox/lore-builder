@@ -69,9 +69,10 @@ export function shareWorld(universe: Universe, bot: { file: string; fields: Meta
   for (const c of cards) {
     const path = `world/${c.rel}`;
     if (!isWorldFile(path) || !(withOff || isOn(c, cards))) continue;
-    const text = universe.read(c.rel), bots = botsOf(c.meta), { bots: _, ...meta } = c.meta;
+    const text = universe.read(c.rel), bots = botsOf(c.meta), { bots: _, ...meta } = c.meta, isOfOther = c.level && c.level.bot !== bot.file;
+    if (isOfOther) meta.level = { ...c.level, bot: "" }; // it still waits, for nobody
     // The other bots are not in this file: their names stay here.
-    files[path] = bots.some((b) => b !== bot.file)
+    files[path] = isOfOther || bots.some((b) => b !== bot.file)
       ? formatCard(new Card(c.rel, bots.includes(bot.file) ? { ...meta, bots: [bot.file] } : meta, c.body), text) : text;
   }
   return { version: VERSION, id, files, bot, seal };

@@ -1,6 +1,6 @@
 /** Creating, finding and opening worlds. A folder is a world when it has a world.yaml. */
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse, parseDocument, stringify } from "yaml";
@@ -83,6 +83,16 @@ export const DEMOS = [
   { id: "saltmere", name: "Saltmere", about: "a foggy island town with a stubborn lighthouse keeper", root: DEMO },
   { id: "brackenhold", name: "Brackenhold", about: "a fantasy town that keeps its dragon asleep", root: fileURLToPath(new URL("../../demos/brackenhold", import.meta.url)) },
 ];
+/** Brackenhold with levels in the story of Sella, see levels.ts: only offered with --dev. Its folder has what is different. */
+export const LEVELS_DEMO = { id: "brackenhold-levels", name: "Brackenhold with levels", about: "a try: Sella has a secret, that she only tells to a friend", root: fileURLToPath(new URL("../../demos/brackenhold-levels", import.meta.url)) };
+export function openLevelsDemo(folder?: string, open: (folder: string | undefined, source: string, name: string) => DemoCopy = openDemo): DemoCopy {
+  const both = mkdtempSync(join(tmpdir(), "lore-demo-"));
+  try {
+    for (const from of [demoNamed("brackenhold").root, LEVELS_DEMO.root]) cpSync(from, both, { recursive: true });
+    return open(folder, both, LEVELS_DEMO.name);
+  } finally { rmSync(both, { recursive: true, force: true }); }
+}
+
 export function demoNamed(id: unknown = DEMOS[0]!.id) {
   const found = DEMOS.find((d) => d.id === id);
   if (!found) throw new LoreError("There is no demo world of this name.");

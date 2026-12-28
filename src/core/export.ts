@@ -33,7 +33,7 @@ export function listsOf(card: Card, cards: Card[]): Record<string, string> {
     if (placeholder in lists) continue;
     const groups = new Map<string, { rank: number; lines: string[] }>();
     for (const c of inside) {
-      if (type !== undefined && !isOfType(c.tags, type)) continue;
+      if (c.level || (type !== undefined && !isOfType(c.tags, type))) continue; // a list would tell what has to wait for a level
       const { label, rank } = typeOf(c.tags), group = groups.get(label) ?? { rank, lines: [] };
       group.lines.push(c.summary ? `- ${c.name}: ${c.summary}` : `- ${c.name}`);
       groups.set(label, group);
@@ -63,7 +63,8 @@ export function toJson(card: Card, position: number, cards: Card[]): Meta {
   const entry: Meta = {
     ...card.janitor,
     ...Object.fromEntries(Object.entries(DEFAULTS).map(([k, v]) => [k, k in card.meta ? card.meta[k] : v])),
-    ...(!isOn(card, cards) && { enabled: false }),
+    // JanitorAI has no known way to wait for a level: better never than too early. SillyTavern has one, see sillytavern.ts.
+    ...((!isOn(card, cards) || card.level) && { enabled: false }),
     content: render(card, cards), name: card.name, tags: card.tags,
     key: card.keys, keysRaw: card.keysRaw,
     keysecondary: card.secondary, keysecondaryRaw: card.secondaryRaw,
@@ -82,6 +83,8 @@ export interface BuildResult {
   /** How many of the entries are off: drafts, disabled cards and what is inside them. */
   disabled: number;
   tokens: number;
+  /** The cards that wait for a level of a bot: they are off on JanitorAI. */
+  withLevel: string[];
   errors: Problem[];
   /** Changed or missing ids: they block the build unless acceptIds is set. */
   idErrors: Problem[];
@@ -98,6 +101,7 @@ export function build(universe: Universe, acceptIds = false): BuildResult {
   const result: BuildResult = {
     count: entries.length, disabled: cards.filter((c) => c.isEntry && !isOn(c, cards)).length, errors, idErrors,
     tokens: entries.reduce((sum, e) => sum + tokens(e.content as string), 0),
+    withLevel: cards.filter((c) => c.isEntry && c.level && isOn(c, cards)).map((c) => c.rel),
     withoutId: cards.filter((c) => c.isEntry && !c.id).map((c) => c.rel),
   };
   if (errors.length || idErrors.length) return result;

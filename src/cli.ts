@@ -21,7 +21,7 @@ const HELP = `lore - manage a JanitorAI lorebook as files
 
   lore start  [<world>] [--port 4545] [--no-open]   open the editor in the browser
               [--config config.yaml]              its settings, instead of ~/.lore-builder/config.yaml
-              [--dev]                             show the debugging tools
+              [--dev]                             show the debugging tools, and what is only a try
   lore check  <world>                               consistency checks
   lore build  <world> [--accept-ids]                cards -> dist/lorebook.json
   lore build  <world> --for sillytavern [--chain]   cards -> dist/sillytavern/
@@ -121,6 +121,7 @@ function main(): number {
         return 1;
       }
       console.log(`${r.count} entries -> ${universe.out} (~${r.tokens} tokens in total)`);
+      if (r.withLevel.length) console.log(`off, because JanitorAI cannot wait for the level of a bot: ${r.withLevel.join(", ")}`);
       if (r.withoutId.length) {
         console.log(`${r.withoutId.length} new card(s) without an id: ${r.withoutId.join(", ")}`);
         console.log(`Upload the JSON to JanitorAI, download it again, then: lore import ${dir} export.json`);
@@ -132,7 +133,7 @@ function main(): number {
       if (!text.trim()) throw new LoreError('Give a text: lore sim <world> "a message"');
       const { hits, total } = simulate(text, open(dir).loadAll());
       for (const h of hits) {
-        const blocked = h.triggered ? "" : `  (secondary keys found: ${h.secondary.join(", ") || "none"})`;
+        const blocked = h.triggered ? "" : h.level ? `  (only from the level ${h.level})` : `  (secondary keys found: ${h.secondary.join(", ") || "none"})`;
         console.log(`${h.triggered ? "OK     " : "BLOCKED"} ${h.name.padEnd(22)} ~${String(h.tokens).padStart(4)} tokens  `
           + `via ${h.keys.join(", ") || "constant"}${blocked}${h.scripted ? "  (its script is not simulated)" : ""}`);
       }

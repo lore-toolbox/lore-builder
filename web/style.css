@@ -447,6 +447,9 @@ dialog.with-map { width: min(1300px, 96vw); max-height: 94vh; }
 .chips button { padding: 3px 10px; border-radius: 14px; font-size: 13px; }
 .chips button small { margin-left: 6px; color: var(--muted); }
 .chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); font-weight: 600; }
+.levels { display: grid; gap: 8px; }
+.levels .row { align-items: end; }
+#sim-level select { width: 100%; margin: 4px 0; }
 .bot-tags { margin: 0; border: 0; padding: 0; }
 .bot-tags .hint { padding: 6px 0 0; }
 .bot-tags .link { color: var(--accent); font-size: inherit; }

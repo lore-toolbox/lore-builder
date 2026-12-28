@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { Card, CHILDREN, DEFAULTS, LOGIC, LoreError, type Meta, parseCard, sameValue, slug } from "./card.js";
+import { Card, CHILDREN, DEFAULTS, LOGIC, LoreError, type Meta, isFromLevel, parseCard, sameValue, slug } from "./card.js";
 import { childrenOf, isOn } from "./export.js";
 import { followNotes, saveNotes, trashNotes, versionOf } from "./notes.js";
 import { followOnPage } from "./page.js";
@@ -24,6 +24,7 @@ const EDITABLE: Record<string, (v: unknown) => boolean> = {
   name: (v) => isText(v) && (v as string).trim() !== "",
   summary: isText, keys: isTextList, secondary: isTextList, tags: isTextList,
   logic: (v) => LOGIC.includes(v as never),
+  level: isFromLevel,
   order: isNumber, rank: isNumber, probability: isNumber, minMessages: isNumber,
   enabled: isFlag, constant: isFlag, case_sensitive: isFlag, matchWholeWords: isFlag,
 };
@@ -299,6 +300,7 @@ export function addCards(universe: Universe, cards: Card[], bot?: { before?: str
       const { id: _, bots: __, ...meta } = c.meta;
       if (Number.isFinite(c.order)) meta.order = last + c.order;
       if (bot?.before && botsOf(c.meta).includes(bot.before)) meta.bots = [bot.now];
+      if (bot?.before && c.level?.bot === bot.before) meta.level = { ...c.level, bot: bot.now };
       universe.save(new Card(rel, topOf(rel) === topOf(c.rel) ? meta : withTags(meta, c.tags, rel), c.body));
       moved.set(c.rel, rel);
     }

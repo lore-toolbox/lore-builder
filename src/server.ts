@@ -33,16 +33,17 @@ import { acceptProposal, exportLearning, forgetStory, LearnStore, lookAtChat, pr
 import { lookAtTry, tryBot } from "./core/try-bot.js";
 import { addPicture, pageFile, picturePath, readPage, removePicture, savePage } from "./core/page.js";
 import { importJson } from "./core/import.js";
+import { indexOfLevel, levelsOf } from "./core/levels.js";
 import { lint } from "./core/lint.js";
 import { addMarkdownNotes, lookAtNotes } from "./core/markdown-notes.js";
 import { lostNotes, readNotes, versionOf } from "./core/notes.js";
 import { replay } from "./core/replay.js";
-import { simulate } from "./core/sim.js";
+import { atLevel, simulate } from "./core/sim.js";
 import { emptyTrash, listTrash, restoreCard } from "./core/trash.js";
 import { hash, Universe } from "./core/universe.js";
 import { Updates } from "./core/updates.js";
 import { upgrade } from "./core/upgrade.js";
-import { createWorld, defaultFolder, listFolder, demoNamed, DEMOS, exampleChat, openDemo, openWorld, RecentWorlds, saveSettings } from "./core/worlds.js";
+import { createWorld, defaultFolder, listFolder, demoNamed, DEMOS, exampleChat, LEVELS_DEMO, openDemo, openLevelsDemo, openWorld, RecentWorlds, saveSettings } from "./core/worlds.js";
 
 const LIB = fileURLToPath(new URL(".", import.meta.url));
 const WEB = join(LIB, "..", "web");
@@ -55,6 +56,7 @@ const STATIC: Record<string, [file: string, type: string]> = {
   "/core/sections.js": [join(LIB, "core", "sections.js"), "text/javascript"],
   "/core/tree.js": [join(LIB, "core", "tree.js"), "text/javascript"],
   "/core/bot-fields.js": [join(LIB, "core", "bot-fields.js"), "text/javascript"],
+  "/core/levels.js": [join(LIB, "core", "levels.js"), "text/javascript"],
   "/core/bot-tags.js": [join(LIB, "core", "bot-tags.js"), "text/javascript"],
   "/core/map-layout.js": [join(LIB, "core", "map-layout.js"), "text/javascript"],
   "/core/mentions.js": [join(LIB, "core", "mentions.js"), "text/javascript"],
@@ -74,7 +76,7 @@ const BUILD = (() => {
 const MAX_BODY = 20_000_000;
 const POLL_MS = 1000;
 
-function state(universe: Universe): Omit<State, "ai" | "git" | "debug" | "hasExampleChat" | "deleted" | "deletedImages"> {
+function state(universe: Universe): Omit<State, "ai" | "git" | "debug" | "experiments" | "hasExampleChat" | "deleted" | "deletedImages"> {
   const cards: CardView[] = [], invalid: State["invalid"] = [];
   for (const path of universe.paths()) {
     const text = universe.read(path);
@@ -92,22 +94,24 @@ function state(universe: Universe): Omit<State, "ai" | "git" | "debug" | "hasExa
 }
 
 /** Checks and simulation, as if the open card's draft were saved. */
-function preview(universe: Universe, learnt: LearnStore, { text, path, edit }: PreviewRequest): Preview {
+function preview(universe: Universe, learnt: LearnStore, { text, path, edit, level }: PreviewRequest): Preview {
   const { cards, invalid } = universe.load();
   const i = cards.findIndex((c) => c.rel === path);
   let open: Card | undefined = cards[i];
   if (open && edit) cards[i] = open = applyEdit(open, edit);
   const { changed, gone } = idProblems(cards, universe.knownIds(), invalid.map((p) => p.path));
-  const entries = ordered(cards);
+  const entries = ordered(cards), { bots } = listBots(universe), at = level && bots.find((b) => b.file === level.bot);
+  const isLost = (c: Card) => { const levels = levelsOf(bots.find((b) => b.file === c.level!.bot)?.fields ?? {}); return !levels || indexOfLevel(levels, c.level!.from) < 0; };
   return {
     entries: entries.length,
     tokens: entries.reduce((sum, c) => sum + tokens(render(c, cards)), 0),
     problems: [
       ...invalid.map((p) => ({ level: "error" as const, ...p })),
       ...changed, ...gone, ...lint(cards, universe.config()), ...lostNotes(universe),
+      ...entries.filter((c) => c.level && isLost(c)).map((c) => ({ level: "warning" as const, path: c.rel, message: `it waits for the level "${c.level!.from}", which is no longer there: it never triggers` })),
     ].sort((a, b) => Number(b.level === "error") - Number(a.level === "error")),
     conflicts: conflictsNow(universe, learnt),
-    ...(text.trim() ? simulate(text, cards) : { hits: [], total: 0 }),
+    ...(text.trim() ? simulate(text, cards, at && level ? atLevel(at, level.index) : undefined) : { hits: [], total: 0 }),
     ...(open && { open: { rendered: render(open, cards), tokens: tokens(render(open, cards)) } }),
   };
 }
@@ -188,7 +192,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
 
   const library = new Library(), onGit = new Library();
   const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo, library: config.library_repo }; };
-  const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), demos: DEMOS.map(({ id, name, about }) => ({ id, name, about })), separator: sep });
+  const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), demos: [...DEMOS, ...(dev ? [LEVELS_DEMO] : [])].map(({ id, name, about }) => ({ id, name, about })), separator: sep });
 
   const settings = async (): Promise<ToolSettings> => {
     const network: ToolSettings["network"] = { file: resolve(configFile), needsRestart: false, addresses: ownAddresses(), refused: [...refused] };
@@ -327,6 +331,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/folder": (b) => listFolder(b.path),
     "/api/world/create": (b) => fresh(createWorld(b.name, b.folder).root),
     "/api/world/demo": async (b) => {
+      if (dev && b.id === LEVELS_DEMO.id) return openLevelsDemo(undefined, b.renew === true ? (...all) => renewDemo(recent, ...all) : undefined);
       const { root, name } = demoNamed(b.id), isFirst = root === DEMOS[0]!.root; // only this one can be newer in the library
       if (b.renew === true) return renewDemo(recent, undefined, isFirst ? demo.root : root, name);
       if (isFirst) await demo.update();
@@ -518,7 +523,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
         addMissingLists(universe);
         recent.add(universe.root);
       }
-      const result: State = { ...state(universe), deleted: listDeleted(recent), deletedImages: folder.trash(), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe), debug: dev || config.debug, hasExampleChat: exampleChat(universe) !== undefined };
+      const result: State = { ...state(universe), deleted: listDeleted(recent), deletedImages: folder.trash(), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe), debug: dev || config.debug, experiments: dev, hasExampleChat: exampleChat(universe) !== undefined };
       return send(res, 200, backup ? { ...result, backup } : result);
     }
     if (path === "/api/library/small") {

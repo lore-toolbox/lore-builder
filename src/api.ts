@@ -82,6 +82,8 @@ export interface State {
   hasExampleChat: boolean;
   /** Whether to show the tools that help to find a problem. */
   debug: boolean;
+  /** Whether to show what is only a try: the program was started with --dev. */
+  experiments: boolean;
 }
 
 /** After a bot was saved: what became of its image in the library, or why it could not be made. */
@@ -140,7 +142,7 @@ export interface ToolSettings {
   };
 }
 
-export interface PreviewRequest { text: string; path?: string; edit?: Edit }
+export interface PreviewRequest { text: string; path?: string; edit?: Edit; /** Where the story is, for the cards that wait for a level of a bot. */ level?: { bot: string; index: number } }
 
 export interface Preview {
   problems: Problem[];

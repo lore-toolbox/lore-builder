@@ -8,7 +8,8 @@ import { NOTE } from "./bot-fields.js";
 import { listBots, ownCardOf } from "./bots.js";
 import { type Card, LoreError, tokens } from "./card.js";
 import { ordered, render } from "./export.js";
-import { simulate } from "./sim.js";
+import { greetingWithLevel, levelIn, levelsOf, noteWithLevels } from "./levels.js";
+import { levelSaid, type Reached, simulate } from "./sim.js";
 import type { Universe } from "./universe.js";
 
 export interface TryMessage { isUser: boolean; text: string }
@@ -28,11 +29,11 @@ const MAX_ROUNDS = 10;
 interface Found { card: Card; by: string }
 
 /** The cards that these messages trigger, in the order of the export, and those that are blocked. */
-function triggered(cards: Card[], own: string | undefined, lines: string[], count: number, depth: number, chain: boolean): { found: Found[]; blocked: Found[] } {
+function triggered(cards: Card[], own: string | undefined, lines: string[], count: number, depth: number, chain: boolean, reached: Reached): { found: Found[]; blocked: Found[] } {
   const all = new Map<string, Found>(), blocked = new Map<string, Found>();
   const look = (text: string, from?: string) => {
     const fresh: Card[] = [];
-    for (const hit of simulate(text, cards).hits) {
+    for (const hit of simulate(text, cards, reached).hits) {
       const card = cards.find((c) => c.rel === hit.path)!, by = from ? `${hit.keys.join(", ")}, in the text of ${from}` : hit.constant ? "always there" : hit.keys.join(", ");
       if (card.rel === own || all.has(card.rel) || card.meta.probability === 0 || Number(card.meta.minMessages ?? 0) > count) continue;
       if (!hit.triggered) { blocked.set(card.rel, blocked.get(card.rel) ?? { card, by }); continue; }
@@ -58,16 +59,19 @@ function prepare(universe: Universe, settings: AiSettings, request: TryRequest):
   const field = (key: string) => fill(String(bot.fields[key] ?? "").replace(/\r\n?/g, "\n"));
   // A character can bring its own main prompt, and put the usual one in it.
   const own = (key: string, usual: string) => (field(key) ? field(key).replace(/\{\{\s*original\s*\}\}/gi, () => fill(usual)).trim() : fill(usual));
-  const chat = request.messages.map((m) => ({ role: m.isUser ? "user" as const : "assistant" as const, text: fill(m.text) }));
+  const levels = levelsOf(bot.fields);
+  const chat = request.messages.map((m, i) => ({ role: m.isUser ? "user" as const : "assistant" as const, text: fill(levels && !i && !m.isUser ? greetingWithLevel(m.text, levels) : m.text) }));
   const lines = chat.map((m) => `${m.role === "user" ? you : char}: ${m.text}`), depth = Number.isInteger(request.depth) ? Math.max(0, request.depth!) : 2;
-  const { found, blocked } = triggered(cards, ownCardOf(universe, request.file), lines, chat.length, depth, request.chain === true);
+  const texts = chat.slice(depth ? -depth : chat.length).map((m) => m.text), now = levels && levels.list[levelIn(levels, chat.slice(-10).map((m) => m.text))]?.behavior;
+  const note = levels ? fill(noteWithLevels(String(bot.fields[NOTE] ?? "").replace(/\r\n?/g, "\n"), levels)) : field(NOTE);
+  const { found, blocked } = triggered(cards, ownCardOf(universe, request.file), lines, chat.length, depth, request.chain === true, levelSaid(bot, texts));
   const placeOf = (c: Card) => Number(c.sillytavern.position ?? 0), textOf = (c: Card) => fill(render(c, cards));
   const world = (isHere: (place: number) => boolean) => found.filter((f) => isHere(placeOf(f.card))).map((f) => textOf(f.card)).join("\n");
   const examples = field("mes_example").split(/<START>/i).map((e) => e.trim()).filter(Boolean).map((e) => `[Example Chat]\n${e}`);
   // SillyTavern sends each of these apart. Together, they also suit the models that only take one message of the system.
   const start = [own("system_prompt", MAIN), world((p) => p !== AFTER && p !== AT_DEPTH), fill(String(request.persona ?? "")), field("description"), field("personality"), field("scenario"),
     world((p) => p === AFTER), ...examples, "[Start a new Chat]"].filter(Boolean).join("\n\n");
-  const inside = [...(field(NOTE) ? [{ depth: DEPTH, text: field(NOTE) }] : []), ...found.filter((f) => placeOf(f.card) === AT_DEPTH).map((f) => ({ depth: Number(f.card.sillytavern.depth ?? DEPTH), text: textOf(f.card) }))];
+  const inside = [...(note ? [{ depth: DEPTH, text: note }] : []), ...(now ? [{ depth: DEPTH, text: fill(now) }] : []), ...found.filter((f) => placeOf(f.card) === AT_DEPTH).map((f) => ({ depth: Number(f.card.sillytavern.depth ?? DEPTH), text: textOf(f.card) }))];
   const messages: Message[] = [{ role: "system", content: start }];
   for (let i = 0; i <= chat.length; i++) {
     const notes = inside.filter((n) => Math.max(0, chat.length - n.depth) === i).map((n) => n.text);
