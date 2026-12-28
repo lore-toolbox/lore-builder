@@ -2,7 +2,7 @@
 
 Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [SillyTavern](https://github.com/SillyTavern/SillyTavern), in a page that runs on your own computer. Free and unofficial, not affiliated with either.
 
-**[Read the guide](https://vmorsiani.github.io/lore-builder/)** · **[Download](https://github.com/vmorsiani/lore-builder/releases/latest)** for Windows, Mac or Linux
+**[Try it in your browser](https://vmorsiani.github.io/lore-builder/demo/)** · **[Read the guide](https://vmorsiani.github.io/lore-builder/)** · **[Download](https://github.com/vmorsiani/lore-builder/releases/latest)** for Windows, Mac or Linux
 
 ![The editor: the tree of cards on the left, the open card in the middle, the simulator and the checks on the right](docs/images/tree.png)
 
@@ -41,9 +41,9 @@ Requires Node.js 22.2 or later.
     npx lore start       # opens the last world, or the start screen
     npm test
 
-The [technical reference](docs/reference.md) describes the files, the settings and the command line. The guide is in `docs/`, and GitHub publishes it at every push: a change in the tool and its page of the guide go together. [ROADMAP.md](ROADMAP.md) says what comes next.
+The [technical reference](docs/reference.md) describes the files, the settings and the command line. The guide is in `docs/`. GitHub publishes it at every push to main, with the online demo: a change in the tool and its page of the guide go together. [ROADMAP.md](ROADMAP.md) says what comes next.
 
-TypeScript without a framework or a bundler. `src/core` holds the logic shared by the command line (`src/cli.ts`) and the local server (`src/server.ts`); `src/web/app.ts` is the page.
+TypeScript without a framework or a bundler. `src/core` holds the logic shared by the command line (`src/cli.ts`) and the local server (`src/server.ts`); `src/web/app.ts` is the page. The online demo is the same program, all in the browser: `online/` has stand-ins for the modules of Node, and `npm run online-demo` makes it in `release/online-demo`.
 
 To give people a newer demo world without a new version of the tool, raise `demo_version` in `demo/world.yaml`, then run `node scripts/publish-demo.mjs <repo of the library> --yes`.
 

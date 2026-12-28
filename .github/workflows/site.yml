@@ -1,0 +1,58 @@
+# Publishes the guide, and the online demo in its folder demo, at every push to main.
+# If something fails, the site stays as it was.
+name: Site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm ci
+      - run: npm test
+      - uses: actions/configure-pages@v6
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./docs
+          destination: ./_site
+      - run: sudo chown -R "$USER" _site
+      - run: npx tsc && node scripts/online-demo.mjs _site/demo
+      - name: Open the demo as a visitor would
+        run: |
+          mkdir www && ln -s "$PWD/_site" www/lore-builder
+          python3 -m http.server 4795 --directory www > /dev/null 2>&1 &
+          sleep 2
+          google-chrome --headless --no-sandbox --virtual-time-budget=20000 --dump-dom http://localhost:4795/lore-builder/demo/ > page.html
+          grep -q "tokens injected" page.html
+          grep -q "The Drowned Bell" page.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: site
