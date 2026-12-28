@@ -1011,7 +1011,7 @@ function renderEditor() {
   renderMentions();
 }
 
-// --- Levels of a story, a try that is only shown with --dev ---
+// --- Levels of a story, an experimental feature ---
 
 /** Each level of each bot, as a choice. */
 const levelChoices = () => (!state.experiments ? [] : state.bots.flatMap((b) => {
@@ -1019,21 +1019,26 @@ const levelChoices = () => (!state.experiments ? [] : state.bots.flatMap((b) => 
   return levels ? levels.list.map((l, index) => ({ bot: b.file, index, from: l.name, label: `${b.name}: ${levels.label}, ${l.name}` })) : [];
 }));
 
+/** Where the levels are used but not shown, so that nobody is surprised by an export. */
+const levelsAreHidden = (text: string) => h("p", { className: "hint" }, text, " Levels are an experimental feature, which is turned off. ",
+  state.ai.canSetUp && h("button", { type: "button", onclick: () => void attempt(() => openSettings("Experimental")) }, "Turn it on…"));
+
 function levelField(card: CardView): HTMLElement | false {
   const now = value(card, "level") as { bot: string; from: string } | null | undefined, choices = levelChoices();
-  if (!state.experiments || (!choices.length && !now)) return false;
+  if (!state.experiments) return now ? levelsAreHidden(`This card waits for the level “${now.from}” of a story, also in the exports.`) : false;
+  if (!choices.length && !now) return false;
   const at = choices.findIndex((c) => c.bot === now?.bot && same(c.from.toLowerCase(), now.from.trim().toLowerCase()));
   const select = h("select", {}, h("option", { value: "" }, "Always"), now ? at < 0 && h("option", { value: "lost" }, `${now.from}, which is no longer there`) : false,
     ...choices.map((c, i) => h("option", { value: String(i) }, `From ${c.label}`)));
   select.value = at >= 0 ? String(at) : now ? "lost" : "";
   select.onchange = () => { if (select.value !== "lost") { const c = choices[Number(select.value)]; change(current(card), "level", select.value && c ? { bot: c.bot, from: c.from } : null); } };
-  return h("div", { className: "field" }, field("When in the story (a try)", select),
+  return h("div", { className: "field" }, field("When in the story (experimental)", select),
     h("p", { className: "hint" }, "SillyTavern then only sends this card once the last reply of the bot says this level, or a later one. It is not in the list of the card that contains it either. On JanitorAI, it is off."));
 }
 
 /** The levels of a bot: a simple list. */
 function levelsField(file: string): HTMLElement | false {
-  if (!state.experiments) return false;
+  if (!state.experiments) return levelsOf(botAt(file)!.fields) ? levelsAreHidden("This bot has levels. It keeps them, and so do its exports and its image in the library.") : false;
   const bot = botAt(file)!, saved = botValue(bot, LEVELS) as { label?: string; list?: Level[] } | "" | undefined;
   let list: Level[] = (saved ? saved.list ?? [] : []).map((l) => ({ ...l }));
   const label = h("input", { value: (saved && saved.label) || "Bond" }), rows = h("div", { className: "levels" });
@@ -1050,7 +1055,7 @@ function levelsField(file: string): HTMLElement | false {
       h("button", { type: "button", title: "Remove this level", ariaLabel: `Remove level ${i + 1}`, onclick: () => { list = list.filter((_, j) => j !== i); keep(); draw(); } }, "✕"));
   }));
   draw();
-  return h("details", { open: list.length > 0 }, h("summary", {}, "Levels of the story (a try, shown with --dev)"),
+  return h("details", { open: list.length > 0 }, h("summary", {}, "Levels of the story (experimental)"),
     h("div", { className: "form" }, h("p", { className: "hint" }, "The bot ends each reply with a line such as [Bond: Friends], and goes up one level at a time. In a card, you can then choose from which level it comes up. The export to SillyTavern does the rest."),
       field("Label of the line", label), rows,
       h("div", {}, h("button", { type: "button", onclick: () => { list = [...list, { name: "" }]; keep(); draw(); [...rows.querySelectorAll<HTMLInputElement>(".row")].at(-1)?.querySelector("input")?.focus(); } }, "+ Level"))));
@@ -4447,7 +4452,7 @@ const listed = (names: string[], and = "and") => names.length < 2 ? names.join()
 // --- Settings of the tool ---
 
 /** The sections of the page, in order. To add one, add its name here with what it shows. */
-const SETTINGS: Record<string, (settings: ToolSettings) => Child[]> = { AI: aiSettings, Cards: cardSettings, Git: gitSettings, Network: networkSettings, Updates: updateSettings, Debugging: debugSettings };
+const SETTINGS: Record<string, (settings: ToolSettings) => Child[]> = { AI: aiSettings, Cards: cardSettings, Git: gitSettings, Network: networkSettings, Updates: updateSettings, Experimental: experimentalSettings, Debugging: debugSettings };
 
 async function openSettings(section = Object.keys(SETTINGS)[0]!) {
   let settings: ToolSettings;
@@ -4464,6 +4469,7 @@ function closeSettings() {
   $("settings").replaceChildren();
   if (libraryOpen) void attempt(loadLibrary); // it may have a repo now
   if (worldOpen()) void attempt(async () => { await refresh(); renderEditor(); }); // AI may be ready now
+  else if (!libraryOpen) void attempt(showHome); // there may be another demo
 }
 
 function showSettings(settings: ToolSettings, section: string) {
@@ -4575,6 +4581,20 @@ function updateSettings(settings: ToolSettings): Child[] {
   ], async () => {
     Object.assign(settings, await api<ToolSettings>("tool/updates", { isOn: box.checked }));
     if (!box.checked) $("new-version").hidden = true;
+    return "Saved.";
+  }).form];
+}
+
+function experimentalSettings(settings: ToolSettings): Child[] {
+  const { isOn, isForced } = settings.experimental, box = h("input", { type: "checkbox", checked: isOn });
+  return [settingsForm([
+    h("label", { className: "checkbox" }, box, "Show the experimental features"),
+    h("p", { className: "hint" }, "They work, but they may still change. Tell us what you think of them ", h("a", { href: "https://github.com/vmorsiani/lore-builder/issues", target: "_blank", rel: "noreferrer" }, "on GitHub"), "."),
+    h("p", {}, h("strong", {}, "Levels of a story"), ": a bot goes from stranger to friend, and a card only comes up from the level that you choose. It is for SillyTavern. You find it in the form of a bot, then in its cards. To see one at work: Try a demo…, on the start screen, Brackenhold with levels."),
+    h("p", { className: "hint" }, "If you turn this off, nothing is lost: a bot that has levels keeps them, and so do its exports. A secret never comes out too early because of it."),
+    isForced && h("p", { className: "hint" }, "They are shown now in any case: Lore Builder was started with --experimental."),
+  ], async () => {
+    Object.assign(settings, await api<ToolSettings>("tool/experimental", { isOn: box.checked }));
     return "Saved.";
   }).form];
 }

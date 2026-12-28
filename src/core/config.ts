@@ -26,11 +26,13 @@ export interface Config {
   git_email: string;
   /** Shows what helps to find a problem, such as the export of the proposals. */
   debug: boolean;
+  /** Shows the features that are still a try, such as the levels of a story. */
+  experimental: boolean;
   /** Asks GitHub at the start, at most once a day, whether there is a new version. */
   check_updates: boolean;
 }
 
-export const DEFAULTS: Config = { max_tokens: Universe.defaultMaxTokens, listen: false, address: "0.0.0.0", port: 4545, whitelist: [], hosts: [], git_repo: "", library_repo: "", git_name: "", git_email: "", debug: false, check_updates: true };
+export const DEFAULTS: Config = { max_tokens: Universe.defaultMaxTokens, listen: false, address: "0.0.0.0", port: 4545, whitelist: [], hosts: [], git_repo: "", library_repo: "", git_name: "", git_email: "", debug: false, experimental: false, check_updates: true };
 
 export const TEMPLATE = `# The settings of Lore Builder. Start it again after a change.
 
@@ -76,6 +78,9 @@ git_email:
 # true: show the tools that help to find a problem, such as the export of the proposals of AI.
 debug: ${DEFAULTS.debug}
 
+# true: show the experimental features, which may still change.
+experimental: ${DEFAULTS.experimental}
+
 # true: at the start, at most once a day, ask GitHub for the number of the latest version. Nothing about you or your worlds is sent.
 check_updates: ${DEFAULTS.check_updates}
 `;
@@ -118,6 +123,7 @@ export function parseConfig(text: string): { config: Config; warnings: string[] 
   if (typeof config.listen !== "boolean") throw new LoreError("listen must be true or false");
   if (typeof config.check_updates !== "boolean") throw new LoreError("check_updates must be true or false");
   if (typeof config.debug !== "boolean") throw new LoreError("debug must be true or false");
+  if (typeof config.experimental !== "boolean") throw new LoreError("experimental must be true or false");
   if (typeof config.address !== "string" || !isIP(config.address)) throw new LoreError("address must be an IP address of this computer, or 0.0.0.0");
   if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) throw new LoreError("port must be a number from 1 to 65535");
   for (const key of ["whitelist", "hosts"] as const) {

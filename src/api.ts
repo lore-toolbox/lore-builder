@@ -86,7 +86,7 @@ export interface State {
   hasExampleChat: boolean;
   /** Whether to show the tools that help to find a problem. */
   debug: boolean;
-  /** Whether to show what is only a try: the program was started with --dev. */
+  /** Whether to show the experimental features. */
   experiments: boolean;
 }
 
@@ -142,6 +142,8 @@ export interface ToolSettings {
   cards: { maxTokens: number };
   /** `isForced`: on until the program ends, because it was started with --dev. */
   debug: { isOn: boolean; isForced: boolean };
+  /** The same, with --experimental. */
+  experimental: { isOn: boolean; isForced: boolean };
   /** Whether it looks for a new version by itself. */
   updates: { isOn: boolean };
   /** `fallback`: the name and email of git. */

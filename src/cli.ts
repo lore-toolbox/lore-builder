@@ -22,7 +22,8 @@ const HELP = `lore - manage a JanitorAI lorebook as files
 
   lore start  [<world>] [--port 4545] [--no-open]   open the editor in the browser
               [--config config.yaml]              its settings, instead of ~/.lore-builder/config.yaml
-              [--dev]                             show the debugging tools, and what is only a try
+              [--dev]                             show the debugging tools
+              [--experimental]                    show the experimental features, for this time
   lore check  <world>                               consistency checks
   lore build  <world> [--accept-ids]                cards -> dist/lorebook.json
   lore build  <world> --for sillytavern [--chain]   cards -> dist/sillytavern/
@@ -62,6 +63,7 @@ function main(): number {
       config: { type: "string" },
       "no-open": { type: "boolean", default: false },
       dev: { type: "boolean", default: false },
+      experimental: { type: "boolean", default: false },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -82,7 +84,7 @@ function main(): number {
       for (const w of warnings) console.log(`warning ${configFile}: ${w}`);
       const port = values.port === undefined ? config.port : Number(values.port);
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new LoreError(`Invalid port: ${values.port}`);
-      start(dir === undefined ? undefined : open(dir), config, port, !values["no-open"], { configFile, dev: values.dev });
+      start(dir === undefined ? undefined : open(dir), config, port, !values["no-open"], { configFile, dev: values.dev, experimental: values.experimental });
       return 0;
     }
     case "check": {

@@ -163,7 +163,7 @@ The first worlds used to have areas (`areas/<name>/_index.md`) with places (`poi
 
 They are in the folder `.lore-builder` of your home folder, which is hidden on most systems. **Open folder** in the settings shows it.
 
-- `config.yaml`: the limit of tokens, the network, the git repo of the worlds (`git_repo`) and of the library (`library_repo`), and who signs what is published (`git_name`, `git_email`), the debugging tools (`debug`), and the look for a new version at the start, at most once a day (`check_updates`, on at first). You can edit it by hand, and start Lore Builder again.
+- `config.yaml`: the limit of tokens, the network, the git repo of the worlds (`git_repo`) and of the library (`library_repo`), and who signs what is published (`git_name`, `git_email`), the debugging tools (`debug`), the [experimental features](#experimental-features) (`experimental`), and the look for a new version at the start, at most once a day (`check_updates`, on at first). You can edit it by hand, and start Lore Builder again.
 - `ai.json`: the provider, the model and the API key, readable. Keep it to yourself.
 - `recent.json`, `git.json`, `library.json` and `repos/`: the worlds opened lately, what was published where, and the image of each bot in the library.
 - `libraries.json`: the libraries of other people in your list.
@@ -173,6 +173,22 @@ They are in the folder `.lore-builder` of your home folder, which is hidden on m
 In the git repo of the library, each image is in a folder of the same name, `<world> - <bot>/<world> - <bot>.png`, or only the name of the bot if it has no world, with a `README.md` next to it, and one at the root for all of them. `library.json` lists the images: for each one, its path, the id of its content in git, its size, what it holds, when it was added and last updated, and its small picture, `thumbnails/<id>.jpg`. Anyone can read a library with it, one file at a time. If the repo has another file with this name, Lore Builder leaves it alone, and makes no list. A README made by Lore Builder ends with a comment that holds a checksum: if someone changes the file, it no longer matches, and Lore Builder leaves the file alone. The page of a world works the same way in the repo of the world.
 
 Until version 0.2, `config.yaml` was next to the start script. If you changed it, copy it next to the new one before you start it: Lore Builder brings it over, once.
+
+### Experimental features
+
+*From version 0.7.* They work, but they may still change. To see them, open **File**, **Settings…**, **Experimental**, tick **Show the experimental features**, and save. `--experimental` shows them for one time. `--dev` does not: it is only for the debugging tools. Tell us what you think in [an issue](https://github.com/vmorsiani/lore-builder/issues).
+
+**Levels of a story**, for SillyTavern. A bot goes from stranger to friend, and tells its secret only then:
+
+1. In the form of the bot, open **Levels of the story**, and add them in order, such as Strangers, Regular, Friends. For each one, say what leads to it.
+2. In the card of the secret, choose from which level it comes up, in **When in the story**.
+3. Use **Export bot…**, and import the image in SillyTavern, with its lorebook.
+
+The bot then ends each reply with a line such as `[Bond: Friends]`, and SillyTavern reads the last one. It depends on the model: a small one can forget the line, or go too fast. You can correct the line yourself, by editing the reply. On JanitorAI, a card that waits for a level is off.
+
+**Brackenhold with levels**, in **Try a demo…**, shows one at work.
+
+If you turn the experimental features off, nothing is lost. The bot keeps its levels, its card still waits, and the exports stay the same: only the fields are hidden, and the page says so.
 
 ### Network
 
@@ -193,6 +209,7 @@ The same tool, without the page. `<world>` is the folder that contains `world.ya
 
     npx lore start  [<world>] [--port 4545] [--no-open]   # opens the editor
     npx lore start  --dev                         # the same, with the debugging tools
+    npx lore start  --experimental                # the same, with the experimental features
     npx lore check  <world>                       # consistency checks
     npx lore build  <world>                       # cards -> dist/lorebook.json
     npx lore build  <world> --for sillytavern     # cards -> dist/sillytavern/

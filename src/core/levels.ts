@@ -1,5 +1,5 @@
 /**
- * The levels of a story, such as Strangers, Friends, Close. An experiment, only shown with --dev.
+ * The levels of a story, such as Strangers, Friends, Close. An experimental feature: without it the page hides them, and the exports stay the same.
  * The bot ends each reply with a line such as [Bond: Friends], and the lorebook only lets a card in from a level up.
  * Also used by the page. What SillyTavern does with these keys is in its public/scripts/world-info.js (version 1.20.1).
  */

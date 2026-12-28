@@ -175,9 +175,9 @@ function refuse(req: IncomingMessage, res: ServerResponse, message: string) {
 }
 
 /** Where the settings of the tool are. */
-export interface Files { configFile: string; ai?: AiStore; publisher?: Publisher; folder?: LibraryFolder; libraries?: LibraryList; remote?: RemoteLibraries; demo?: DemoSource; learnt?: LearnStore; updates?: Updates; /** Shows the debugging tools, whatever the settings say. */ dev?: boolean; /** Ends the program, when another copy takes its place. */ quit?: () => void }
+export interface Files { configFile: string; ai?: AiStore; publisher?: Publisher; folder?: LibraryFolder; libraries?: LibraryList; remote?: RemoteLibraries; demo?: DemoSource; learnt?: LearnStore; updates?: Updates; /** Shows the debugging tools, whatever the settings say. */ dev?: boolean; /** Shows the experimental features, whatever the settings say. */ experimental?: boolean; /** Ends the program, when another copy takes its place. */ quit?: () => void }
 
-export function createLoreServer(recent = new RecentWorlds(), startConfig: Config = DEFAULTS, { configFile, ai = new AiStore(), publisher = new Publisher(), folder = new LibraryFolder(), libraries = new LibraryList(), remote = new RemoteLibraries(), demo = new DemoSource(remote, OFFICIAL.link), learnt = new LearnStore(), updates = new Updates(), dev = false, quit }: Files = { configFile: "config.yaml" }) {
+export function createLoreServer(recent = new RecentWorlds(), startConfig: Config = DEFAULTS, { configFile, ai = new AiStore(), publisher = new Publisher(), folder = new LibraryFolder(), libraries = new LibraryList(), remote = new RemoteLibraries(), demo = new DemoSource(remote, OFFICIAL.link), learnt = new LearnStore(), updates = new Updates(), dev = false, experimental = false, quit }: Files = { configFile: "config.yaml" }) {
   const config = { ...startConfig };
   Universe.defaultMaxTokens = config.max_tokens;
   const useSigner = () => { publisher.signer = { name: config.git_name, email: config.git_email }; };
@@ -196,7 +196,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
 
   const library = new Library(), onGit = new Library();
   const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo, library: config.library_repo }; };
-  const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), demos: [...DEMOS, ...(dev ? [LEVELS_DEMO] : [])].map(({ id, name, about }) => ({ id, name, about })), separator: sep });
+  const isExperimental = () => experimental || config.experimental;
+  const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), demos: [...DEMOS, ...(isExperimental() && existsSync(LEVELS_DEMO.root) ? [LEVELS_DEMO] : [])].map(({ id, name, about }) => ({ id, name, about })), separator: sep });
 
   const settings = async (): Promise<ToolSettings> => {
     const network: ToolSettings["network"] = { file: resolve(configFile), needsRestart: false, addresses: ownAddresses(), refused: [...refused] };
@@ -204,7 +205,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       network.saved = existsSync(configFile) ? parseConfig(readFileSync(configFile, "utf8")).config : config;
       network.needsRestart = !sameValue(network.saved, config);
     } catch (e) { network.error = (e as Error).message; }
-    return { ai: ai.view(), cards: { maxTokens: config.max_tokens }, debug: { isOn: config.debug, isForced: dev }, updates: { isOn: config.check_updates }, git: { repo: config.git_repo, library: config.library_repo, signer: publisher.signer, fallback: await publisher.gitSigner() }, network };
+    return { ai: ai.view(), cards: { maxTokens: config.max_tokens }, debug: { isOn: config.debug, isForced: dev }, experimental: { isOn: config.experimental, isForced: experimental }, updates: { isOn: config.check_updates }, git: { repo: config.git_repo, library: config.library_repo, signer: publisher.signer, fallback: await publisher.gitSigner() }, network };
   };
   /** Only from this computer: another device must not read or change the settings of the tool, nor choose where the key goes. */
   const ownActions: Record<string, (b: any, signal: AbortSignal) => unknown> = {
@@ -227,6 +228,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/tool/updates/today": async (): Promise<NewVersion> => ({ found: config.check_updates ? await updates.today(version) : undefined }),
     "/api/tool/updates/close": ({ latest }) => { updates.close(latest); return {}; },
     "/api/tool/debug": ({ isOn }) => { config.debug = saveConfig(configFile, { debug: isOn }).debug; return settings(); },
+    "/api/tool/experimental": ({ isOn }) => { config.experimental = saveConfig(configFile, { experimental: isOn }).experimental; return settings(); },
     // What is not given stays as it is.
     "/api/tool/git": ({ repo, library, name, email }) => {
       const { git_repo, library_repo, git_name, git_email } = saveConfig(configFile, { git_repo: repo, library_repo: library, git_name: name, git_email: email });
@@ -352,7 +354,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/folder": (b) => listFolder(b.path),
     "/api/world/create": (b) => fresh(createWorld(b.name, b.folder).root),
     "/api/world/demo": async (b) => {
-      if (dev && b.id === LEVELS_DEMO.id) return openLevelsDemo(undefined, b.renew === true ? (...all) => renewDemo(recent, ...all) : undefined);
+      if (isExperimental() && b.id === LEVELS_DEMO.id) return openLevelsDemo(undefined, b.renew === true ? (...all) => renewDemo(recent, ...all) : undefined);
       const { root, name } = demoNamed(b.id), isFirst = root === DEMOS[0]!.root; // only this one can be newer in the library
       if (b.renew === true) return renewDemo(recent, undefined, isFirst ? demo.root : root, name);
       if (isFirst) await demo.update();
@@ -545,7 +547,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
         addMissingLists(universe);
         recent.add(universe.root);
       }
-      const result: State = { ...state(universe), deleted: listDeleted(recent), deletedImages: folder.trash(), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe), debug: dev || config.debug, experiments: dev, hasExampleChat: exampleChat(universe) !== undefined };
+      const result: State = { ...state(universe), deleted: listDeleted(recent), deletedImages: folder.trash(), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe), debug: dev || config.debug, experiments: isExperimental(), hasExampleChat: exampleChat(universe) !== undefined };
       return send(res, 200, backup ? { ...result, backup } : result);
     }
     if (path === "/api/library/small") {

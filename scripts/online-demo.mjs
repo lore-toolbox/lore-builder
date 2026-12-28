@@ -16,7 +16,7 @@ for (const f of shims) put(f, f.replace("online/", ""));
 put("web/style.css", "style.css");
 put("node_modules/yaml/LICENSE", "yaml/LICENSE");
 
-// Without the demo that is only for --dev.
+// Without the demo of the experimental features.
 const demo = [...list("demo"), ...list("demos")].filter((f) => !/^demos?\/(.*\/)?(dist\/|\.)/.test(f) && !f.startsWith("demos/brackenhold-levels/")), isImage = (f) => f.endsWith(".png"), images = [...demo.filter(isImage), "web/no-image.png"];
 images.forEach((f) => put(f));
 const texts = Object.fromEntries([...demo.filter((f) => !isImage(f)), "package.json"].map((f) => [f, readFileSync(join(ROOT, f), "utf8")]));

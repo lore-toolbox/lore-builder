@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { State, ToolSettings } from "../api.js";
+import type { Home, State, ToolSettings } from "../api.js";
 import { type AiSettings, aiContext, AiStore, complete, suggestText } from "../core/ai.js";
 import { botAiContext, suggestBotText } from "../core/bot-ai.js";
 import { DEFAULTS } from "../core/config.js";
@@ -58,7 +58,7 @@ test("the key never goes back to the page, nor to another provider", async () =>
 
 test("the settings can only be changed from this computer", async () => {
   for (const headers of [{ "X-Forwarded-For": "203.0.113.7" }, { "CF-Connecting-IP": "203.0.113.7" }]) {
-    for (const path of ["tool/settings", "tool/ai", "tool/ai/test", "tool/ai/models", "tool/cards", "tool/debug", "tool/git", "tool/folder", "tool/network"]) assert.equal((await post(path, {}, headers)).status, 403, path);
+    for (const path of ["tool/settings", "tool/ai", "tool/ai/test", "tool/ai/models", "tool/cards", "tool/debug", "tool/experimental", "tool/git", "tool/folder", "tool/network"]) assert.equal((await post(path, {}, headers)).status, 403, path);
   }
   assert.equal(store.read().key, KEY);
   const { network } = (await (await post("tool/network", { listen: true, whitelist: ["192.168.1.20"] })).json()) as ToolSettings;
@@ -74,6 +74,14 @@ test("the settings can only be changed from this computer", async () => {
   assert.equal(await isShown(), false);
   assert.deepEqual(((await (await post("tool/debug", { isOn: true })).json()) as ToolSettings).debug, { isOn: true, isForced: false });
   assert.equal(await isShown(), true);
+  // The experimental features are another choice, which adds a demo.
+  const experiments = async () => [((await (await fetch(`${base}/api/state`, { headers: world })).json()) as State).experiments, ((await (await fetch(`${base}/api/home`)).json()) as Home).demos.length];
+  assert.deepEqual(await experiments(), [false, 2]);
+  assert.equal((await post("world/demo", { id: "brackenhold-levels" })).status, 400);
+  assert.deepEqual(((await (await post("tool/experimental", { isOn: true })).json()) as ToolSettings).experimental, { isOn: true, isForced: false });
+  assert.deepEqual(await experiments(), [true, 3]);
+  await post("tool/experimental", { isOn: false });
+  assert.deepEqual(await experiments(), [false, 2]);
   // What is not given stays.
   const signer = { name: "Odile Marsh", email: "odile@example.invalid" };
   await post("tool/git", { repo: "https://github.com/a/b" });
