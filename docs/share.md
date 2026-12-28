@@ -11,7 +11,7 @@ menus: true
 
 Someone gave you the address of a world on GitHub, such as `https://github.com/name/repo`:
 
-1. On the start screen, or in the **Library** menu, choose **Get a world from a link**.
+1. On the start screen, choose **Import…**, then **A link**. When a world is open, it is **Get a world from a link…**, in the **Library** menu.
 2. Paste the address, and click **Get it**.
 
 ![The window to get a world from a link](images/get-world.png)

@@ -18,7 +18,7 @@ The guide, with pictures: https://vmorsiani.github.io/lore-builder/
              or run ./start.sh in a terminal.
 
 3. Lore Builder opens in your browser. The first time, click "Create new
-   world", or "Load the demo world" to look around first. Keep the small
+   world", or "Try a demo" to look around first. Keep the small
    window open while you work, and close it when you are done.
 
 To bring a lorebook from SillyTavern: export it there, and drop its JSON file on

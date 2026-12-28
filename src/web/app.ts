@@ -1876,7 +1876,9 @@ async function createWorldCard() {
 
 // --- Worlds ---
 
-const openInPage = (root: string) => location.assign(`./?world=${encodeURIComponent(root)}`);
+/** What to import in a world that was just made for it. */
+type FirstImport = "janitor" | "notes";
+const openInPage = (root: string, first?: FirstImport) => location.assign(`./?world=${encodeURIComponent(root)}${first ? `&import=${first}` : ""}`);
 const editedOn = (w: WorldInfo) => `edited ${new Date(w.lastEdited).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
 
 /** A dialog that stays open, with its error, until the action works or the user cancels. */
@@ -1922,7 +1924,7 @@ function folderPicker(worlds: boolean, choose: (path: string) => void) {
   return { element: h("div", { className: "picker" }, here, list), show };
 }
 
-async function newWorld() {
+async function newWorld(first?: FirstImport) {
   const home = await api<Home>("home");
   const name = h("input", { required: true, autofocus: true });
   // The end of the path follows the name, until the user writes another one.
@@ -1946,10 +1948,11 @@ async function newWorld() {
     if (!picker.element.hidden) await picker.show(folder.value);
   }) }, "Browse…");
   await askUntilDone("Create new world", "Create", [
+    first && h("p", {}, first === "notes" ? "Your notes go in a world of their own. You choose them right after." : "Your lorebook goes in a world of its own. You bring its JSON right after."),
     field("World name", name),
     h("div", { className: "field" }, h("span", {}, "Target folder"), h("div", { className: "with-button" }, folder, browse)),
     picker.element,
-  ], async () => openInPage((await api<{ root: string }>("world/create", { name: name.value, folder: folder.value })).root));
+  ], async () => openInPage((await api<{ root: string }>("world/create", { name: name.value, folder: folder.value })).root, first));
 }
 
 /** From the start screen. The copy is then a world like any other. */
@@ -2597,9 +2600,15 @@ const base64Of = (file: Blob) => new Promise<string>((done, fail) => {
 /** The most that can be sent to the server, once written in base64. */
 const MAX_FILE = 14_000_000;
 
-async function importImage() {
+/** Asks the browser for the file of a character, or of a lorebook. */
+function pickCharacter() {
   const input = h("input", { type: "file", accept: ".png,.json,image/png,application/json", hidden: true });
-  input.onchange = () => void attempt(async () => { const file = input.files?.[0]; if (file) await importCharacter(file); });
+  input.onchange = () => void attempt(async () => { const file = input.files?.[0]; input.value = ""; if (file) await importCharacter(file); });
+  return input;
+}
+
+async function importImage() {
+  const input = pickCharacter();
   await ask("Import from an image", "Close",
     h("p", {}, "Choose the PNG of a character: one that Lore Builder or SillyTavern exported, or that you got from someone. A lorebook of SillyTavern (World Info, a JSON file) works too. Nothing is added before you see what is inside."),
     h("p", { className: "hint" }, "You can also drop the file anywhere on this page. It must be the original file: many sites and chat apps remove what is hidden in an image."),
@@ -2950,7 +2959,7 @@ function renderFileMenu({ recent, deleted, deletedImages }: Pick<Home, "recent" 
   const removed = deleted.length + deletedImages.length;
   const others = recent.filter((w) => w.root !== state.root);
   $("file-menu").replaceChildren(
-    menuItem("New world…", newWorld), menuItem("Open world…", openWorld),
+    menuItem("New world…", () => newWorld()), menuItem("Open world…", openWorld),
     ...(others.length ? submenu("Recent worlds", ...others.map((w) => menuItem(w.name, () => openInPage(w.root), folderNote(w, recent)))) : []),
     ...(worldOpen() ? [menuItem("Close current world", closeWorld)] : []),
     h("hr"),
@@ -3057,28 +3066,52 @@ async function lookForNewVersion() {
 
 const worldOpen = () => state.root !== "";
 
+/** A window with one button for each way to go on. */
+async function chooseWay(title: string, about: string, ways: { label: string; note: string; go: () => unknown }[]) {
+  await choose(title, [{ label: "Close", value: undefined }], h("p", {}, about),
+    h("div", { className: "ways" }, ...ways.map(({ label, note, go }, i) =>
+      h("button", { type: "button", className: "recent", autofocus: i === 0, onclick: () => { dismiss(); void attempt(async () => { await go(); }); } }, label, h("small", {}, note)))));
+}
+
+/** From the start screen. What needs a world first makes one, then goes on there. */
+function chooseImport() {
+  const image = pickCharacter();
+  return chooseWay("Import", "Where does it come from? You see what is inside before anything is added.", [
+    { label: "A link", note: "A world, or a library of images, that someone published on GitHub.", go: getWorld },
+    { label: "An image", note: "The PNG of a character, often with its world inside. It must be the original file.", go: () => image.click() },
+    { label: "A lorebook of SillyTavern", note: "The JSON file of a World Info.", go: () => image.click() },
+    { label: "A lorebook of JanitorAI", note: "Its JSON. You first give a name to the new world.", go: () => newWorld("janitor") },
+    { label: "Notes", note: "A vault of Obsidian, or any Markdown files. You first give a name to the new world.", go: () => newWorld("notes") },
+  ]);
+}
+
+const chooseDemo = (demos: Home["demos"]) => chooseWay("Try a demo", "You get your own copy, in your folder of worlds: change anything.",
+  demos.map(({ id, name, about }) => ({ label: name, note: `${about.charAt(0).toUpperCase()}${about.slice(1)}.`, go: () => loadDemo(id) })));
+
+/** The others are a click away, so that the start screen needs no scrolling. */
+const SHOWN_WORLDS = 3;
+
 async function showHome() {
   document.body.classList.add("no-world");
   document.title = "Lore Builder";
-  const { recent, deleted, deletedImages, images, demos: [demo, ...otherDemos] } = await api<Home>("home");
-  $("home").replaceChildren(
+  const { recent, deleted, deletedImages, images, demos } = await api<Home>("home");
+  const world = (w: WorldInfo) => h("button", { className: "recent", title: w.root, onclick: () => openInPage(w.root) }, w.name, h("small", {}, `${editedOn(w)} · ${w.root}`));
+  $("home").replaceChildren(...[
     h("h2", {}, "Lore Builder"),
     h("p", {}, "Write your lorebook card by card, for JanitorAI or SillyTavern. Your worlds stay in folders on your computer."),
-    h("button", { className: "primary big", onclick: () => void attempt(newWorld) }, "Create new world"),
+    h("button", { className: "primary big", onclick: () => void attempt(() => newWorld()) }, "Create new world"),
     h("button", { className: "big", onclick: () => void attempt(openWorld) }, "Open existing world"),
-    h("button", { className: "big", onclick: () => void attempt(getWorld) }, "Get a world from a link",
-      h("small", {}, "One that someone published on GitHub.")),
-    h("button", { className: "big", onclick: () => void attempt(importImage) }, "Import from an image",
-      h("small", {}, "The PNG of a character, or a lorebook of SillyTavern (JSON).")),
+    h("button", { className: "big", onclick: () => void attempt(chooseImport) }, "Import…",
+      h("small", {}, "From a link, an image, a lorebook, or your notes.")),
     ...(images ? [h("button", { className: "big", onclick: () => void attempt(openMyLibrary) }, "Open my library",
       h("small", {}, `${countOf(images, "image")} on this computer, each with what it holds.`))] : []),
-    h("button", { className: "big", onclick: () => void attempt(() => loadDemo(demo!.id)) }, "Load the demo world",
-      h("small", {}, `${demo!.name}, ${demo!.about}. You get your own copy: try anything.`)),
-    ...otherDemos.map((d) => h("button", { className: "recent", onclick: () => void attempt(() => loadDemo(d.id)) }, `Or try ${d.name}`, h("small", {}, `${d.about.charAt(0).toUpperCase()}${d.about.slice(1)}.`))),
+    h("button", { className: "big", onclick: () => void attempt(() => chooseDemo(demos)) }, "Try a demo…",
+      h("small", {}, "A small finished world, to look around.")),
     ...(recent.length ? [h("h3", {}, "Recent worlds")] : []),
-    ...recent.map((w) => h("button", { className: "recent", onclick: () => openInPage(w.root) }, w.name,
-      h("small", {}, `${editedOn(w)} · ${w.root}`))),
-    ...(deleted.length + deletedImages.length ? [h("button", { onclick: () => void attempt(worldTrash) }, `Trash can (${deleted.length + deletedImages.length})`)] : []));
+    ...recent.slice(0, SHOWN_WORLDS).map(world),
+    recent.length > SHOWN_WORLDS && h("details", {}, h("summary", {}, `${recent.length - SHOWN_WORLDS} more`), ...recent.slice(SHOWN_WORLDS).map(world)),
+    ...(deleted.length + deletedImages.length ? [h("button", { onclick: () => void attempt(worldTrash) }, `Trash can (${deleted.length + deletedImages.length})`)] : []),
+  ].filter((e) => e !== false));
   $("home").hidden = false;
 }
 
@@ -4621,6 +4654,8 @@ async function openPage() {
   libraryOpen = placeInAddress().view === "library"; // before the address is written again
   document.body.classList.toggle("in-library", libraryOpen);
   state = await api<State>("state");
+  const first = new URLSearchParams(location.search).get("import");
+  if (first) history.replaceState(null, "", `./?world=${encodeURIComponent(worldRoot)}`); // only once, not at each reload
   showAddress();
   await refresh();
   showLibraryFromAddress();
@@ -4631,6 +4666,8 @@ async function openPage() {
   if (backup) await ask("Your world was updated", "OK",
     h("p", {}, "Its cards are now stored the way this version expects: any card can contain others, and automatic lists are written {{children}}, or {{children:location}} for a single type. The ids did not change."),
     h("p", {}, "A copy of the world as it was before is in:"), h("div", { className: "path" }, backup));
+  else if (first === "notes") await attempt(() => importNotes());
+  else if (first === "janitor") await attempt(importWorld);
 }
 void attempt(openPage);
 // No connection, or a page opened from another device, is no reason to say something.

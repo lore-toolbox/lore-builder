@@ -13,7 +13,7 @@ This is a copy, made once. What you change later in a note does not reach its ca
 
 ## Import a vault
 
-1. Open your world, or make a new one. In the menu under its name, choose **Import notes…**.
+1. On the start screen, choose **Import…**, then **Notes**: you first give a name to the new world. To add them to a world that is open, choose **Import notes…** in the menu under its name.
 2. Click **Choose a folder…** and pick your vault, or only one of its folders. Your browser asks to "upload" it: the notes only go to Lore Builder, on your computer. **Choose files or a zip…** works too, and you can drop them on the page.
 3. Look at the cards. Click a note to see what it becomes. Nothing is added yet.
 4. Untick what you do not want, and click **Import**. Your world is backed up first.

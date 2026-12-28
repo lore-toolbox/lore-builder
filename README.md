@@ -29,7 +29,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
 
 Get the zip for your system from the [latest release](https://github.com/vmorsiani/lore-builder/releases/latest), extract it, and double-click `start.bat` (Windows), `start.command` (Mac) or `start.sh` (Linux). The [guide](https://vmorsiani.github.io/lore-builder/install.html) explains each step, and the warnings of Windows and macOS.
 
-Then click **Load the demo world** to look around, or drop your own lorebook on the page: here is how, [from SillyTavern](https://vmorsiani.github.io/lore-builder/sillytavern.html#bring-a-lorebook-here) or [from JanitorAI](https://vmorsiani.github.io/lore-builder/janitorai.html#bring-your-lorebook-in).
+Then click **Try a demo…** to look around, or drop your own lorebook on the page: here is how, [from SillyTavern](https://vmorsiani.github.io/lore-builder/sillytavern.html#bring-a-lorebook-here) or [from JanitorAI](https://vmorsiani.github.io/lore-builder/janitorai.html#bring-your-lorebook-in).
 
 A question or a bug? See [Something doesn't work?](https://vmorsiani.github.io/lore-builder/help.html), or [open an issue](https://github.com/vmorsiani/lore-builder/issues).
 

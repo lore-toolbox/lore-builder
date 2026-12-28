@@ -12,7 +12,7 @@ It uses the same provider as [Write with AI](ai.md#what-you-need), so set that u
 
 ## Read a chat
 
-> **To try it first**, choose **Load the demo world** on the start screen (**File**, **Close current world** brings you there). In this world, **Learn from a chat…** has a button **Read the example chat…**: an evening at the lighthouse of Saltmere, invented for this. It still needs AI, and uses about as much as a short chat.
+> **To try it first**, choose **Try a demo…** on the start screen (**File**, **Close current world** brings you there), then **Saltmere**. In this world, **Learn from a chat…** has a button **Read the example chat…**: an evening at the lighthouse of Saltmere, invented for this. It still needs AI, and uses about as much as a short chat.
 
 1. In SillyTavern, open the menu at the bottom left, then **Manage chat files**. Next to the chat, click the icon to export it as **JSONL**.
 2. In Lore Builder, open the world of this chat. In the menu under its name, choose **Learn from a chat…**, and choose the file. You can also drop it on the page.

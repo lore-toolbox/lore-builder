@@ -6,7 +6,7 @@ menus: true
 
 # Make your first world
 
-To look around first, choose **Load the demo world** on the start screen. You get your own copy of Saltmere, a small foggy island, so try anything. It is then a world like the others, that you can open again or delete. The pictures of this guide come from it. It also has a bot, in the **Bots** tab: Odile Marsh, the keeper of the lighthouse. *From version 0.7*, there is a second one for those who prefer fantasy: **Or try Brackenhold**, a town that keeps its dragon asleep. If the demo changed in a later version, the same button offers the new one, and your copy goes to the trash can. To come back to the start screen, choose **Close current world** in the **File** menu.
+To look around first, choose **Try a demo…** on the start screen, then **Saltmere**. You get your own copy of this small foggy island, so try anything. It is then a world like the others, that you can open again or delete. The pictures of this guide come from it. It also has a bot, in the **Bots** tab: Odile Marsh, the keeper of the lighthouse. *From version 0.7*, there is a second one for those who prefer fantasy: **Brackenhold**, a town that keeps its dragon asleep. In version 0.6 and earlier, the button is **Load the demo world**. If the demo changed in a later version, the same button offers the new one, and your copy goes to the trash can. To come back to the start screen, choose **Close current world** in the **File** menu.
 
 ## Create it
 
@@ -14,7 +14,7 @@ Choose **Create new world**, give it a name, and click **Create**. Lore Builder 
 
 ![The window to create a world, with its name and its folder](images/new-world.png)
 
-If you already have a lorebook on JanitorAI, create a world all the same, then [bring your lorebook in](janitorai.md#bring-your-lorebook-in). From SillyTavern, there is no world to create first: [drop its file on the page](sillytavern.md#bring-a-lorebook-here).
+If you already have something, choose **Import…** on the start screen instead, then where it comes from: [a lorebook of JanitorAI](janitorai.md#bring-your-lorebook-in), [a lorebook of SillyTavern](sillytavern.md#bring-a-lorebook-here), [your notes](obsidian.md), [a link](share.md#get-a-world-from-a-link) or [an image](library.md).
 
 ## Write a card
 
