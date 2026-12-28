@@ -23,7 +23,7 @@ let isOver = false;
 addEventListener("pagehide", () => { if (!isOver) try { sessionStorage.setItem(KEPT, keep(HOME)); } catch { /* too large: the demo starts again */ } });
 document.getElementById("demo-again").onclick = () => { isOver = true; sessionStorage.removeItem(KEPT); location.assign("./"); };
 
-const [{ createLoreServer }, { openDemo }, { DemoSource }, { RemoteLibraries }] = await Promise.all(["server", "core/worlds", "core/demo", "core/libraries"].map((m) => import(`./lib/${m}.js`)));
+const [{ createLoreServer }, { DEMOS, demoNamed, openDemo }, { DemoSource }, { RemoteLibraries }] = await Promise.all(["server", "core/worlds", "core/demo", "core/libraries"].map((m) => import(`./lib/${m}.js`)));
 const remote = new RemoteLibraries(), server = createLoreServer(undefined, undefined, { configFile: `${HOME}/.lore-builder/config.yaml`, remote, demo: new DemoSource(remote, "") });
 
 /** Asks the server, as a browser does. `onData` gets each part of an answer that does not end. */
@@ -60,9 +60,22 @@ Object.defineProperty(HTMLImageElement.prototype, "src", { get, set(address) {
   shown.get(address).then((url) => set.call(this, url));
 } });
 
-// The first time, the demo world opens by itself, with something to see.
-const root = kept ? undefined : openDemo().root, isFirst = root && !location.search;
-if (isFirst) history.replaceState(null, "", `./?${new URLSearchParams({ world: root, card: "characters/odile-marsh.md" })}`);
-if (isFirst) document.getElementById("sim-text").value = "I walk to the harbor to look for Odile.";
+// A demo world opens by itself, with something to see: ./?demo=brackenhold for another one than the first.
+const START = {
+  saltmere: { card: "characters/odile-marsh.md", says: "I walk to the harbor to look for Odile." },
+  brackenhold: { card: "characters/sella-quickthorn.md", says: "I ask Sella to take me to the Glass Pool, far from the dragon." },
+};
+const asked = new URLSearchParams(location.search).get("demo"), demo = DEMOS.find((d) => d.id === asked) ?? (kept ? undefined : DEMOS[0]);
+if (demo && (asked !== null || !location.search)) {
+  const { root } = openDemo(undefined, demoNamed(demo.id).root, demo.name), { card, says } = START[demo.id];
+  history.replaceState(null, "", `./?${new URLSearchParams({ world: root, card })}`);
+  document.getElementById("sim-text").value = says;
+} else if (demo) openDemo();
+const here = new URLSearchParams(location.search).get("world") ?? "";
+document.getElementById("demo-worlds").append(...DEMOS.map(({ id, name, about }) => {
+  const link = Object.assign(document.createElement("a"), { href: `./?demo=${id}`, textContent: name, title: about });
+  if (here.endsWith(`/${name} demo`)) link.setAttribute("aria-current", "true");
+  return link;
+}));
 await import("./lib/web/app.js");
 document.getElementById("connection").textContent = "";

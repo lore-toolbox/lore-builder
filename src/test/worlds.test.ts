@@ -8,11 +8,13 @@ import { upgrade } from "../core/upgrade.js";
 import { build } from "../core/export.js";
 import { deleteWorld, eraseWorld, listDeleted, renewDemo, restoreWorld } from "../core/deleted.js";
 import { importJson } from "../core/import.js";
+import { tagsIn } from "../core/bot-tags.js";
+import { simulate } from "../core/sim.js";
 import { lint } from "../core/lint.js";
 import { imagePath, listBots, ownCardOf } from "../core/bots.js";
 import { Universe } from "../core/universe.js";
 import { folderName } from "../core/names.js";
-import { createWorld, DEMO, exampleChat, listFolder, openDemo, openWorld, RecentWorlds, saveSettings } from "../core/worlds.js";
+import { createWorld, DEMO, demoNamed, DEMOS, exampleChat, listFolder, openDemo, openWorld, RecentWorlds, saveSettings } from "../core/worlds.js";
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "lore-worlds-")); });
@@ -259,4 +261,28 @@ test("each bot of the demo world has its image and its card", () => {
   const demo = new Universe(DEMO), { bots, invalid } = listBots(demo);
   assert.deepEqual([bots.map((b) => b.name), invalid], [["Bram Tillery", "Ines Corran", "Odile Marsh"], []]);
   for (const { file } of bots) assert.ok(readFileSync(imagePath(demo, file)).length < 500_000 && ownCardOf(demo, file), file);
+});
+
+test("each demo world is complete, and has nothing to report", () => {
+  assert.deepEqual(DEMOS.map((d) => d.id), ["saltmere", "brackenhold"]);
+  assert.throws(() => demoNamed("nowhere"), /no demo world/);
+  const into = join(dir, "demos");
+  for (const { id, name, root: source } of DEMOS) {
+    const copy = openDemo(into, demoNamed(id).root, name), u = new Universe(copy.root), { bots, invalid } = listBots(u);
+    assert.equal(copy.root, join(into, `${name} demo`));
+    assert.deepEqual(openDemo(into, source, name), { root: copy.root, isOld: false, isEdited: false });
+    assert.equal(u.name, name);
+    assert.deepEqual(invalid, []);
+    assert.ok(bots.length >= 2 && bots.every((b) => b.fields.first_mes && tagsIn(b.fields.tags).listed.length && !tagsIn(b.fields.tags).others.length));
+    assert.deepEqual(lint(u.loadAll(), u.config()), [], name);
+    assert.equal(exampleChat(u) !== undefined, id === "saltmere", "the chat goes with Saltmere");
+  }
+});
+
+test("Brackenhold comes up in the simulator as its author wants", () => {
+  const cards = new Universe(demoNamed("brackenhold").root).loadAll(), found = (text: string) => simulate(text, cards).hits.filter((h) => h.triggered).map((h) => h.name).sort();
+  assert.deepEqual(found("I ask Sella to take me to the Glass Pool."), ["Glass Pool", "Sella Quickthorn"]);
+  assert.deepEqual(found("Does the dragon ever wake up?"), ["Old Cinder"]);
+  assert.deepEqual(found("I join the Dragon Watch tonight."), ["Dragon Watch"], "the guards, not the dragon");
+  assert.deepEqual(found("What does a spell cost here?"), ["The Price"]);
 });

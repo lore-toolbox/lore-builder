@@ -34,6 +34,8 @@ export interface Home {
   deletedImages: TrashedImage[];
   /** How many files the library has. */
   images: number;
+  /** The demo worlds. The first one is the usual one. */
+  demos: { id: string; name: string; about: string }[];
   separator: string;
 }
 

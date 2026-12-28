@@ -1817,16 +1817,16 @@ async function newWorld() {
 }
 
 /** From the start screen. The copy is then a world like any other. */
-async function loadDemo() {
+async function loadDemo(id: string) {
   toast("Loading it…");
-  const { root, isOld, isEdited } = await api<DemoCopy>("world/demo", {});
+  const { root, isOld, isEdited } = await api<DemoCopy>("world/demo", { id });
   toast("");
   if (!isOld) return openInPage(root);
   const wantsNew = await choose("There is a new version of the demo world", [{ label: "Get the new one", value: true }, { label: "Keep mine", value: false }],
     h("p", {}, `Your copy goes to the trash can${isEdited ? ", with your changes" : ""}. You can restore it from there.`));
   if (wantsNew === undefined) return;
   if (!wantsNew) return openInPage(root);
-  openInPage((await api<DemoCopy>("world/demo", { renew: true })).root);
+  openInPage((await api<DemoCopy>("world/demo", { id, renew: true })).root);
 }
 
 /** Back to the start screen. */
@@ -2909,7 +2909,7 @@ const worldOpen = () => state.root !== "";
 async function showHome() {
   document.body.classList.add("no-world");
   document.title = "Lore Builder";
-  const { recent, deleted, deletedImages, images } = await api<Home>("home");
+  const { recent, deleted, deletedImages, images, demos: [demo, ...otherDemos] } = await api<Home>("home");
   $("home").replaceChildren(
     h("h2", {}, "Lore Builder"),
     h("p", {}, "Write your lorebook card by card, for JanitorAI or SillyTavern. Your worlds stay in folders on your computer."),
@@ -2921,8 +2921,9 @@ async function showHome() {
       h("small", {}, "The PNG of a character, or a lorebook of SillyTavern (JSON).")),
     ...(images ? [h("button", { className: "big", onclick: () => void attempt(openMyLibrary) }, "Open my library",
       h("small", {}, `${countOf(images, "image")} on this computer, each with what it holds.`))] : []),
-    h("button", { className: "big", onclick: () => void attempt(loadDemo) }, "Load the demo world",
-      h("small", {}, "A small finished world, copied into your folder of worlds. Try anything.")),
+    h("button", { className: "big", onclick: () => void attempt(() => loadDemo(demo!.id)) }, "Load the demo world",
+      h("small", {}, `${demo!.name}, ${demo!.about}. You get your own copy: try anything.`)),
+    ...otherDemos.map((d) => h("button", { className: "recent", onclick: () => void attempt(() => loadDemo(d.id)) }, `Or try ${d.name}`, h("small", {}, `${d.about.charAt(0).toUpperCase()}${d.about.slice(1)}.`))),
     ...(recent.length ? [h("h3", {}, "Recent worlds")] : []),
     ...recent.map((w) => h("button", { className: "recent", onclick: () => openInPage(w.root) }, w.name,
       h("small", {}, `${editedOn(w)} · ${w.root}`))),

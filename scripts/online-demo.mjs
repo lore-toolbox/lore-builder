@@ -16,7 +16,7 @@ for (const f of shims) put(f, f.replace("online/", ""));
 put("web/style.css", "style.css");
 put("node_modules/yaml/LICENSE", "yaml/LICENSE");
 
-const demo = list("demo").filter((f) => !/^demo\/(dist|\.)/.test(f)), isImage = (f) => f.endsWith(".png"), images = [...demo.filter(isImage), "web/no-image.png"];
+const demo = [...list("demo"), ...list("demos")].filter((f) => !/^demos?\/(.*\/)?(dist\/|\.)/.test(f)), isImage = (f) => f.endsWith(".png"), images = [...demo.filter(isImage), "web/no-image.png"];
 images.forEach((f) => put(f));
 const texts = Object.fromEntries([...demo.filter((f) => !isImage(f)), "package.json"].map((f) => [f, readFileSync(join(ROOT, f), "utf8")]));
 writeFileSync(join(out, "files.json"), JSON.stringify({ texts, images }));
@@ -26,8 +26,8 @@ const { version } = JSON.parse(texts["package.json"]);
 const head = `<script type="importmap">${JSON.stringify({ imports: { ...node, yaml: "./yaml/index.js" } })}</script>
 ${[...program, ...yaml.map((f) => f.replace("node_modules/yaml/browser", "yaml"))].map((f) => `  <link rel="modulepreload" href="${f}">`).join("\n")}
   <script type="module" src="start.js" onerror="document.getElementById('connection').textContent = 'The demo did not start. Reload the page, or try a newer browser.'"></script>
-  <style>#demo { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; justify-content: center; padding: .35rem 1rem; background: var(--accent); color: var(--on-accent, #fff); font-size: .85rem } #demo a { color: inherit; font-weight: 600 } #demo .small { display: none } @media (max-width: 1000px) { #demo .small { display: inline } } #demo button { font: inherit; color: var(--text); padding: .1rem .6rem }</style>`;
-const banner = `<div id="demo"><span>Online demo. Change anything: it all stays in this tab, and goes away with it.<span class="small"> It is made for a large screen: here, the card and the simulator are below the tree.</span></span> <button id="demo-again">Start again</button> <a href="https://github.com/vmorsiani/lore-builder/releases/latest">Get Lore Builder</a></div>`;
+  <style>#demo { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; justify-content: center; padding: .35rem 1rem; background: var(--accent); color: var(--on-accent, #fff); font-size: .85rem } #demo a { color: inherit; font-weight: 600 } #demo-worlds { display: flex; gap: .7rem } #demo-worlds a[aria-current] { text-decoration: none } #demo .small { display: none } @media (max-width: 1000px) { #demo .small { display: inline } } #demo button { font: inherit; color: var(--text); padding: .1rem .6rem }</style>`;
+const banner = `<div id="demo"><span>Online demo. Change anything: it all stays in this tab, and goes away with it.<span class="small"> It is made for a large screen: here, the card and the simulator are below the tree.</span></span> <span id="demo-worlds"></span> <button id="demo-again">Start again</button> <a href="https://github.com/vmorsiani/lore-builder/releases/latest">Get Lore Builder</a></div>`;
 const swap = (text, from, to) => { if (!text.includes(from)) throw new Error(`web/index.html no longer has ${from}`); return text.replace(from, () => to); };
 let page = readFileSync(join(ROOT, "web/index.html"), "utf8");
 page = swap(page, `<script type="module" src="app.js"></script>`, head);

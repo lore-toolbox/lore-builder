@@ -45,7 +45,9 @@ The [technical reference](docs/reference.md) describes the files, the settings a
 
 TypeScript without a framework or a bundler. `src/core` holds the logic shared by the command line (`src/cli.ts`) and the local server (`src/server.ts`); `src/web/app.ts` is the page. The online demo is the same program, all in the browser: `online/` has stand-ins for the modules of Node, and `npm run online-demo` makes it in `release/online-demo`.
 
-To give people a newer demo world without a new version of the tool, raise `demo_version` in `demo/world.yaml`, then run `node scripts/publish-demo.mjs <repo of the library> --yes`.
+The demo worlds are in `demo/` (Saltmere) and in `demos/`. To add one, make a folder there, and a line in `DEMOS`, in `src/core/worlds.ts`, and in `START`, in `online/start.js`.
+
+To give people a newer Saltmere without a new version of the tool, raise `demo_version` in `demo/world.yaml`, then run `node scripts/publish-demo.mjs <repo of the library> --yes`.
 
 `npm run package` builds the ready-to-run zips in `release/`. To publish a new version:
 

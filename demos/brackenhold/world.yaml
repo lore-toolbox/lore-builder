@@ -1,0 +1,7 @@
+name: Brackenhold
+# Words too common in this world to be used as a key or an exclusion
+generic_keys: [magic, wood, forest, mountain, road, town, lantern]
+# How the cards are stored, used by the tool
+layout: 4
+# Which demo world this is, used by the tool
+demo_name: brackenhold

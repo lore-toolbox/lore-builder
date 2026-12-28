@@ -65,6 +65,7 @@ for (const [system, { node, launcher }] of Object.entries(TARGETS)) {
   cpSync(join(root, "demo", "world"), join(app, "demo", "world"), { recursive: true });
   cpSync(join(root, "demo", "bots"), join(app, "demo", "bots"), { recursive: true });
 copyFileSync(join(root, "demo", "world.yaml"), join(app, "demo", "world.yaml"));
+  cpSync(join(root, "demos"), join(app, "demos"), { recursive: true });
   // The example chat, for Learn from a chat.
   if (existsSync(join(root, "demo", "chats"))) cpSync(join(root, "demo", "chats"), join(app, "demo", "chats"), { recursive: true });
   for (const f of ["package.json", "LICENSE"]) copyFileSync(join(root, f), join(app, f));

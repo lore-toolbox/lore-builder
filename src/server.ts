@@ -41,7 +41,7 @@ import { emptyTrash, listTrash, restoreCard } from "./core/trash.js";
 import { hash, Universe } from "./core/universe.js";
 import { Updates } from "./core/updates.js";
 import { upgrade } from "./core/upgrade.js";
-import { createWorld, defaultFolder, listFolder, exampleChat, openDemo, openWorld, RecentWorlds, saveSettings } from "./core/worlds.js";
+import { createWorld, defaultFolder, listFolder, demoNamed, DEMOS, exampleChat, openDemo, openWorld, RecentWorlds, saveSettings } from "./core/worlds.js";
 
 const LIB = fileURLToPath(new URL(".", import.meta.url));
 const WEB = join(LIB, "..", "web");
@@ -187,7 +187,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
 
   const library = new Library(), onGit = new Library();
   const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo, library: config.library_repo }; };
-  const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), separator: sep });
+  const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), demos: DEMOS.map(({ id, name, about }) => ({ id, name, about })), separator: sep });
 
   const settings = async (): Promise<ToolSettings> => {
     const network: ToolSettings["network"] = { file: resolve(configFile), needsRestart: false, addresses: ownAddresses(), refused: [...refused] };
@@ -327,9 +327,10 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/folder": (b) => listFolder(b.path),
     "/api/world/create": (b) => fresh(createWorld(b.name, b.folder).root),
     "/api/world/demo": async (b) => {
-      if (b.renew === true) return renewDemo(recent, undefined, demo.root);
-      await demo.update();
-      return openDemo(undefined, demo.root);
+      const { root, name } = demoNamed(b.id), isFirst = root === DEMOS[0]!.root; // only this one can be newer in the library
+      if (b.renew === true) return renewDemo(recent, undefined, isFirst ? demo.root : root, name);
+      if (isFirst) await demo.update();
+      return openDemo(undefined, isFirst ? demo.root : root, name);
     },
     "/api/world/open": (b) => openWorld(b.path, b.newName),
     "/api/world/download": async (b) => {

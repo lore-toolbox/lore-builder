@@ -78,6 +78,17 @@ export function openWorld(path: string, newName?: string): Opened {
 /** The demo world that comes with the tool. */
 export const DEMO = fileURLToPath(new URL("../../demo", import.meta.url));
 
+/** The demo worlds. The first one is the usual one. `demo_name` in the world.yaml of the others tells their copies from its own. */
+export const DEMOS = [
+  { id: "saltmere", name: "Saltmere", about: "a foggy island town with a stubborn lighthouse keeper", root: DEMO },
+  { id: "brackenhold", name: "Brackenhold", about: "a fantasy town that keeps its dragon asleep", root: fileURLToPath(new URL("../../demos/brackenhold", import.meta.url)) },
+];
+export function demoNamed(id: unknown = DEMOS[0]!.id) {
+  const found = DEMOS.find((d) => d.id === id);
+  if (!found) throw new LoreError("There is no demo world of this name.");
+  return found;
+}
+
 /** What a world contains, as one value. Exporting adds a share_id: that is not an edit, and neither is the number of the demo. */
 function contentOf(universe: Universe): string {
   const { demo: _, share_id: __, demo_version: ___, ...settings } = (parse(readFileSync(universe.settings, "utf8")) ?? {}) as Record<string, unknown>;
@@ -86,11 +97,11 @@ function contentOf(universe: Universe): string {
   return hash(JSON.stringify([settings, files.map((f) => [relative(universe.root, f).replaceAll("\\", "/"), hash(readFileSync(f))]).sort()]));
 }
 
-/** The chat that goes with the demo world, to try Learn from a chat. Undefined in any other world. */
+/** The chat that goes with Saltmere, to try Learn from a chat. Undefined in any other world. */
 export function exampleChat(universe: Universe, folder = join(DEMO, "chats")): { name: string; path: string } | undefined {
   if (!existsSync(folder)) return undefined;
   if (relative(DEMO, universe.root)) {
-    try { if (!parse(readFileSync(universe.settings, "utf8"))?.demo) return undefined; }
+    try { const { demo, demo_name } = parse(readFileSync(universe.settings, "utf8")) ?? {}; if (!demo || demo_name) return undefined; }
     catch { return undefined; }
   }
   const name = readdirSync(folder).filter((f) => f.endsWith(".jsonl")).sort()[0];
@@ -101,12 +112,12 @@ export function exampleChat(universe: Universe, folder = join(DEMO, "chats")): {
 export interface DemoCopy { root: string; isOld: boolean; isEdited: boolean }
 
 /** Copies the demo world into `folder`, so that the original stays intact. A copy made before is kept as it is. `source` is the folder of the original. */
-export function openDemo(folder = defaultFolder(), source = DEMO): DemoCopy {
+export function openDemo(folder = defaultFolder(), source = DEMO, name = DEMOS[0]!.name): DemoCopy {
   const original = new Universe(source);
   if (!original.exists()) throw new LoreError("The demo world is missing from this copy of Lore Builder.");
   const latest = contentOf(original);
-  let copy = new Universe(join(folder, "Saltmere demo"));
-  for (let n = 2; existsSync(copy.root) && !copy.exists(); n++) copy = new Universe(join(folder, `Saltmere demo ${n}`));
+  let copy = new Universe(join(folder, `${name} demo`));
+  for (let n = 2; existsSync(copy.root) && !copy.exists(); n++) copy = new Universe(join(folder, `${name} demo ${n}`));
   if (copy.exists()) {
     let from: unknown, now = "";
     try {
