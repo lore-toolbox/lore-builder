@@ -25,6 +25,7 @@ import type { LearnView, Proposals, ProposalView } from "../core/learn.js";
 import { LANGUAGES } from "../core/languages.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
+import { allTagsIn, BOT_TAGS, TAGS, tagsIn } from "../core/bot-tags.js";
 import { layOut, type Pull } from "../core/map-layout.js";
 import type { TryAnswer, TryCard, TryMessage, TryView } from "../core/try-bot.js";
 import type { Trashed } from "../core/trash.js";
@@ -1032,7 +1033,7 @@ function changeBot(file: string, key: string, next: unknown) {
   if (!bot) return;
   let draft = botDrafts.get(file);
   if (!draft) botDrafts.set(file, draft = { hash: bot.hash, fields: {} });
-  const saved = bot.fields[key] ?? (key === GREETINGS ? [] : "");
+  const saved = bot.fields[key] ?? (key === GREETINGS || key === TAGS ? [] : "");
   if (same(saved, next) && draft.hash === bot.hash) delete draft.fields[key];
   else draft.fields[key] = next;
   if (!Object.keys(draft.fields).length) botDrafts.delete(file);
@@ -1336,6 +1337,26 @@ function greetingFields(file: string): HTMLElement {
   return list;
 }
 
+/** The tags of a bot, to tick in a list that is the same for everybody. Those that came with its file stay, apart. */
+function botTagsField(file: string): HTMLElement {
+  const now = () => tagsIn(botDrafts.get(file)?.fields[TAGS] ?? botAt(file)?.fields[TAGS]), { listed, others } = now();
+  const set = (listed: string[], others: string[]) => {
+    // Back to what is saved, even with another spelling, is no change.
+    const saved = botAt(file)?.fields[TAGS], next = [...listed, ...others];
+    changeBot(file, TAGS, same(allTagsIn(saved), next) ? saved ?? [] : next);
+  };
+  const kept = h("p", { className: "hint" }, `Also in its file: ${others.join(", ")}. SillyTavern shows them, the library does not. `,
+    h("button", { type: "button", className: "link", onclick: () => { set(now().listed, []); kept.remove(); } }, "Remove them"));
+  return h("fieldset", { className: "bot-tags" }, h("legend", {}, "Tags"),
+    h("div", { className: "types" }, ...BOT_TAGS.map((tag) => {
+      const box = h("input", { type: "checkbox", checked: listed.includes(tag) });
+      box.onchange = () => { const { listed, others } = now(); set(BOT_TAGS.filter((t) => (t === tag ? box.checked : listed.includes(t))), others); };
+      return h("label", {}, box, tag);
+    })),
+    others.length > 0 && kept,
+    h("p", { className: "hint" }, "To find the bot in a library, and in SillyTavern. The model does not get them."));
+}
+
 function renderBotEditor() {
   const bot = botAt(openBot);
   counters = [];
@@ -1363,7 +1384,7 @@ function renderBotEditor() {
       h("button", { onclick: () => void attempt(() => saveToLibrary(botAt(file) ?? bot)) }, "Save to library"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
     h("div", { className: "title" }, field("Name", name)),
-    imageField(file),
+    imageField(file), botTagsField(file),
     total, ...fields("main"), greetingFields(file), actions,
     h("details", { open: BOT_FIELDS.some((f) => f.group === "more" && botText(bot, f.key)) }, h("summary", {}, "More fields"), h("div", { className: "form" }, ...fields("more"))),
     h("div", { className: "path" }, `bots/${file}`)));
@@ -1865,12 +1886,12 @@ async function getOne(link: string, folder: string) {
 /** The images in the library of someone else. A click shows what is inside, like a file dropped on the page. */
 async function showLibrary({ id, images, hasList }: LibraryView, worlds: { folder: string; name: string }[], link: string) {
   const url = (image: LibraryImage) => `api/library/image?${new URLSearchParams({ id, path: image.path })}`;
-  const search = h("input", { type: "search", placeholder: "Find a character, a world or an author", ariaLabel: "Find a character, a world or an author" });
+  const search = h("input", { type: "search", placeholder: "Find a character, a world, an author or a tag", ariaLabel: "Find a character, a world, an author or a tag" });
   for (;;) {
     let chosen: LibraryImage | undefined, folder: string | undefined, next: "keep" | "whole" | undefined;
-    const none = h("p", { className: "hint", hidden: true }, "Nothing has this name.");
+    const none = h("p", { className: "hint", hidden: true }, "Nothing matches.");
     const buttons = images.map((image) => ({
-      words: `${image.name} ${image.world} ${image.creator} ${image.path}`.toLowerCase(),
+      words: `${image.name} ${image.world} ${image.creator} ${image.path} ${(image.tags ?? []).join(" ")}`.toLowerCase(),
       element: h("button", { type: "button", className: "library-image", title: image.path, onclick: () => { chosen = image; dismiss(); } },
         smallPicture(id, image), h("strong", {}, image.name),
         h("small", {}, image.world ? `${image.world}, ${countOf(image.cards, "card")}${image.hasTree ? "" : ", no tree"}` : "No lorebook"),
@@ -1925,6 +1946,8 @@ let shelf: LibraryPage | undefined;
 /** What is on git. Undefined until it is known. */
 let shelfGit: LibraryGit | undefined;
 let shelfError = "", shelfSearch = "", shelfLoads = 0;
+/** The tags that the images shown must have. */
+let shelfTags = new Set<string>();
 /** The new versions of the images that come from other libraries, by file. */
 let shelfNews: Record<string, Origin & { id: string }> = {};
 /** The library of someone else that is shown instead. */
@@ -2035,6 +2058,7 @@ async function addLibrary(address = "") {
     toast("Reading it…");
     try { guest = { known: await api<KnownLibrary>("libraries/add", { link: link.value, name: name.value }) }; } finally { toast(""); }
     shelfSearch = "";
+    shelfTags = new Set();
     await openLibrary();
   });
 }
@@ -2064,6 +2088,7 @@ function libraryPicker() {
   pick.onchange = () => {
     const known = libraries.find((l) => l.link === pick.value);
     shelfSearch = "";
+    shelfTags = new Set();
     if (known) return void attempt(() => loadGuest(known));
     guest = undefined;
     void attempt(loadLibrary);
@@ -2085,7 +2110,7 @@ function renderLibrary() {
 function imageTile(image: LibraryImage, { picture, status = "", note = "", isAway = false, look }: { picture: HTMLImageElement; status?: string; note?: string; isAway?: boolean; look: () => Promise<void> }, ...tools: Child[]) {
   const about = h("div", { className: "about", id: `about-${++abouts}` },
     h("strong", {}, image.world || "No lorebook"), h("span", {}, countOf(image.cards, "card")),
-    h("p", {}, image.scenario || "No scenario."), status !== "" && h("span", {}, status), h("small", {}, image.path));
+    image.tags && h("span", {}, image.tags.join(", ")), h("p", {}, image.scenario || "No scenario."), status !== "" && h("span", {}, status), h("small", {}, image.path));
   const open = h("button", { className: "library-image", ariaLabel: `${image.name}: see what is inside`, onclick: () => void attempt(look) },
     picture, h("strong", {}, image.name),
     h("small", {}, image.world ? `${countOf(image.cards, "card")}${image.hasTree ? "" : ", no tree"}` : "No lorebook"), // its world is above
@@ -2095,7 +2120,8 @@ function imageTile(image: LibraryImage, { picture, status = "", note = "", isAwa
   const more = h("button", { className: "more", ariaLabel: `Details of ${image.name}`, ariaExpanded: "false", onclick: () => { more.ariaExpanded = String(about.classList.toggle("open")); } }, "i");
   return {
     world: image.world, key: "key" in image ? String(image.key) : "",
-    words: `${image.name} ${image.world} ${image.creator} ${image.path}`.toLowerCase(),
+    words: `${image.name} ${image.world} ${image.creator} ${image.path} ${(image.tags ?? []).join(" ")}`.toLowerCase(),
+    tags: image.tags ?? [],
     element: h("div", { className: `stored${isAway ? " elsewhere" : ""}` }, open, about, more, h("div", { className: "stored-tools" }, ...tools)),
   };
 }
@@ -2111,18 +2137,30 @@ function byWorld(tiles: { world: string; key: string; element: HTMLElement }[], 
 }
 const imageTool = (label: Child, title: string, action: () => Promise<void>, className = "") => h("button", { title, ariaLabel: title, className, onclick: () => void attempt(action) }, label);
 
-/** A field that hides the images without its text. */
-function searchOf(tiles: { words: string; element: HTMLElement }[]) {
-  const none = h("p", { className: "hint", hidden: true }, "Nothing has this name.");
-  const search = h("input", { id: "library-search", type: "search", value: shelfSearch, placeholder: "Find a character, a world or an author", ariaLabel: "Find a character, a world or an author" });
+/** A field that hides the images without its text, and buttons that only leave the images with a tag. */
+function searchOf(tiles: { words: string; tags: string[]; element: HTMLElement }[]) {
+  const all = BOT_TAGS.filter((tag) => tiles.some((t) => t.tags.includes(tag)));
+  shelfTags = new Set(all.filter((tag) => shelfTags.has(tag)));
+  const chips = all.map((tag) => {
+    const count = h("small"), button = h("button", { onclick: () => { if (!shelfTags.delete(tag)) shelfTags.add(tag); filter(); } }, tag, count);
+    return { button, draw: () => {
+      const left = tiles.filter((t) => !t.element.hidden && t.tags.includes(tag)).length;
+      count.textContent = String(left);
+      button.ariaPressed = String(shelfTags.has(tag));
+      button.disabled = !left && !shelfTags.has(tag); // it would leave nothing
+    } };
+  });
+  const none = h("p", { className: "hint", hidden: true }, "Nothing matches.");
+  const search = h("input", { id: "library-search", type: "search", value: shelfSearch, placeholder: "Find a character, a world, an author or a tag", ariaLabel: "Find a character, a world, an author or a tag" });
   const filter = () => {
     shelfSearch = search.value;
-    for (const { words, element } of tiles) element.hidden = !words.includes(shelfSearch.trim().toLowerCase());
+    for (const { words, tags, element } of tiles) element.hidden = !words.includes(shelfSearch.trim().toLowerCase()) || [...shelfTags].some((t) => !tags.includes(t));
     none.hidden = !tiles.length || tiles.some((b) => !b.element.hidden);
+    for (const { draw } of chips) draw();
   };
   search.oninput = filter;
   filter();
-  return { search: tiles.length > 8 || shelfSearch ? search : undefined, none };
+  return { chips: chips.length > 0 && h("div", { className: "chips", role: "group", ariaLabel: "Only with these tags" }, ...chips.map((c) => c.button)), search: tiles.length > 8 || shelfSearch ? search : undefined, none };
 }
 
 /** Puts the page in place of the one before, where the reader was. */
@@ -2146,7 +2184,7 @@ function renderGuest({ known, view, error }: NonNullable<typeof guest>) {
       if (await choose(image.name, [{ label: here ? "Get the new version" : "Download to my library", value: true }],
         h("div", { className: "found" }, smallPicture(view!.id, image), h("div", {},
           h("p", {}, h("strong", {}, image.world || "No lorebook"), image.world && `, ${countOf(image.cards, "card")}`), image.creator && h("p", {}, `By ${image.creator}`),
-          h("p", {}, image.scenario || "No scenario."), h("p", { className: "hint" }, `${Math.max(1, Math.round(image.size / 1000))} kB`))),
+          h("p", {}, image.scenario || "No scenario."), image.tags && h("p", { className: "hint" }, `Tags: ${image.tags.join(", ")}`), h("p", { className: "hint" }, `${Math.max(1, Math.round(image.size / 1000))} kB`))),
         h("p", { className: "hint" }, "From your library, you can then import it into a world."))) await get();
     };
     return imageTile(image, { picture: smallPicture(view!.id, image), look },
@@ -2154,13 +2192,13 @@ function renderGuest({ known, view, error }: NonNullable<typeof guest>) {
         : here.isOld ? imageTool("↑ New version", `${title}: get the new version. The one in your library goes to the trash can`, get, "changed")
         : h("span", { className: "same" }, "✓ In my library"));
   });
-  const { search, none } = searchOf(tiles);
+  const { search, chips, none } = searchOf(tiles);
   showInLibrary([
     h("div", { className: "library-tools" }, h("h2", {}, view ? `${name}: ${countOf(view.images.length, "image")}` : name), libraryPicker(), search, addLibraryButton(),
       shelf!.isHere && !known.isOfficial && h("button", { onclick: () => void attempt(() => removeLibrary(known)) }, "Remove from the list…")),
     h("p", { className: "hint" }, "The library of someone else. What you download goes to yours, on this computer. ", h("a", { href: link, target: "_blank", rel: "noreferrer" }, "See it on GitHub")),
     error !== undefined ? h("div", { className: "banner" }, h("p", {}, error), h("button", { onclick: () => void attempt(() => loadGuest(known)) }, "Try again")) : !view && h("p", { role: "status" }, "Reading this library…"),
-    tiles.length > 0 && byWorld(tiles, "h3", view?.pages), none,
+    chips, tiles.length > 0 && byWorld(tiles, "h3", view?.pages), none,
   ], search);
 }
 
@@ -2189,7 +2227,7 @@ function renderShelf({ images, others, trashed, repo, isHere, folder, libraries 
       tool("↓ Copy here", `${image.path}: only on git. Copy it to this computer`, () => copyHere([image])),
       tool(trashIcon(), `Take ${image.path} off git`, () => takeOffGit(image, image)))) },
   ].filter((g) => g.tiles.length), tiles = groups.flatMap((g) => g.tiles);
-  const { search, none } = searchOf(tiles);
+  const { search, chips, none } = searchOf(tiles);
   const fresh = images.filter((i) => git && i.isOurs && !git.images[i.path]).length, changed = Object.values(git?.images ?? {}).filter((i) => !i.isSame).length;
   const parts: Child[] = [
     h("div", { className: "library-tools" }, h("h2", {}, `My library: ${countOf(images.length, "image")}`), libraryPicker(),
@@ -2208,6 +2246,7 @@ function renderShelf({ images, others, trashed, repo, isHere, folder, libraries 
         ` · ${[fresh && `${fresh} not on git`, changed && `${changed} changed since`, away.length && `${away.length} only on git`].filter(Boolean).join(", ") || "all of them are there"}`),
       ...(git.isBehind ? [h("div", { className: "banner" }, h("p", {}, "The page of the repo and its list of images are not up to date."), h("button", { onclick: () => void attempt(updateList) }, "Update them"))] : []),
       ...(away.length > 1 ? [h("div", {}, h("button", { onclick: () => void attempt(() => copyHere(away)) }, `Copy the ${away.length} that are only on git here`))] : [])]),
+    chips,
     ...groups.map((g) => h("section", { className: "library-group" }, h("h3", {}, `${g.title} (${g.tiles.length})`), h("p", { className: "hint" }, g.hint), byWorld(g.tiles, "h4"))),
     git !== undefined && git.pages.length > 0 && h("section", { className: "library-pages" }, h("h3", {}, `Pages of worlds (${git.pages.length})`), h("p", { className: "hint" }, "In your repo, for the readers. The name of each world leads there from the gallery."),
       ...git.pages.map((page) => h("div", { className: "stored-tools" }, h("strong", {}, page.name), git.web !== undefined && h("a", { href: `${git.web}/tree/HEAD/${page.folder.split("/").map(encodeURIComponent).join("/")}`, target: "_blank", rel: "noreferrer" }, "Open"),

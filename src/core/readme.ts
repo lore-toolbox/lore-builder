@@ -21,7 +21,7 @@ export function isOurReadme(text: string, kind: ReadmeKind): boolean {
 
 const addressOf = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 const inside = ({ world, cards }: LibraryImage) => [world, cards && `${cards} card${cards === 1 ? "" : "s"}`].filter(Boolean).join(", ");
-const PER_ROW = 4;
+const PER_ROW = 4, TAGS_IN_CELL = 5;
 
 /** The page of a world, and the paths of the images that hold this world. */
 export interface WorldPage { name: string; folder: string; images: Set<string> }
@@ -37,13 +37,14 @@ export function libraryReadmes(images: LibraryImage[], folderOf: (path: string) 
       `# ${plainMarkdown(image.name)}`,
       `![${plainMarkdown(image.name)}](${addressOf(image.path.slice(folder.length + 1))})`,
       ...(about ? [`**${plainMarkdown(about)}**`] : []), ...(image.creator ? [`By ${plainMarkdown(image.creator)}`] : []),
+      ...(image.tags?.length ? [`Tags: ${image.tags.map(plainMarkdown).join(", ")}`] : []),
       ...(image.scenario ? [plainMarkdown(image.scenario)] : []),
       `The image holds the bot${image.hasTree ? " and its world" : image.cards ? " and its lorebook" : ""}. Download the PNG itself, not a copy of what the screen shows, then import it in SillyTavern or in [Lore Builder](${TOOL}).`,
     ].join("\n\n"), "library"));
   }
   const cell = (image: LibraryImage) => {
     const folder = folderOf(image.path), to = addressOf(folder ?? image.path), about = inside({ ...image, world: "" }); // the world is above
-    return `<td align="center" valign="top" width="180"><a href="${escapeHtml(to)}"><img src="${escapeHtml(addressOf(smallOf(image.path) ?? image.path))}" alt="${escapeHtml(image.name)}" width="160"></a><br><strong>${escapeHtml(image.name)}</strong>${about ? `<br>${escapeHtml(about)}` : ""}</td>`;
+    return `<td align="center" valign="top" width="180"><a href="${escapeHtml(to)}"><img src="${escapeHtml(addressOf(smallOf(image.path) ?? image.path))}" alt="${escapeHtml(image.name)}" width="160"></a><br><strong>${escapeHtml(image.name)}</strong>${about ? `<br>${escapeHtml(about)}` : ""}${image.tags?.length ? `<br><sub>${escapeHtml(image.tags.slice(0, TAGS_IN_CELL).join(", "))}${image.tags.length > TAGS_IN_CELL ? "…" : ""}</sub>` : ""}</td>`;
   };
   // Two worlds can have the same name: the one with a page has a title of its own.
   const worlds = new Map<string, { world: string; page?: WorldPage; bots: LibraryImage[] }>();

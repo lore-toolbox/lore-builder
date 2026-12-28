@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { tagsIn } from "../core/bot-tags.js";
+import { addBot, listBots, saveBot } from "../core/bots.js";
+import { readCharacter } from "../core/character-file.js";
+import { describe } from "../core/library.js";
+import { formatIndex, readIndex } from "../core/library-index.js";
+import { libraryReadmes } from "../core/readme.js";
+import { exportBot } from "../core/sillytavern.js";
+import { Universe } from "../core/universe.js";
+
+test("the tags of the list are known in any spelling, and the others are kept apart", () => {
+  assert.deepEqual(tagsIn(["pirates", "slice-of-life", "FANTASY", "fantasy", "Sci Fi", 1920, null, " "]), { listed: ["Fantasy", "Sci-fi", "Slice of life"], others: ["pirates", "1920"] });
+  assert.deepEqual(tagsIn("horror, foggy"), { listed: ["Horror"], others: ["foggy"] });
+  assert.deepEqual(tagsIn(undefined), { listed: [], others: [] });
+});
+
+test("the tags of a bot go to its file for SillyTavern, back from it, and to the library", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lore-tags-"));
+  try {
+    cpSync(fileURLToPath(new URL("../../demo", import.meta.url)), dir, { recursive: true });
+    const u = new Universe(dir), bot = listBots(u).bots.find((b) => b.file === "odile-marsh.yaml")!;
+    assert.throws(() => saveBot(u, bot.file, bot.hash, { tags: "Horror" }), /list of texts/);
+    saveBot(u, bot.file, bot.hash, { tags: ["Horror", "lighthouse"] });
+    const image = Buffer.from(exportBot(u, bot.file, true).png!.data, "base64"), character = readCharacter(image);
+    assert.deepEqual(character.fields.tags, ["Horror", "lighthouse"]);
+    const again = addBot(u, character.fields);
+    assert.deepEqual(listBots(u).bots.find((b) => b.file === again)!.fields.tags, ["Horror", "lighthouse"]);
+
+    const { image: shown, key } = describe("odile.png", image)!, entry = { ...shown, key, id: "a".repeat(40), size: image.length };
+    assert.deepEqual(shown.tags, ["Horror"], "only those of the list");
+    assert.deepEqual(readIndex(formatIndex([entry]))![0]!.tags, ["Horror"]);
+    const { tags: _, ...without } = entry;
+    assert.equal(readIndex(formatIndex([without]))![0]!.tags, undefined, "a list from an earlier version");
+    const pages = libraryReadmes([shown], () => "odile");
+    assert.match(pages.get("odile/README.md")!, /Tags: Horror\n/);
+    assert.match(pages.get("README.md")!, /<sub>Horror<\/sub>/);
+    assert.ok(!libraryReadmes([without], () => "odile").get("README.md")!.includes("<sub>"));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

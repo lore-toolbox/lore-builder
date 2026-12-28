@@ -65,7 +65,7 @@ test("a bot is saved to the library, then its new version takes its place", () =
   assert.deepEqual(folder.saveBot(u, imageOf(u)), { file: PATH, kind: "added" });
   assert.equal(folder.saveBot(u, imageOf(u)).kind, "same");
   const { id, updatedAt: _, ...image } = folder.list().images[0]!;
-  assert.deepEqual(image, { path: PATH, name: "Odile Marsh", creator: "", world: "Saltmere", cards: 13, hasTree: true, isOurs: true, scenario, demo: 1, worldFolder: basename(u.root) });
+  assert.deepEqual(image, { path: PATH, name: "Odile Marsh", creator: "", world: "Saltmere", cards: 13, hasTree: true, isOurs: true, scenario, demo: 2, tags: ["Mystery", "Slice of life", "Drama"], worldFolder: basename(u.root) });
   edit(u, "It smells of tar.");
   assert.equal(folder.saveBot(u, imageOf(u)).kind, "changed");
   assert.notEqual(folder.list().images[0]!.id, id);
@@ -409,7 +409,7 @@ test("a library is opened from a link, without the other files", async () => {
 
   const library = new Library(), view = library.open((await computer().libraryState(repo, [])).others);
   assert.deepEqual(view.images.map((i) => i.path), ["Saltmere - Odile Marsh 2.png", PATH, "Saltmere - Wren Ashby.png"].map(inRepo));
-  assert.deepEqual(view.images[1], { path: inRepo(PATH), name: "Odile Marsh", creator: "", world: "Saltmere", cards: 13, hasTree: true, scenario, demo: 1, content: git("rev-parse", `main:${inRepo(PATH)}`), key: view.images[1]!.key, size: library.image(view.id, inRepo(PATH))!.length });
+  assert.deepEqual(view.images[1], { path: inRepo(PATH), name: "Odile Marsh", creator: "", world: "Saltmere", cards: 13, hasTree: true, scenario, demo: 2, tags: ["Mystery", "Slice of life", "Drama"], content: git("rev-parse", `main:${inRepo(PATH)}`), key: view.images[1]!.key, size: library.image(view.id, inRepo(PATH))!.length });
   assert.equal(readCharacter(library.image(view.id, inRepo(PATH))!).world!.name, "Saltmere");
   assert.deepEqual([library.image("x", inRepo(PATH)), library.image(view.id, "README.md"), library.image("", inRepo(PATH))], [undefined, undefined, undefined]);
 

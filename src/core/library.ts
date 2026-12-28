@@ -1,6 +1,7 @@
 /** Images of characters, each with its world inside: what they hold, and the ones of a repo that is open in the page. */
 import { createHash, randomUUID } from "node:crypto";
 import { type Character, readCharacter } from "./character-file.js";
+import { TAGS, tagsIn } from "./bot-tags.js";
 import { compare, LoreError } from "./card.js";
 import { byWorld } from "./library-index.js";
 import { characterIn } from "./png.js";
@@ -9,7 +10,7 @@ import { demoVersion } from "./demo-version.js";
 export const MAX_IMAGE = 14_000_000;
 const MAX_IMAGES = 500;
 
-export interface LibraryImage { path: string; name: string; creator: string; /** The world, or the lorebook, inside. */ world: string; cards: number; hasTree: boolean; /** The start of its scenario, on one line. */ scenario: string; /** For the demo world: which version of it. */ demo?: number }
+export interface LibraryImage { path: string; name: string; creator: string; /** The world, or the lorebook, inside. */ world: string; cards: number; hasTree: boolean; /** The start of its scenario, on one line. */ scenario: string; /** Those of BOT_TAGS. Missing without any. */ tags?: string[]; /** For the demo world: which version of it. */ demo?: number }
 /** An image as the page shows it. `content` is the id of its content, and `key` the same for all its versions. */
 export interface ShownImage extends LibraryImage { content: string; key: string; size: number; /** Whether there is a small picture of it. */ hasSmall?: boolean }
 /** `hasList`: only the list of the images was downloaded. */
@@ -52,9 +53,9 @@ export function describe(path: string, file: Buffer): { image: LibraryImage; key
   if (file.length > MAX_IMAGE) return undefined;
   let found: Character;
   try { found = readCharacter(file); } catch (e) { if (e instanceof LoreError) return undefined; throw e; }
-  const { fields, world, flat, bookName } = found, name = String(fields.name), creator = String(fields.creator ?? ""), shared = world?.shared, demo = shared && demoVersion(shared.files["world.yaml"]);
+  const { fields, world, flat, bookName } = found, name = String(fields.name), creator = String(fields.creator ?? ""), tags = tagsIn(fields[TAGS]).listed, shared = world?.shared, demo = shared && demoVersion(shared.files["world.yaml"]);
   return {
-    image: { path, name, creator, world: world?.name ?? bookName, cards: (world?.cards ?? flat).length, hasTree: world !== undefined, scenario: startOf(fields.scenario, name), ...(demo && { demo }) },
+    image: { path, name, creator, world: world?.name ?? bookName, cards: (world?.cards ?? flat).length, hasTree: world !== undefined, scenario: startOf(fields.scenario, name), ...(tags.length && { tags }), ...(demo && { demo }) },
     key: shared?.id && shared.bot.file ? `${shared.id}/${shared.bot.file}` : `~${name}\n${creator}`,
   };
 }

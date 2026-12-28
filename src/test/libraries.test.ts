@@ -145,7 +145,7 @@ test("the demo of the official library is used when it is newer, and a copy neve
   await source.update();
   assert.equal(source.root, DEMO); // the same version
   const { root } = openDemo(into, source.root), before = readFileSync(join(root, "world", "locations", "harbor.md"), "utf8");
-  writeFileSync(world.settings, readFileSync(world.settings, "utf8").replace("demo_version: 1", "demo_version: 7"));
+  writeFileSync(world.settings, readFileSync(world.settings, "utf8").replace(/demo_version: \d+/, "demo_version: 7"));
   await publish();
   await source.update();
   assert.equal(source.root, kept);

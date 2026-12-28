@@ -4,6 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { allTagsIn, TAGS } from "./bot-tags.js";
 import { BOT_FIELDS, filledPersona, GREETINGS, NOTE, PERSONA } from "./bot-fields.js";
 import { imagePath, listBots } from "./bots.js";
 import { type Card, DEFAULTS, LoreError, type Meta, sameValue, tokens } from "./card.js";
@@ -158,14 +159,13 @@ export function exportBot(universe: Universe, file: string, withLorebook: boolea
   const shared = entries && shareWorld(universe, { file, fields: bot.fields }, universe.loadAll(), withOff, sealOf(entries), given);
   // SillyTavern replaces the world of the same name: without a card, it must not take the place of the whole one.
   const world = universe.config().name, bookName = ownCard === undefined ? world : `${world} for ${bot.name}`;
-  const list = (key: string) => { const v = bot.fields[key]; return Array.isArray(v) ? v.filter((t) => typeof t === "string") : []; };
   const character = {
     ...main, // the first version of the format, read by other tools
     spec: "chara_card_v2", spec_version: "2.0",
     data: {
       ...main,
       creator_notes: creatorNotes(bot.fields), system_prompt: text("system_prompt"), post_history_instructions: text("post_history_instructions"),
-      alternate_greetings: bot.fields[GREETINGS] ?? [], tags: list("tags"), creator: text("creator"), character_version: text("character_version"),
+      alternate_greetings: bot.fields[GREETINGS] ?? [], tags: allTagsIn(bot.fields[TAGS]), creator: text("creator"), character_version: text("character_version"),
       // 4 messages before the end, as the system: the defaults of SillyTavern.
       extensions: { ...(text(NOTE).trim() && { depth_prompt: { prompt: text(NOTE), depth: 4, role: "system" } }), ...(shared && { [EXTENSION]: shared }) },
       ...(entries?.length && { character_book: { name: bookName, extensions: {}, entries } }),

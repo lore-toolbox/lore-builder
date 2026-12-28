@@ -2,6 +2,7 @@
  * What makes a library quick to look at: a list of its images, at the root of its repo, and a small picture of each one.
  * An image is then only downloaded when someone opens it.
  */
+import { tagsIn } from "./bot-tags.js";
 import { compare, type Meta } from "./card.js";
 import type { LibraryImage } from "./library.js";
 import { isWorldId, type ListedPage } from "./library-pages.js";
@@ -23,8 +24,8 @@ export const isThumbnail = (path: string) => path.startsWith(THUMBNAILS) && /^[0
 
 export const formatIndex = (entries: IndexEntry[], pages: ListedPage[] = []) => `${JSON.stringify({
   about: "The images of this library, for Lore Builder. It is made again each time an image is published.", format: FORMAT, version: VERSION,
-  images: [...entries].sort(byWorld).map(({ path, id, key, size, thumbnail, added, updated, name, creator, world, cards, hasTree, scenario, demo }) =>
-    ({ path, id, key, size, ...(thumbnail && { thumbnail }), ...(added && { added }), ...(updated && { updated }), name, ...(creator && { creator }), ...(world && { world }), cards, hasTree, ...(scenario && { scenario }), ...(demo !== undefined && { demo }) })),
+  images: [...entries].sort(byWorld).map(({ path, id, key, size, thumbnail, added, updated, name, creator, world, cards, hasTree, scenario, tags, demo }) =>
+    ({ path, id, key, size, ...(thumbnail && { thumbnail }), ...(added && { added }), ...(updated && { updated }), name, ...(creator && { creator }), ...(world && { world }), cards, hasTree, ...(scenario && { scenario }), ...(tags?.length && { tags }), ...(demo !== undefined && { demo }) })),
   ...(pages.length && { worlds: pages.map(({ world, name, path }) => ({ id: world, name, path })) }),
 }, null, 1)}\n`;
 
@@ -53,10 +54,11 @@ export function readIndex(text: string): IndexEntry[] | undefined {
     if (!isObject(i) || !isPath(i.path) || !/\.png$/i.test(i.path) || typeof i.id !== "string" || !/^[0-9a-f]{40,64}$/.test(i.id)) continue;
     const name = line(i.name, 200);
     if (!name) continue;
+    const tags = tagsIn(i.tags).listed; // a list from before version 0.7 has none
     entries.set(i.path, {
       path: i.path, id: i.id, key: typeof i.key === "string" ? i.key.slice(0, 500) : "", size: count(i.size), ...(isPath(i.thumbnail) && /\.jpg$/i.test(i.thumbnail) && { thumbnail: i.thumbnail }),
       ...(date(i.added) && { added: date(i.added)! }), ...(date(i.updated) && { updated: date(i.updated)! }),
-      name, creator: line(i.creator, 200), world: line(i.world, 200), cards: count(i.cards), hasTree: i.hasTree === true, scenario: line(i.scenario, 400), ...(count(i.demo) > 0 && { demo: count(i.demo) }),
+      name, creator: line(i.creator, 200), world: line(i.world, 200), cards: count(i.cards), hasTree: i.hasTree === true, scenario: line(i.scenario, 400), ...(tags.length && { tags }), ...(count(i.demo) > 0 && { demo: count(i.demo) }),
     });
   }
   return [...entries.values()];
