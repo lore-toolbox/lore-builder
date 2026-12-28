@@ -11,8 +11,9 @@ import { compare, LoreError, parseCard, sameValue } from "./card.js";
 import { git, type GitOptions } from "./git.js";
 import { contentId, describe, type Identified, type Images, imagesIn, type LibraryImage, matchImages, MAX_IMAGE } from "./library.js";
 import { dateText, formatIndex, INDEX, type IndexEntry, isThumbnail, readIndex, thumbnailPath } from "./library-index.js";
+import { formatPageList, type ListedPage, PAGE_LIST, pageFolder, type PageInRepo, plain, readPageList } from "./library-pages.js";
 import { folderName, isFormerBotFile } from "./names.js";
-import { missingOnPage, README_PICTURES, readmeOf } from "./page.js";
+import { libraryPageOf, missingOnPage, README_PICTURES, readmeOf } from "./page.js";
 import { isOurReadme, libraryReadmes, README } from "./readme.js";
 import { checkRepo, webAddress } from "./repo-address.js";
 import { settingsFolder } from "./settings-folder.js";
@@ -87,6 +88,25 @@ export interface LibraryState {
   images: Record<string, OnGit>;
   /** Whether what is made from the images, such as the list and the README files, does not match them. An earlier version of the tool can have published last. */
   isBehind: boolean;
+  /** The pages of worlds. `root` is missing if the world is not on this computer. */
+  pages: { folder: string; name: string; /** The id of its list. */ id: string; root?: string; isSame?: boolean; /** Why it cannot be made now. */ problem?: string }[];
+}
+
+/** A world with the id that its images have. */
+export interface IdentifiedWorld { id: string; universe: Universe }
+/** What sending the page of a world to the repo of the library does. */
+export interface PagePlan {
+  repo: string; web?: string; visibility: Visibility; signer?: Signer;
+  folder: string; kind: "added" | "changed" | "same";
+  /** Its former folder, which goes away. */
+  was?: string;
+  /** By name in the folder. */
+  changes: Change[];
+  /** `theirs`: someone wrote it, so it stays. */
+  readme: "ours" | "theirs"; gallery: LibraryPlan["gallery"];
+  /** How many images of the repo hold this world, with its cards. */
+  images: number;
+  id: string;
 }
 
 /** The path of each file, from the folder of the world, with the id of its content in git. */
@@ -102,9 +122,6 @@ const differences = (from: RepoFiles, to: RepoFiles) => [...new Set([...from.key
   .filter((p) => from.get(p)?.id !== to.get(p)?.id).map((p) => [p, to.get(p)?.id] as const);
 
 const titleOf = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.png$/i, "");
-
-/** Two paths that are the same file on Windows and Mac give the same text. */
-const plain = (path: string) => path.normalize("NFC").toLowerCase();
 
 /** The folder of an image that has the same name: its own. */
 function ownFolder(path: string): string | undefined {
@@ -234,21 +251,31 @@ export class Publisher {
   }
 
   /** What is in the repo of the library, compared with the images of this computer. `others` are only in the repo, with their ids. */
-  libraryState(library: string, local: Identified[], signal?: AbortSignal): Promise<{ state: LibraryState; others: Images; ids: Record<string, string>; dates: Record<string, number> }> {
+  libraryState(library: string, local: Identified[], signal?: AbortSignal, worlds: IdentifiedWorld[] = []): Promise<{ state: LibraryState; others: Images; ids: Record<string, string>; dates: Record<string, number> }> {
     return this.open(library, async (copy) => {
       const [{ tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]);
       const files = await copy.files(tip), remote = await this.identify(copy, files), after: RepoFiles = new Map(files), matches = matchImages(local, remote), web = webAddress(copy.repo)?.replace(/\.git$/, "");
       const { last: dates } = await copy.dates(tip), imageOf = new Map(remote.map((r) => [r.path, r.image]));
       /** Named as version 0.5 did, which the next update corrects. */
       const isFormer = (path: string) => { const { name, world } = imageOf.get(path)!; return isFormerBotFile(titleOf(path), name, world); };
-      if (remote.length) await this.addAround(copy, after, remote, tip, remote);
+      const found = await this.pagesIn(copy, files), pages: LibraryState["pages"] = [];
+      if (remote.length || found.length) await this.addAround(copy, after, remote, tip, remote);
+      for (const page of found.filter((p, i) => found.findIndex((q) => q.world === p.world) === i)) {
+        const known = { folder: page.folder, name: page.name, id: files.get(`${page.folder}/${PAGE_LIST}`)!.id }, here: LibraryState["pages"] = [];
+        // A world can have a copy with the same id: the one that matches the page wins.
+        for (const { universe } of worlds.filter((w) => w.id === page.world)) {
+          try { here.push({ ...known, root: universe.root, isSame: differences(files, (await this.placePage(copy, files, found, { id: page.world, universe })).after).length === 0 }); }
+          catch (e) { if (!(e instanceof LoreError)) throw e; here.push({ ...known, root: universe.root, problem: e.message }); }
+        }
+        pages.push(here.find((p) => p.isSame) ?? here[0] ?? known);
+      }
       const matched = new Set([...matches.values()].map((m) => m.path)), idOf = new Map(local.map((l) => [l.path, l.id])), others: Images = [], ids: Record<string, string> = {};
       for (const { path, id } of remote) if (!matched.has(path)) { others.push([path, await copy.blob(id)]); ids[path] = id; }
       return {
         others: imagesIn(others), ids, dates,
         state: {
           repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }),
-          isBehind: differences(files, after).length > 0,
+          isBehind: differences(files, after).length > 0, pages,
           images: Object.fromEntries([...matches].map(([file, { path, id }]) => [file, { path, id, isSame: idOf.get(file) === id && ownFolder(path) !== undefined && !isFormer(path) }])),
         },
       };
@@ -285,6 +312,83 @@ export class Publisher {
     });
   }
 
+  /** What sending the page of a world would do now. Changes nothing in the repo, nor in the world. */
+  pagePlan(library: string, world: IdentifiedWorld, signal?: AbortSignal): Promise<PagePlan> {
+    return this.open(library, async (copy) => (await this.preparePage(copy, world, signal)).plan);
+  }
+
+  /** Sends the page as a plan said. Refuses if something changed since. */
+  publishPage(library: string, world: IdentifiedWorld, id: string): Promise<void> {
+    return this.open(library, async (copy) => {
+      const { plan, files, tip, branch } = await this.preparePage(copy, world);
+      if (plan.id !== id) throw new LoreError("The page or the repo changed in the meantime. Look at what goes out again, then publish.");
+      if (files.length) await copy.send(tip, branch, files, `${plan.kind === "added" ? "Add" : "Update"} the page of ${world.universe.name}`, plan.signer);
+    });
+  }
+
+  /** Takes a page off the repo, if it is still the one that was shown. What someone added or changed in its folder stays. */
+  removePage(library: string, folder: string, id: string): Promise<void> {
+    return this.open(library, async (copy) => {
+      const [{ tip, branch }, signer] = await Promise.all([copy.fetch(), signerOf(copy)]), files = await copy.files(tip), page = (await this.pagesIn(copy, files)).find((p) => p.folder === folder);
+      if (!page) return; // already done, maybe from another computer
+      const list = `${folder}/${PAGE_LIST}`;
+      if (files.get(list)!.id !== id) throw new LoreError("This page changed on git in the meantime. Open the library again to see it.");
+      const after = new Map(files), images = await this.identify(copy, files);
+      this.dropOurs(after, page);
+      after.delete(list);
+      await this.addAround(copy, after, await this.identify(copy, after), tip, images);
+      await copy.send(tip, branch, differences(files, after), `Remove the page of ${page.name}`, signer);
+    });
+  }
+
+  /** The pages of worlds in a repo. */
+  private async pagesIn(copy: Copy, files: RepoFiles): Promise<PageInRepo[]> {
+    const found: PageInRepo[] = [];
+    for (const [path, { id, size }] of files) {
+      if (!path.endsWith(`/${PAGE_LIST}`) || size > MAX_README) continue;
+      const page = readPageList(path.slice(0, -PAGE_LIST.length - 1), (await copy.blob(id)).toString("utf8"));
+      if (page) found.push(page);
+    }
+    return found.sort((a, b) => compare(a.folder, b.folder));
+  }
+
+  /** Removes the files of a page, but not those that someone changed since. */
+  private dropOurs(files: RepoFiles, { folder, files: ours }: Pick<PageInRepo, "folder" | "files">) {
+    for (const [name, id] of Object.entries(ours)) if (files.get(`${folder}/${name}`)?.id === id) files.delete(`${folder}/${name}`);
+  }
+
+  /** The repo with the page of a world as it is now. What someone added in its folder stays, and follows it. */
+  private async placePage(copy: Copy, there: RepoFiles, pages: PageInRepo[], { id: world, universe }: IdentifiedWorld) {
+    const was = pages.find((p) => p.world === world), folder = pageFolder(universe.name, was?.folder, there.keys()), after: RepoFiles = new Map(there), start = `${folder}/`;
+    if (was && was.folder !== folder) for (const [p, file] of there) if (p.startsWith(`${was.folder}/`)) { after.delete(p); after.set(start + p.slice(was.folder.length + 1), file); }
+    if (was) this.dropOurs(after, { folder, files: was.files });
+    const taken = new Set([...after.keys()].filter((p) => p.startsWith(start)).map((p) => plain(p.slice(start.length)))), files = libraryPageOf(universe, (name) => taken.has(plain(name)));
+    const isTheirs = after.has(start + README), listed: Record<string, string> = {};
+    if (isTheirs) files.delete(README);
+    for (const [name, content] of [...files].sort(([a], [b]) => compare(a, b))) {
+      const id = await copy.store(content);
+      after.set(start + name, { id, size: content.length });
+      listed[name] = id;
+    }
+    const list = Buffer.from(formatPageList({ world, name: universe.name, files: listed }));
+    after.set(start + PAGE_LIST, { id: await copy.store(list), size: list.length });
+    return { was, folder, after, isTheirs };
+  }
+
+  private async preparePage(copy: Copy, world: IdentifiedWorld, signal?: AbortSignal) {
+    const [{ branch, tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]);
+    const there = await copy.files(tip), images = await this.identify(copy, there), { was, folder, after, isTheirs } = await this.placePage(copy, there, await this.pagesIn(copy, there), world);
+    const inside = (files: RepoFiles, of: string): Tree => new Map([...files].flatMap(([p, { id }]) => (p.startsWith(`${of}/`) ? [[p.slice(of.length + 1), id] as const] : [])));
+    const isMoved = was !== undefined && was.folder !== folder, changed = changes(was ? inside(there, was.folder) : new Map(), inside(after, folder));
+    const gallery = await this.addAround(copy, after, await this.identify(copy, after), tip, images), web = webAddress(copy.repo)?.replace(/\.git$/, "");
+    const plan: Omit<PagePlan, "id"> = {
+      repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }), folder, kind: !was ? "added" : changed.length ? "changed" : "same", ...(isMoved && { was: was.folder }),
+      changes: changed, readme: isTheirs ? "theirs" : "ours", gallery, images: images.filter((i) => i.key.startsWith(`${world.id}/`)).length,
+    };
+    const files = differences(there, after);
+    return { plan: { ...plan, id: createHash("sha256").update(JSON.stringify([plan, tip, files.filter(([p]) => p.startsWith(`${folder}/`))])).digest("hex").slice(0, 16) }, files, tip, branch };
+  }
+
   /** Makes the list, the small pictures and the README files match the images again. */
   refreshLibrary(library: string): Promise<void> {
     return this.open(library, async (copy) => {
@@ -313,7 +417,7 @@ export class Publisher {
   private readonly notSmall = new Set<string>();
   /** Brings what is made from the images up to date with them. `before` are the images of `tip`, the state of the repo until now. */
   private async addAround(copy: Copy, files: RepoFiles, images: Found[], tip: string, before: Found[]): Promise<LibraryPlan["gallery"]> {
-    const there = files.get(INDEX), small = new Map<string, string>();
+    const there = files.get(INDEX), small = new Map<string, string>(), pages = await this.pagesIn(copy, files);
     // A file that has this name for another reason stays, and people then get the whole repo.
     const listed = there && there.size < MAX_INDEX ? readIndex((await copy.blob(there.id)).toString("utf8")) : undefined;
     if (!there || listed) {
@@ -340,15 +444,16 @@ export class Publisher {
         entries.push({ ...image, ...datesOf(found), path, id, key, size: files.get(path)!.size, ...(files.has(thumbnail) && { thumbnail }) });
       }
       for (const path of [...files.keys()]) if (isThumbnail(path) && !wanted.has(path)) files.delete(path);
-      if (entries.length) { const content = Buffer.from(formatIndex(entries)); files.set(INDEX, { id: await copy.store(content), size: content.length }); }
+      if (entries.length || pages.length) { const content = Buffer.from(formatIndex(entries, pages.map(({ world, name, folder }): ListedPage => ({ world, name, path: folder })))); files.set(INDEX, { id: await copy.store(content), size: content.length }); }
       else files.delete(INDEX);
     }
-    return this.addReadmes(copy, files, images, small);
+    return this.addReadmes(copy, files, images, small, pages);
   }
 
   /** Brings the README files up to date with the images. Those that someone wrote stay as they are. */
-  private async addReadmes(copy: Copy, files: RepoFiles, images: Found[], small: Map<string, string>): Promise<LibraryPlan["gallery"]> {
-    const wanted = libraryReadmes(images.map((i) => i.image), ownFolder, (path) => small.get(path));
+  private async addReadmes(copy: Copy, files: RepoFiles, images: Found[], small: Map<string, string>, pages: PageInRepo[]): Promise<LibraryPlan["gallery"]> {
+    const wanted = libraryReadmes(images.map((i) => i.image), ownFolder, (path) => small.get(path),
+      pages.map(({ name, folder, world }) => ({ name, folder, images: new Set(images.filter((i) => i.key.startsWith(`${world}/`)).map((i) => i.path)) })));
     let gallery: LibraryPlan["gallery"] = "ours";
     for (const path of new Set([...wanted.keys(), ...[...files.keys()].filter((p) => p === README || p.endsWith(`/${README}`))])) {
       const text = wanted.get(path), there = files.get(path), content = Buffer.from(text ?? "");
@@ -366,7 +471,7 @@ export class Publisher {
     const [{ branch, tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]);
     const there = await copy.files(tip), images = await this.identify(copy, there), was = matchImages(local, images).get(name)?.path;
     // The image of another world or bot is never replaced, even with the same name.
-    const { path, from } = libraryPath(name, was, there.keys(), images.map((i) => i.path));
+    const { path, from } = libraryPath(name, was, there.keys(), [...images.map((i) => i.path), ...(await this.pagesIn(copy, there)).map((p) => `${p.folder}/${PAGE_LIST}`)]);
     // What someone added next to it follows it.
     const to = path.slice(0, path.lastIndexOf("/")), after: RepoFiles = new Map(there), blob = await copy.store(image);
     if (from !== undefined && from !== to) for (const [p, file] of there) if (p.startsWith(`${from}/`)) { after.delete(p); after.set(to + p.slice(from.length), file); }

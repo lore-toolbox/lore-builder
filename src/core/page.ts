@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parse, stringify } from "yaml";
 import { imagePath, listBots } from "./bots.js";
+import { cleanPng } from "./png.js";
 import { LoreError, slug } from "./card.js";
 import { ConflictError } from "./edit.js";
 import { type Block, pageBlocks, type PageChoices, type PageItem, type PageSource, type Picture, resolve, toFile, toMarkdown } from "./page-format.js";
@@ -131,6 +132,28 @@ export function readmeOf(universe: Universe): Map<string, Buffer> | undefined {
       const copy = `${README_PICTURES}${slug(basename(path, ".png"))}.png`;
       files.set(copy, readFileSync(path));
       return copy;
+    },
+  });
+  return files.set(README, Buffer.from(sealed(text, "page")));
+}
+
+/** The page for a library on git: its README, with its pictures next to it. `isTaken` tells the names of other files there. */
+export function libraryPageOf(universe: Universe, isTaken: (name: string) => boolean): Map<string, Buffer> {
+  const { choices } = readPage(universe), source = sourceOf(universe);
+  if (!choices.intro && !choices.items.some((i) => resolve(i, source))) throw new LoreError("Nothing is on the page yet. Write an introduction, or choose what goes on it.");
+  const files = new Map<string, Buffer>(), names = new Map<string, string>();
+  const text = toMarkdown(pageBlocks(choices, source), {
+    missing: "hide", address: (picture) => {
+      const path = onDisk(universe, picture);
+      if (!path || names.has(path)) return path && names.get(path);
+      const isPng = /\.png$/i.test(path), base = slug(basename(path).replace(/\.\w+$/, "")), name = (n: number) => `${base}${n > 1 ? `-${n}` : ""}.${isPng ? "png" : "jpg"}`;
+      let n = 1;
+      while (files.has(name(n)) || isTaken(name(n))) n++;
+      const image = readFileSync(path);
+      // Nothing but the picture: an image with a character inside would be one of the library.
+      files.set(name(n), isPng ? cleanPng(image) : image);
+      names.set(path, name(n));
+      return name(n);
     },
   });
   return files.set(README, Buffer.from(sealed(text, "page")));

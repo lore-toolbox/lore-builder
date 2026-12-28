@@ -13,7 +13,7 @@ import type { BuildResult } from "../core/export.js";
 import type { Origin, TrashedImage } from "../core/library-folder.js";
 import type { KnownLibrary } from "../core/libraries.js";
 import type { LibraryImage, LibraryView } from "../core/library.js";
-import type { Change, LibraryPlan, PublishOptions, PublishPlan, PublishResult, Signer } from "../core/publish.js";
+import type { Change, LibraryPlan, PagePlan, PublishOptions, PublishPlan, PublishResult, Signer } from "../core/publish.js";
 import { forReaders, headingsOf, pageBlocks, type PageItem, type PageSource, type Picture, resolve, toHtml, toMarkdown, TO_ADD } from "../core/page-format.js";
 import type { PageView } from "../core/page.js";
 import type { BotExport, SillyTavernResult } from "../core/sillytavern.js";
@@ -47,7 +47,7 @@ const LOGIC_LABELS: Record<string, string> = {
 /** Folder of the open world, from the address of the page. Empty on the start screen. */
 const worldRoot = new URLSearchParams(location.search).get("world") ?? "";
 
-let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], deleted: [], deletedImages: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "" }, hasExampleChat: false, debug: false };
+let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], deleted: [], deletedImages: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "", library: "" }, hasExampleChat: false, debug: false };
 let preview: Preview = { problems: [], conflicts: [], hits: [], total: 0, entries: 0, tokens: 0 };
 let openPath: string | undefined;
 /** Whether the trash can is shown instead of a card. */
@@ -114,7 +114,7 @@ const GUIDE = "https://vmorsiani.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -2083,17 +2083,20 @@ function imageTile(image: LibraryImage, { picture, status = "", note = "", isAwa
   // A finger does not hover.
   const more = h("button", { className: "more", ariaLabel: `Details of ${image.name}`, ariaExpanded: "false", onclick: () => { more.ariaExpanded = String(about.classList.toggle("open")); } }, "i");
   return {
-    world: image.world,
+    world: image.world, key: "key" in image ? String(image.key) : "",
     words: `${image.name} ${image.world} ${image.creator} ${image.path}`.toLowerCase(),
     element: h("div", { className: `stored${isAway ? " elsewhere" : ""}` }, open, about, more, h("div", { className: "stored-tools" }, ...tools)),
   };
 }
 /** The images under the name of their world. Small groups share a row. */
-function byWorld(tiles: { world: string; element: HTMLElement }[], heading: "h3" | "h4") {
-  const worlds = new Map<string, HTMLElement[]>();
-  for (const { world, element } of tiles) worlds.set(world, [...(worlds.get(world) ?? []), element]);
-  return h("div", { className: "library-worlds" }, ...[...worlds].map(([world, elements]) =>
-    h("section", { className: "library-world" }, h(heading, { title: world }, world || "Without a world"), h("div", {}, ...elements))));
+function byWorld(tiles: { world: string; key: string; element: HTMLElement }[], heading: "h3" | "h4", pages: OtherLibrary["pages"] = []) {
+  const worlds = new Map<string, { world: string; web?: string; elements: HTMLElement[] }>();
+  for (const { world, key, element } of tiles) {
+    const web = pages.find((p) => key.startsWith(`${p.world}/`))?.web, group = JSON.stringify([world, web]);
+    worlds.set(group, { world, ...(web !== undefined && { web }), elements: [...(worlds.get(group)?.elements ?? []), element] });
+  }
+  return h("div", { className: "library-worlds" }, ...[...worlds.values()].map(({ world, web, elements }) =>
+    h("section", { className: "library-world" }, h(heading, { title: world }, web !== undefined ? h("a", { href: web, target: "_blank", rel: "noreferrer", title: `${world}: read its page on GitHub` }, world) : world || "Without a world"), h("div", {}, ...elements))));
 }
 const imageTool = (label: Child, title: string, action: () => Promise<void>, className = "") => h("button", { title, ariaLabel: title, className, onclick: () => void attempt(action) }, label);
 
@@ -2146,7 +2149,7 @@ function renderGuest({ known, view, error }: NonNullable<typeof guest>) {
       shelf!.isHere && !known.isOfficial && h("button", { onclick: () => void attempt(() => removeLibrary(known)) }, "Remove from the list…")),
     h("p", { className: "hint" }, "The library of someone else. What you download goes to yours, on this computer. ", h("a", { href: link, target: "_blank", rel: "noreferrer" }, "See it on GitHub")),
     error !== undefined ? h("div", { className: "banner" }, h("p", {}, error), h("button", { onclick: () => void attempt(() => loadGuest(known)) }, "Try again")) : !view && h("p", { role: "status" }, "Reading this library…"),
-    tiles.length > 0 && byWorld(tiles, "h3"), none,
+    tiles.length > 0 && byWorld(tiles, "h3", view?.pages), none,
   ], search);
 }
 
@@ -2195,6 +2198,12 @@ function renderShelf({ images, others, trashed, repo, isHere, folder, libraries 
       ...(git.isBehind ? [h("div", { className: "banner" }, h("p", {}, "The page of the repo and its list of images are not up to date."), h("button", { onclick: () => void attempt(updateList) }, "Update them"))] : []),
       ...(away.length > 1 ? [h("div", {}, h("button", { onclick: () => void attempt(() => copyHere(away)) }, `Copy the ${away.length} that are only on git here`))] : [])]),
     ...groups.map((g) => h("section", { className: "library-group" }, h("h3", {}, `${g.title} (${g.tiles.length})`), h("p", { className: "hint" }, g.hint), byWorld(g.tiles, "h4"))),
+    git !== undefined && git.pages.length > 0 && h("section", { className: "library-pages" }, h("h3", {}, `Pages of worlds (${git.pages.length})`), h("p", { className: "hint" }, "In your repo, for the readers. The name of each world leads there from the gallery."),
+      ...git.pages.map((page) => h("div", { className: "stored-tools" }, h("strong", {}, page.name), git.web !== undefined && h("a", { href: `${git.web}/tree/HEAD/${page.folder.split("/").map(encodeURIComponent).join("/")}`, target: "_blank", rel: "noreferrer" }, "Open"),
+        page.root === undefined ? h("span", { className: "hint" }, "Its world is not on this computer")
+          : page.problem !== undefined ? h("span", { className: "hint" }, page.problem)
+          : page.isSame ? h("span", { className: "same" }, "✓ On git") : tool("↑ Update", `The page of ${page.name}: the one on git is not up to date. Publish it again`, () => publishPage(page.root!, page.name), "changed"),
+        tool(trashIcon(), `Take the page of ${page.name} off git`, () => takePageOff(page))))),
     !tiles.length && h("p", { className: "empty" }, "No image yet. A bot goes here when you save it. For the bots that you already have, open one and click Save to library."),
     none,
     others.length > 0 && h("details", {}, h("summary", {}, `${countOf(others.length, "other image")} in the folder, without a character that can be read`), messageList(others)),
@@ -2279,6 +2288,46 @@ async function takeOffGit(image: LibraryImage, { path, id }: { path: string; id:
   if (!done) return;
   await loadLibrary();
   toast(`${fileTitle(path)} is no longer on git`);
+}
+
+async function takePageOff({ folder, name, id }: LibraryGit["pages"][number]) {
+  const { visibility, signer } = shelfGit!, title = `Take off git: the page of ${name}`;
+  if (!await choose(title, [{ label: "Take off git", value: true, className: "remove" }],
+    h("p", {}, "The page leaves the repo, with its pictures. The world and its choices for the page stay as they are."), historyNote(visibility))) return;
+  if (!await signed(title, signer, async () => { toast("Taking it off git…"); await api("library/page/take-off", { folder, id }); return true; })) return;
+  await loadLibrary();
+  toast(`The page of ${name} is no longer on git`);
+}
+
+/** Shows what goes out, then sends the page of a world to the repo of the library. */
+async function publishPage(root: string, name: string) {
+  const title = `Publish page: ${name}`;
+  let message = "";
+  for (;;) {
+    toast("Looking at what goes out…");
+    let plan: PagePlan;
+    try { plan = await api("library/page/plan", { root }); } finally { toast(""); }
+    const { visibility, repo, web, folder, was, kind, changes, readme, gallery, images, signer } = plan, isDone = kind === "same" && was === undefined;
+    const answer = await choose(title, isDone ? [{ label: "Close", value: false }] : [{ label: "Publish", value: true }],
+      message !== "" && h("p", { className: "form-error", role: "alert" }, message),
+      h("p", {}, h("strong", {}, visibilityLabel(visibility)), ` · ${repo} `, web !== undefined && h("a", { href: web, target: "_blank", rel: "noreferrer" }, "Open")),
+      h("p", {}, isDone ? "It is already on git, as it is now." : kind === "added" ? "Its folder there, new: " : "Its folder there: ", !isDone && h("strong", {}, folder)),
+      was !== undefined && h("p", {}, `It leaves ${was}, with anything that you added in it.`),
+      changes.length > 0 && messageList(changes.map((c) => `${c.path} (${c.kind})`)),
+      readme === "theirs" && h("p", { className: "banner" }, "You wrote or changed the README.md of this folder. It stays as it is, so the page does not change there. Remove it from the repo to have the automatic one back."),
+      images > 0 ? h("p", { className: "banner" }, `The page only shows what you chose, but this repo also has ${countOf(images, "image")} of this world. ${images === 1 ? "It holds" : "They hold"} its cards: ${visibility === "private" ? "whoever has access" : visibility === "public" ? "anyone" : "if the repo is public, anyone"} can read them there, secrets included.`)
+        : h("p", { className: "hint" }, "Only the page and its pictures go out, not the cards."),
+      !isDone && visibility !== "private" && h("p", { className: "hint" }, "The page stays in the history of the repo, even if you take it off later."),
+      !isDone && h("p", { className: "hint" }, gallery === "ours" ? "In the gallery of the repo, the name of the world will lead to this page." : "The repo has a README.md that you wrote or changed at its root. It stays as it is, so add a link to the page there yourself."),
+      !isDone && signer !== undefined && h("p", {}, "Signed ", h("strong", {}, `${signer.name} <${signer.email}>`)));
+    if (!answer) return;
+    try {
+      const done = await signed(title, signer, async () => { toast("Publishing…"); await api("library/page/publish", { root, id: plan.id }); return true; });
+      if (!done) return;
+      if (libraryOpen) await loadLibrary();
+      return toast(`The page of ${name} is on git`);
+    } catch (e) { message = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message; }
+  }
 }
 
 async function removeImage(image: Stored) {
@@ -3134,13 +3183,16 @@ async function worldPage() {
   form.onkeydown = (e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); }; // it would close the window
   const dialog = $<HTMLDialogElement>("dialog");
   dialog.classList.add("wide");
+  let isPublishing = false;
   await choose("Page of the world", [{ label: "Close", value: true }],
     h("p", { className: "hint" }, "A page that presents your world to readers. Only what you choose goes on it. Your choices are saved as you make them."), error,
     h("div", { className: "page-maker" }, form, view),
-    h("div", { className: "actions" }, button("Copy the HTML", "html", () => copy("HTML")), button("Copy the Markdown", "markdown", () => copy("Markdown")), button("Download the page", "file", download)));
+    h("div", { className: "actions" }, button("Copy the HTML", "html", () => copy("HTML")), button("Copy the Markdown", "markdown", () => copy("Markdown")), button("Download the page", "file", download),
+      state.git.library !== "" && state.ai.canSetUp && button("Publish to my library…", "publish", () => { isPublishing = true; dismiss(); })));
   dialog.classList.remove("wide");
   await saveNow();
   if (isChanged) toast(error.textContent ?? "");
+  else if (isPublishing) await publishPage(state.root, state.name);
 }
 
 // --- Writing with AI ---

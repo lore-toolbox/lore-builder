@@ -4,6 +4,7 @@
  */
 import { compare, type Meta } from "./card.js";
 import type { LibraryImage } from "./library.js";
+import { isWorldId, type ListedPage } from "./library-pages.js";
 
 export const INDEX = "library.json", THUMBNAILS = "thumbnails/";
 const FORMAT = "lore-builder-library", VERSION = 1, MAX_ENTRIES = 5000;
@@ -20,10 +21,11 @@ export const thumbnailPath = (id: string) => `${THUMBNAILS}${id}.jpg`;
 /** Whether this file is one of those that are made here. */
 export const isThumbnail = (path: string) => path.startsWith(THUMBNAILS) && /^[0-9a-f]{40,64}\.jpg$/.test(path.slice(THUMBNAILS.length));
 
-export const formatIndex = (entries: IndexEntry[]) => `${JSON.stringify({
+export const formatIndex = (entries: IndexEntry[], pages: ListedPage[] = []) => `${JSON.stringify({
   about: "The images of this library, for Lore Builder. It is made again each time an image is published.", format: FORMAT, version: VERSION,
   images: [...entries].sort(byWorld).map(({ path, id, key, size, thumbnail, added, updated, name, creator, world, cards, hasTree, scenario, demo }) =>
     ({ path, id, key, size, ...(thumbnail && { thumbnail }), ...(added && { added }), ...(updated && { updated }), name, ...(creator && { creator }), ...(world && { world }), cards, hasTree, ...(scenario && { scenario }), ...(demo !== undefined && { demo }) })),
+  ...(pages.length && { worlds: pages.map(({ world, name, path }) => ({ id: world, name, path })) }),
 }, null, 1)}\n`;
 
 const isObject = (v: unknown): v is Meta => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -32,6 +34,14 @@ const line = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s
 const date = (v: unknown) => (typeof v === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : undefined);
 export const dateText = (time: number) => `${new Date(time).toISOString().slice(0, 19)}Z`;
 const count = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : 0);
+
+/** The pages of worlds in the same list. */
+export function readListedPages(text: string): ListedPage[] {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { return []; }
+  if (!isObject(raw) || !Array.isArray(raw.worlds)) return [];
+  return raw.worlds.slice(0, MAX_ENTRIES).flatMap((w): ListedPage[] => (isObject(w) && isWorldId(w.id) && isPath(w.path) && line(w.name, 200) ? [{ world: w.id, name: line(w.name, 200), path: w.path }] : []));
+}
 
 /** Reads the list of a repo, which anyone may have written. Undefined if it is not one, or is newer than this version. */
 export function readIndex(text: string): IndexEntry[] | undefined {

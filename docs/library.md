@@ -83,6 +83,8 @@ Each folder also has a page, `README.md`, with the image, its world and its scen
 
 ![The page of the repo on GitHub: the images side by side, under the name of their world](images/gallery.png)
 
+From version 0.7, the name of a world can lead to [a page that presents it](page.md#put-it-in-your-library-on-git).
+
 If someone still publishes to the same repo with version 0.5, these files fall behind. **My library…** then shows a button to update them.
 
 The images that version 0.4 or 0.5 published are at the root of the repo, and still work there. They show **↑ Update**: click it to move one to its folder, with its name of today. If you put images in folders yourself, for example `Sea/`, they stay there: `Sea/Saltmere - Odile Marsh/`.

@@ -13,7 +13,7 @@ export interface LibraryImage { path: string; name: string; creator: string; /**
 /** An image as the page shows it. `content` is the id of its content, and `key` the same for all its versions. */
 export interface ShownImage extends LibraryImage { content: string; key: string; size: number; /** Whether there is a small picture of it. */ hasSmall?: boolean }
 /** `hasList`: only the list of the images was downloaded. */
-export interface LibraryView { id: string; hasList?: boolean; images: ShownImage[] }
+export interface LibraryView { id: string; hasList?: boolean; images: ShownImage[]; /** Where to read about a world, by its id, which starts the keys of its images. */ pages?: { world: string; web: string }[] }
 export type Images = [path: string, file: Buffer][];
 
 /** An image of a library, on this computer or on git. */

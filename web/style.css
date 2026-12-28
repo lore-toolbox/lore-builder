@@ -327,6 +327,10 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 @media (hover: hover) { .library-image:hover + .about { opacity: 1; visibility: visible; } }
 .stored .more { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; border-radius: 50%; font: italic 600 15px Georgia, serif; }
 @media (hover: hover) { .stored .more { display: none; } }
+.library-pages { max-width: 640px; }
+.library-pages h3 { font-size: 15px; margin-top: 18px; }
+#library .library-pages .hint { margin: 2px 0 10px; }
+.library-pages .stored-tools:last-child { border-bottom: 1px solid var(--line); }
 .stored-tools { display: flex; align-items: center; gap: 6px; padding: 6px; border-top: 1px solid var(--line); }
 .stored-tools button { padding: 4px 8px; font-size: 13px; }
 .stored-tools button:last-child:not(:only-child) { margin-left: auto; padding: 5px; }

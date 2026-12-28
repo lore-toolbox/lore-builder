@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { LoreError } from "./card.js";
 import { ARCHIVES, type Link, parseLink } from "./download.js";
 import { describe, type LibraryView, MAX_IMAGE } from "./library.js";
-import { byWorld, INDEX, type IndexEntry, readIndex } from "./library-index.js";
+import { byWorld, INDEX, type IndexEntry, readIndex, readListedPages } from "./library-index.js";
+import type { ListedPage } from "./library-pages.js";
 import { settingsFolder } from "./settings-folder.js";
 import { isJpeg } from "./thumbnail.js";
 import { writeAtomic } from "./universe.js";
@@ -74,20 +75,23 @@ export class RemoteLibraries {
   private urlOf({ owner, repo, ref }: Link, path: string) { return `${this.sites.files}/${owner}/${repo}/${[ref, ...path.split("/")].map(encodeURIComponent).join("/")}`; }
 
   /** The list at this address. Undefined if there is none: the library was made without this tool, or with an earlier version. */
-  async index(link: unknown): Promise<IndexEntry[] | undefined> {
+  async index(link: unknown): Promise<IndexEntry[] | undefined> { return (await this.list(link))?.entries; }
+
+  private async list(link: unknown): Promise<{ entries: IndexEntry[]; pages: ListedPage[] } | undefined> {
     const from = parseLink(link), text = await getFile(this.urlOf(from, INDEX), MAX_LIST);
-    return text && readIndex(text.toString("utf8"))?.filter((i) => !from.folder || i.path.startsWith(`${from.folder}/`));
+    const entries = text && readIndex(text.toString("utf8")), isInside = ({ path }: { path: string }) => !from.folder || path.startsWith(`${from.folder}/`);
+    return entries && { entries: entries.filter(isInside), pages: readListedPages(text.toString("utf8")).filter(isInside) };
   }
 
   async view(link: unknown): Promise<LibraryView | undefined> {
-    const entries = await this.index(link);
+    const { entries, pages } = await this.list(link) ?? {};
     if (!entries?.length) return undefined;
     entries.sort(byWorld);
     const from = parseLink(link), id = createHash("sha256").update(JSON.stringify([placeOf(from), entries])).digest("hex").slice(0, 32); // the same as long as nothing changes, for the cache of the browser
     this.open.delete(id);
     this.open.set(id, { from, entries: new Map(entries.map((e) => [e.path, e])) });
     for (const old of this.open.keys()) if (this.open.size > MAX_OPEN) this.open.delete(old);
-    return { id, hasList: true, images: entries.map(({ id: content, thumbnail, ...image }) => ({ ...image, content, ...(thumbnail && { hasSmall: true }) })) };
+    return { id, hasList: true, ...(pages?.length && { pages: pages.map(({ world, path }) => ({ world, web: `https://github.com/${from.owner}/${from.repo}/tree/${[from.ref, ...path.split("/")].map(encodeURIComponent).join("/")}` })) }), images: entries.map(({ id: content, thumbnail, ...image }) => ({ ...image, content, ...(thumbnail && { hasSmall: true }) })) };
   }
 
   private entry(id: string | null, path: string | null) {

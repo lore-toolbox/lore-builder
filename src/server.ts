@@ -27,7 +27,7 @@ import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
 import { acceptGone, idProblems } from "./core/ids.js";
 import { checkUp, conflictsNow, findConflicts, hideFinding, planConflicts, settleConflict } from "./core/checkup.js";
-import { type NewShareId, shareId } from "./core/shared-world.js";
+import { keepShareId, type NewShareId, shareId } from "./core/shared-world.js";
 import { acceptProposal, exportLearning, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal, resetLearning } from "./core/learn.js";
 import { lookAtTry, tryBot } from "./core/try-bot.js";
 import { addPicture, pageFile, picturePath, readPage, removePicture, savePage } from "./core/page.js";
@@ -183,7 +183,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   }, POLL_MS);
 
   const library = new Library(), onGit = new Library();
-  const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo }; };
+  const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo, library: config.library_repo }; };
   const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), separator: sep });
 
   const settings = async (): Promise<ToolSettings> => {
@@ -234,10 +234,13 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     const got = await downloadWorld(link, { base: remote.sites.archives });
     return "root" in got ? fresh(got.root) : { worlds: got.worlds, ...(got.images && { library: library.open(got.images) }) };
   };
+  /** The id of a world in its images. A world that has none yet only gets one to publish. */
+  const idOf = (u: Universe, canMake = false) => shareId(u) || folder.shareIds()[u.root] || (canMake ? folder.shareIdFor(u.root) : "");
   /** The repo of the library can be private: it is read with the sign-in of git. */
   const libraryActions: Record<string, (b: any, signal: AbortSignal) => unknown> = {
     "/api/library/git": async (_, signal): Promise<LibraryGit> => {
-      const { state, others, ids, dates } = await publisher.libraryState(config.library_repo, folder.list().identified, signal), view = onGit.open(others, true);
+      const worlds = recent.list().map((w) => new Universe(w.root)).filter((u) => u.exists()).map((universe) => ({ id: idOf(universe), universe }));
+      const { state, others, ids, dates } = await publisher.libraryState(config.library_repo, folder.list().identified, signal, worlds), view = onGit.open(others, true);
       gitDates = dates;
       return { ...state, others: { id: view.id, images: view.images.map((i) => ({ ...i, id: ids[i.path]!, ...(dates[i.path] !== undefined && { publishedAt: dates[i.path]! }) })) } };
     },
@@ -246,6 +249,14 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       return { ...await publisher.libraryPlan(config.library_repo, { name: String(file), image }, folder.list().identified, signal), inside: viewOf(readCharacter(image)) };
     },
     "/api/library/publish": ({ file, id }) => publisher.publishImage(config.library_repo, { name: String(file), image: folder.read(file) }, folder.list().identified, String(id)),
+    "/api/library/page/plan": ({ root }, signal) => { const universe = worldOf(encodeURIComponent(String(root))); return publisher.pagePlan(config.library_repo, { id: idOf(universe, true), universe }, signal); },
+    "/api/library/page/publish": async ({ root, id }) => {
+      const universe = worldOf(encodeURIComponent(String(root))), world = { id: idOf(universe, true), universe };
+      keepShareId(universe, world.id); // another computer then knows whose page it is
+      await publisher.publishPage(config.library_repo, world, String(id));
+      return {};
+    },
+    "/api/library/page/take-off": async ({ folder: of, id }) => { await publisher.removePage(config.library_repo, String(of), String(id)); return {}; },
     "/api/library/refresh": async () => { await publisher.refreshLibrary(config.library_repo); return {}; },
     "/api/library/take-off": async ({ path, id }) => { await publisher.removeImage(config.library_repo, String(path), String(id)); return {}; },
   };
