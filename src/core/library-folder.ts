@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { basename, join } from "node:path";
 import { stamp } from "./backup.js";
 import { compare, LoreError } from "./card.js";
+import { contentOf, readCharacter } from "./character-file.js";
 import { contentId, describe, type Identified, type LibraryImage, MAX_IMAGE } from "./library.js";
 import { byWorld } from "./library-index.js";
 import { botFile, folderName, isFormerBotFile } from "./names.js";
@@ -16,7 +17,8 @@ import { defaultFolder } from "./worlds.js";
 const TRASH = ".trash";
 
 /** `path` is the name of its file. */
-export interface StoredImage extends LibraryImage { id: string; /** Whether it was saved from a world of this computer, or copied from the repo, and not changed since. */ isOurs: boolean; /** When its file last changed, in milliseconds. */ updatedAt: number; /** The library that it was downloaded from. */ origin?: Origin; /** The name of the folder of its world, if that world is on this computer. */ worldFolder?: string; /** The bot that it was made from, if it is still on this computer. */ bot?: { root: string; file: string } }
+export interface StoredImage extends LibraryImage { id: string; /** Whether it was saved from a world of this computer, or copied from the repo, and not changed since. */ isOurs: boolean; /** When its file last changed, in milliseconds. */ updatedAt: number; /** The library that it was downloaded from. */ origin?: Origin; /** The name of the folder of its world, if that world is on this computer. */ worldFolder?: string; /** The bot that it was made from, if it is still on this computer. */ bot?: BotAt; /** For an image from elsewhere: the bots of this computer that were made from it, or that it was made from. */ copies?: BotAt[]; /** For ours: there is another version of it here, from elsewhere. */ hasOther?: boolean }
+export interface BotAt { root: string; file: string }
 /** Where an image was downloaded from: the address of a library, and its path there. */
 export interface Origin { link: string; path: string }
 /** What is here of an image of another library. `isOld`: another version of it. */
@@ -28,7 +30,7 @@ interface Saved { file: string; id: string; /** With the drafts and the cards th
  * `origins`: where the images of other libraries come from, by id of their content.
  * `removed`: the keys of those that were removed, for the bots that were never saved. `shareIds`: see shareIdFor.
  */
-interface Known { saved: Record<string, Record<string, Saved>>; fromGit: string[]; origins: Record<string, Origin>; removed: string[]; shareIds: Record<string, string> }
+interface Known { saved: Record<string, Record<string, Saved>>; fromGit: string[]; origins: Record<string, Origin>; removed: string[]; shareIds: Record<string, string>; /** What a bot said when it was still the same as an image from elsewhere, see contentOf: such a copy has no image of its own. */ unchanged: Record<string, Record<string, string>> }
 
 function libraryRoot(): string {
   const root = join(defaultFolder(), "Library");
@@ -46,7 +48,7 @@ export class LibraryFolder {
     let read: Partial<Known> | undefined;
     try { read = JSON.parse(readFileSync(this.file, "utf8")); } catch { /* missing or damaged: nothing is known to be ours */ }
     const list = (v: unknown) => (Array.isArray(v) ? v : []), map = (v: any) => (v && typeof v === "object" ? v : {});
-    return { saved: map(read?.saved), fromGit: list(read?.fromGit), origins: map(read?.origins), removed: list(read?.removed), shareIds: map(read?.shareIds) };
+    return { saved: map(read?.saved), fromGit: list(read?.fromGit), origins: map(read?.origins), removed: list(read?.removed), shareIds: map(read?.shareIds), unchanged: map(read?.unchanged) };
   }
   private write(known: Known) { writeAtomic(this.file, JSON.stringify(known, null, 2) + "\n"); }
 
@@ -70,15 +72,25 @@ export class LibraryFolder {
     const worldOf = new Map(Object.entries(known.saved).flatMap(([root, bots]) => Object.values(bots).map((s) => [`${s.file}/${s.id}`, basename(root)] as const)));
     const botOf = new Map(Object.entries(known.saved).flatMap(([root, bots]) => Object.entries(bots).filter(([bot]) => existsSync(join(new Universe(root).bots, bot)))
       .map(([bot, s]) => [`${s.file}/${s.id}`, { root, file: bot }] as const)));
+    const copiesOf = new Map<string, BotAt[]>();
+    for (const root of new Set([...Object.keys(known.saved), ...Object.keys(known.unchanged)])) {
+      const u = new Universe(root), world = shareId(u) || known.shareIds[root];
+      for (const file of new Set([...Object.keys(known.saved[root] ?? {}), ...Object.keys(known.unchanged[root] ?? {})])) {
+        const key = `${world}/${file}`;
+        if (world && existsSync(join(u.bots, file))) copiesOf.set(key, [...(copiesOf.get(key) ?? []), { root, file }]);
+      }
+    }
     const images: StoredImage[] = [], others: string[] = [], identified: Identified[] = [];
     for (const file of this.files()) {
       let found: ReturnType<LibraryFolder["look"]>;
       try { found = this.look(file); } catch { /* it went away, or cannot be read */ }
       if (!found) { others.push(file); continue; }
       const worldFolder = worldOf.get(`${file}/${found.id}`), bot = botOf.get(`${file}/${found.id}`);
-      images.push({ ...found.image, id: found.id, isOurs: ours.has(found.id), updatedAt: found.updatedAt, ...(worldFolder !== undefined && { worldFolder }), ...(bot && { bot }), ...(!ours.has(found.id) && known.origins[found.id] && { origin: known.origins[found.id]! }) });
+      images.push({ ...found.image, id: found.id, isOurs: ours.has(found.id), updatedAt: found.updatedAt, ...(worldFolder !== undefined && { worldFolder }), ...(bot && { bot }), ...(!bot && copiesOf.has(found.key) && { copies: copiesOf.get(found.key)! }), ...(!ours.has(found.id) && known.origins[found.id] && { origin: known.origins[found.id]! }) });
       identified.push({ path: file, id: found.id, key: found.key, isOurs: ours.has(found.id) });
     }
+    const elsewhere = new Set(identified.filter((i) => !i.isOurs).map((i) => i.key)), keyOf = new Map(identified.map((i) => [i.path, i.key]));
+    for (const i of images) if (i.bot && elsewhere.has(keyOf.get(i.path)!)) i.hasOther = true;
     return { images: images.sort(byWorld), others, identified };
   }
 
@@ -122,18 +134,24 @@ export class LibraryFolder {
 
   /**
    * Puts the image of a bot in the library, in place of its former version. An image that comes from someone else is never replaced.
-   * With `isAuto`, a bot whose image was removed from the library does not come back. With `isFirst`, neither is it added
-   * next to an image of it that comes from someone else: the world may have been made from that one.
+   * With `isAuto`, a bot whose image was removed from the library does not come back. Neither is it added next to an image
+   * that says the same, which comes from someone else or from another copy of the world: it is once something changed.
    */
-  saveBot(universe: Universe, { bot, name, image }: LibraryFile, { isAuto = false, isFirst = false, withOff = false } = {}): { file: string; kind: "added" | "changed" | "same" | "removed" } {
+  saveBot(universe: Universe, { bot, name, image }: LibraryFile, { isAuto = false, withOff = false } = {}): { file: string; kind: "added" | "changed" | "same" | "removed" } {
     if (image.length > MAX_IMAGE) throw new LoreError("This image is too large for a library. Give the bot a smaller one.");
     const known = this.known(), last = known.saved[universe.root]?.[bot], id = contentId(image), key = describe(name, image)?.key, { identified } = this.list();
     const versions = identified.filter((i) => i.key === key && (i.id === last?.id || i.id === id || known.fromGit.includes(i.id)));
     const former = versions.find((i) => i.path === last?.file) ?? versions.find((i) => i.id === last?.id) ?? versions.find((i) => same(i.path, name)) ?? versions[0];
     if (isAuto && last && !former && !identified.some((i) => i.path === last.file)) return { file: last.file, kind: "removed" };
     if (isAuto && !last && !former && key !== undefined && known.removed.includes(key)) return { file: name, kind: "removed" };
-    const theirs = isFirst && !former && identified.find((i) => i.key === key);
-    if (theirs) return { file: theirs.path, kind: "same" };
+    if (isAuto && !last && !former) {
+      const twins = identified.filter((i) => i.key === key), content = contentOf(readCharacter(image)), before = known.unchanged[universe.root];
+      const theirs = content === undefined ? undefined : twins.find((i) => contentOf(readCharacter(this.read(i.path))) === content);
+      if (theirs || (content !== undefined && before?.[bot] === content)) {
+        if (before?.[bot] !== content) this.write({ ...known, unchanged: { ...known.unchanged, [universe.root]: { ...before, [bot]: content! } } });
+        return { file: theirs?.path ?? twins[0]?.path ?? name, kind: "same" };
+      }
+    }
     // A file that someone renamed by hand keeps that name.
     const file = former && former.id === last?.id && former.path !== last.file ? former.path : this.freeName(name, former?.path);
     const kind = !former ? "added" : former.id === id && former.path === file ? "same" : "changed";
@@ -150,12 +168,12 @@ export class LibraryFolder {
     const here = new Set(this.list().images.map((i) => i.id));
     return Object.fromEntries(Object.entries(this.known().saved).map(([root, bots]) => [root, Object.fromEntries(Object.entries(bots).filter(([, s]) => here.has(s.id)))]));
   }
-  /** Among these bots, those without an image here: removed on purpose, or that could not be made. One from someone else counts as theirs. */
+  /** Among these bots, those without an image here: removed on purpose, or that could not be made. A copy without changes has the one that it was made from. */
   missing(universe: Universe, bots: string[]): string[] {
-    const { saved, shareIds } = this.known(), { identified } = this.list(), world = shareId(universe) || shareIds[universe.root];
+    const { saved, shareIds, unchanged } = this.known(), { identified } = this.list(), world = shareId(universe) || shareIds[universe.root];
     return bots.filter((bot) => {
       const last = saved[universe.root]?.[bot];
-      return !identified.some((i) => last ? i.id === last.id || i.path === last.file : i.key === `${world}/${bot}`);
+      return !identified.some((i) => last ? i.id === last.id || i.path === last.file : unchanged[universe.root]?.[bot] !== undefined && i.key === `${world}/${bot}`);
     });
   }
   savedAs(universe: Universe, bot: string): Saved | undefined { return this.known().saved[universe.root]?.[bot]; }
@@ -175,6 +193,10 @@ export class LibraryFolder {
     if (bot === undefined && this.known().shareIds[root]) {
       const { shareIds: { [root]: _, ...shareIds }, ...known } = this.known();
       this.write({ ...known, shareIds });
+    }
+    if (this.known().unchanged[root]) {
+      const known = this.known(), { [root]: copies = {}, ...unchanged } = known.unchanged, { [bot ?? ""]: _, ...left } = copies;
+      this.write({ ...known, unchanged: bot === undefined ? unchanged : { ...unchanged, [root]: left } });
     }
     const known = this.known(), { [root]: bots, ...others } = known.saved;
     const key = `${shareId(new Universe(root)) || known.shareIds[root]}/${bot}`;

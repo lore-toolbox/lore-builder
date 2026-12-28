@@ -237,6 +237,7 @@ fieldset { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 6px; 
 .actions .push { margin-left: auto; }
 .banner { border: 1px solid var(--warning); border-radius: 6px; padding: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .banner p { margin: 0; flex: 1 1 200px; }
+.banner.known { border-color: var(--line); margin-bottom: 12px; }
 
 .tags { display: flex; flex-wrap: wrap; gap: 5px; padding: 5px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
 .tags:focus-within { border-color: var(--accent); }

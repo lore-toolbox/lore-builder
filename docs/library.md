@@ -46,6 +46,7 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 - **Move the mouse over an image** for its world, the start of its scenario, and when it was last updated. On a phone, tap **i**.
 - **Click one of your bots** to open it, or to export it. Under **More options**, you can also keep the drafts and the cards that are off in its image, or import a copy of it.
 - **Click an image from someone else** to see what is inside, and import it.
+- **Change a bot that you imported**, or one of its cards: your version appears among your bots, marked **Your version**, the next time you open the library. The original stays with the images from others. Click it, then **Open your copy**, to go to yours.
 - **Send one to a friend**: click it, then **Export bot…**. You can also click **Open the folder**, and take the file.
 - **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder. Saving the bot does not bring it back, but **Add**, at the bottom of the page, does. In version 0.6 and earlier, it is **Save to library**, on the bot.
 

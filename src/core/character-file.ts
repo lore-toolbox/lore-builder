@@ -2,8 +2,12 @@
 import { stringify } from "yaml";
 import { BOT_FIELDS, GREETINGS, NOTE, PERSONA } from "./bot-fields.js";
 import { addBot, listBots } from "./bots.js";
-import { Card, LoreError, type Meta, sameValue } from "./card.js";
+import { Card, CHILDREN, LoreError, type Meta, sameValue } from "./card.js";
 import { addCards, botsOf, createWorldCard, linkToBot } from "./edit.js";
+import { childrenOf, isOn } from "./export.js";
+import { linksOf } from "./links.js";
+import { addList, LIST } from "./sections.js";
+import { hash } from "./universe.js";
 import { greetingWithLevel, LEVELS, levelsOf, noteWithLevels } from "./levels.js";
 import { cleanPng, characterIn, isPng } from "./png.js";
 import { isNoImage } from "./no-image.js";
@@ -105,6 +109,23 @@ export function viewOf(character: Character): CharacterView {
     flat: world?.isStale ? flat.map((c) => c.name) : [],
     scripts: cards.filter((c) => c.isScripted).map((c) => c.name),
   };
+}
+
+const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : isObject(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+
+/**
+ * The same for two images that say the same: the bot, its picture, and the cards that are on, whatever the names of the
+ * files and the way they are written. Undefined without a world inside.
+ */
+export function contentOf({ fields, image, world }: Character): string | undefined {
+  if (!world) return undefined;
+  const cards = world.cards.filter((c) => isOn(c, world.cards)), isHere = (path: string) => cards.some((c) => c.rel === path);
+  return hash(JSON.stringify(sorted([world.name, fields, image ? hash(image.toString("base64")) : "", cards.sort((a, b) => (a.rel < b.rel ? -1 : 1)).map((c) => {
+    const { bots: _, links: __, level: ___, ...meta } = c.meta, links = linksOf(c.meta).filter((l) => isHere(l.to));
+    // Opening a world adds the lists that are missing.
+    const body = !c.isWorld && c.isEntry && !LIST.test(c.body) && childrenOf(c, cards).length ? addList(c.body, CHILDREN) : c.body;
+    return [c.rel, meta, links, c.level ? { ...c.level, bot: c.level.bot === world.shared.bot.file } : "", body.trim()];
+  })])));
 }
 
 const baseOf = ({ world }: Character) => world?.shared.bot.file.replace(/\.yaml$/, "") || undefined;

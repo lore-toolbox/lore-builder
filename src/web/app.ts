@@ -11,7 +11,7 @@ import type { TrashedWorld } from "../core/deleted.js";
 import type { InsideTo, Moved, NewCard, Placed } from "../core/edit.js";
 import type { BuildResult } from "../core/export.js";
 import type { BotSuggestion } from "../core/bot-ai.js";
-import type { Origin, TrashedImage } from "../core/library-folder.js";
+import type { BotAt, Origin, TrashedImage } from "../core/library-folder.js";
 import type { KnownLibrary } from "../core/libraries.js";
 import type { LibraryImage, LibraryView } from "../core/library.js";
 import type { Change, LibraryPlan, PagePlan, PublishOptions, PublishPlan, PublishResult, Signer } from "../core/publish.js";
@@ -2360,7 +2360,7 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
   const tilesOf = (group: Stored[]) => group.map((image) => {
     const there = git?.images[image.path], name = fileTitle(image.path);
     const { origin } = image, from = origin && (libraries.find((l) => l.link === origin.link)?.name ?? origin.link.replace("https://github.com/", "")), news = shelfNews[image.path];
-    return imageTile(image, { picture: pictureAt(storedUrl(image)), status: `Last updated on ${dateAndTime(image.updatedAt)}`, note: [from !== undefined && `From ${from}`, difference(image, group)].filter(Boolean).join(" · "), look: () => lookAtImage(image) },
+    return imageTile(image, { picture: pictureAt(storedUrl(image)), status: `Last updated on ${dateAndTime(image.updatedAt)}`, note: [image.hasOther && "Your version", from !== undefined && `From ${from}`, difference(image, group)].filter(Boolean).join(" · "), look: () => lookAtImage(image) },
       news && tool("↑ New version", `${name}: its library has a new version. The one here goes to the trash can`, () => downloadImage(news.link, news.id, news.path, true), "changed"),
       git && (!there ? image.isOurs ? tool("+ Publish", `${name}: not on git. Publish it`, () => publishImage(image)) : !origin && tool("Publish…", `${name}: it does not come from your worlds. Publish it anyway`, () => publishImage(image), "quiet")
         : there.isSame ? tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
@@ -2421,10 +2421,10 @@ async function updateList() {
 const visibilityLabel = (visibility: LibraryPlan["visibility"]) => visibility === "public" ? "🌍 Public" : visibility === "private" ? "🔒 Private" : "❔ Public or private: check it on its site";
 
 /** Like a file dropped on the page. */
-async function lookInside(url: string) {
+async function lookInside(url: string, copies?: BotAt[]) {
   const res = await fetch(url);
   if (!res.ok) throw new Error((await res.json()).error);
-  await importCharacter(await res.blob());
+  await importCharacter(await res.blob(), copies);
 }
 
 async function addToLibrary(files: File[]) {
@@ -2457,7 +2457,7 @@ async function putInLibrary(root: string, bot: string, withOff = false) {
 /** The image of a bot of this computer leads to it. The one of someone else can be imported. */
 async function lookAtImage(image: Stored) {
   const { bot } = image;
-  if (!bot) return lookInside(storedUrl(image));
+  if (!bot) return lookInside(storedUrl(image), image.copies);
   const { off, isWithOff } = await api<BotExportOptions>("bot/export/options", { file: bot.file }, undefined, bot.root);
   const withOff = h("input", { type: "checkbox", checked: isWithOff });
   withOff.onchange = () => void attempt(async () => {
@@ -2474,11 +2474,15 @@ async function lookAtImage(image: Stored) {
       h("p", { className: "hint" }, "The bot is already on this computer. To have it twice, or in another world:"),
       h("button", { type: "button", onclick: () => { dismiss(); void attempt(() => lookInside(storedUrl(shelf?.images.find((i) => i.path === image.path) ?? image))); } }, "Import a copy…")));
   if (how === "export") return exportBot(bot.file, bot.root);
-  if (how !== "open") return;
-  if (!worldOpen() || state.root !== bot.root) return location.assign(`./?world=${encodeURIComponent(bot.root)}&bot=${encodeURIComponent(bot.file)}`);
+  if (how === "open") await openBotOf(bot);
+}
+
+/** Opens a bot from the library, in its world. */
+async function openBotOf({ root, file }: BotAt) {
+  if (!worldOpen() || state.root !== root) return location.assign(`./?world=${encodeURIComponent(root)}&bot=${encodeURIComponent(file)}`);
   closeLibrary();
   await refresh();
-  selectBot(bot.file);
+  selectBot(file);
 }
 
 /** The bots that are not in the library, each with a button that puts it there. */
@@ -2792,7 +2796,7 @@ async function importNotes(files?: File[]) {
 }
 
 /** Shows what is inside the file of a character, then asks where it goes. False if the user cancels. */
-async function importCharacter(file: Blob): Promise<boolean> {
+async function importCharacter(file: Blob, mine: BotAt[] = []): Promise<boolean> {
   let isDone = false;
   if (file.size > MAX_FILE) throw new Error("This file is too large, the limit is 14 MB.");
   if (file.type === "application/json" || (file instanceof File && /\.json$/i.test(file.name))) {
@@ -2834,6 +2838,8 @@ async function importCharacter(file: Blob): Promise<boolean> {
   update();
 
   await askUntilDone(`Import ${name}`, "Import", [
+    mine.length > 0 && h("div", { className: "banner known" }, h("p", {}, "You already have this bot. What you change there makes your own version, next to this image."),
+      ...mine.map((bot) => h("button", { type: "button", title: bot.root, onclick: () => { dismiss(); void attempt(() => openBotOf(bot)); } }, mine.length === 1 ? "Open your copy" : `Open the one in ${bot.root.split(/[\\/]/).at(-1)}`))),
     h("div", { className: "found" },
       isImage && h("img", { src: `data:image/png;base64,${data}`, alt: `Image of ${name}` }),
       h("div", {},

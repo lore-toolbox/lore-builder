@@ -301,7 +301,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   const keepInLibrary = (u: Universe, bot: string, isFirst = false): BotSaved["library"] => {
     try {
       const withOff = folder.savedAs(u, bot)?.withOff === true;
-      return { kind: folder.saveBot(u, libraryFileOf(u, bot, withOff, shareAs(u, !isFirst)), { isAuto: true, isFirst, withOff }).kind };
+      return { kind: folder.saveBot(u, libraryFileOf(u, bot, withOff, shareAs(u, !isFirst)), { isAuto: true, withOff }).kind };
     } catch (e) { return { problem: (e as Error).message }; }
   };
   /** The state of each world when its images were last made. */

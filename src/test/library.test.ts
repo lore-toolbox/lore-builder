@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import { crc32, deflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { createBot, listBots, saveBot, setBotImage } from "../core/bots.js";
-import { readCharacter } from "../core/character-file.js";
+import { readCharacter, worldFromCharacter } from "../core/character-file.js";
 import { downloadWorld } from "../core/download.js";
 import { colorsOf, isNoImage, noImage } from "../core/no-image.js";
 import { chunksOf } from "../core/png.js";
@@ -483,7 +483,7 @@ test("the library gets the image of each bot made before it, and the worlds stay
 });
 
 test("an image of the repo that was removed here does not come back by itself", () => {
-  const u = newWorld(), folder = folderOf(), first = { isAuto: true, isFirst: true };
+  const u = newWorld(), folder = folderOf(), first = { isAuto: true };
   folder.addFromGit(PATH, imageOf(u).image);
   folder.remove(PATH);
   assert.deepEqual([folder.saveBot(u, imageOf(u), first).kind, folder.saveBot(u, imageOf(u), { isAuto: true }).kind, folder.count()], ["removed", "removed", 0]);
@@ -492,7 +492,7 @@ test("an image of the repo that was removed here does not come back by itself", 
 });
 
 test("the first image of a bot that is already on git is a version of that one", async () => {
-  const u = newWorld(), elsewhere = folderOf(), here = folderOf(), p = computer(), first = { isAuto: true, isFirst: true };
+  const u = newWorld(), elsewhere = folderOf(), here = folderOf(), p = computer(), first = { isAuto: true };
   const { file } = elsewhere.saveBot(u, imageOf(u));
   const { path } = await publish(p, elsewhere, file);
   assert.equal(here.saveBot(u, imageOf(u), first).kind, "added");
@@ -501,4 +501,47 @@ test("the first image of a bot that is already on git is a version of that one",
   here.saveBot(u, imageOf(u), { isAuto: true });
   const { images, others } = await stateOf(p, here);
   assert.deepEqual([images, others.includes(path)], [{ [PATH]: `changed ${path}` }, false]);
+});
+
+test("a bot imported from someone else gets its own image once something changed, and the original stays", async () => {
+  const home = join(dir, `home-${++made}`), folder = new LibraryFolder(join(home, "Library"), home), recent = new RecentWorlds(join(home, "recent.json"));
+  const author = newWorld(), sent = imageOf(author);
+  folder.add("Theirs.png", sent.image);
+  const server = createLoreServer(recent, { ...DEFAULTS }, { configFile: join(home, "config.yaml"), folder });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const url = `http://localhost:${(server.address() as AddressInfo).port}/api`;
+  const ask = async (path: string, u?: Universe, body?: unknown) => (await fetch(`${url}/${path}`, { headers: { "Content-Type": "application/json", ...(u && { "X-World": encodeURIComponent(u.root) }) }, ...(body !== undefined && { method: "POST", body: JSON.stringify(body) }) })).json() as Promise<any>;
+  const images = async () => { const { images: all, missing } = await ask("library"); return [all.map((i: any) => [i.path, i.bot?.root, i.copies?.map((c: any) => c.root), i.hasOther]), missing.map((m: any) => m.root)]; };
+  const own = "Saltmere - Odile Marsh.png", original = folder.read("Theirs.png");
+  try {
+    const u = new Universe(worldFromCharacter(readCharacter(sent.image), join(home, "copy")));
+    await ask("state?opening", u); // as the page does
+    const theirs = (...copies: string[]) => ["Theirs.png", undefined, copies, undefined];
+    assert.deepEqual(await images(), [[theirs(u.root)], []]);
+    await ask("create", u, { name: "Not ready", to: "_drafts" }); // a draft is not in its image
+    assert.deepEqual(await images(), [[theirs(u.root)], []]);
+    // Only a card changes.
+    edit(u, "It smells of tar.");
+    const both = [[own, u.root, undefined, true], theirs(u.root)];
+    assert.deepEqual(await images(), [both, []]);
+    edit(u, "Gulls everywhere.");
+    assert.deepEqual(await images(), [both, []]);
+    assert.ok(readCharacter(folder.read(own)).world!.cards.some((c) => c.body.includes("Gulls everywhere.")));
+    // Removed on purpose, it only comes back when asked.
+    folder.remove(own);
+    edit(u, "Nets dry there.");
+    assert.deepEqual(await images(), [[theirs(u.root)], [u.root]]);
+    await ask("library/save", u, { file: ODILE });
+    assert.deepEqual(await images(), [both, []]);
+    assert.ok(folder.read("Theirs.png").equals(original));
+    // A copy without changes does not take the place of an original that is removed.
+    const second = new Universe(worldFromCharacter(readCharacter(sent.image), join(home, "second")));
+    await ask("state?opening", second);
+    assert.deepEqual(await images(), [[both[0], theirs(u.root, second.root)], []]);
+    folder.remove("Theirs.png");
+    assert.deepEqual(await images(), [[[own, u.root, undefined, undefined]], []]);
+    // The form of the bot counts too.
+    const [bot] = listBots(second).bots;
+    assert.equal((await ask("bot/save", second, { file: ODILE, hash: bot!.hash, fields: { personality: "Curt." } })).library.kind, "added");
+  } finally { server.closeAllConnections(); server.close(); }
 });
