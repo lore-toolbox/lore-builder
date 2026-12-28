@@ -10,6 +10,7 @@ import { diffWords, type Piece } from "../core/diff.js";
 import type { TrashedWorld } from "../core/deleted.js";
 import type { InsideTo, Moved, NewCard, Placed } from "../core/edit.js";
 import type { BuildResult } from "../core/export.js";
+import type { BotSuggestion } from "../core/bot-ai.js";
 import type { Origin, TrashedImage } from "../core/library-folder.js";
 import type { KnownLibrary } from "../core/libraries.js";
 import type { LibraryImage, LibraryView } from "../core/library.js";
@@ -1289,6 +1290,9 @@ function imageField(file: string): HTMLElement {
 
 const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
 
+/** How a chat starts, which AI can draft. */
+const AI_FIELDS = ["scenario", "first_mes"];
+
 function botField(file: string, { key, label, hint, rows, start }: BotField): HTMLElement {
   const bot = botAt(file)!, id = `bot-${key}`;
   const text = h("textarea", { id, rows, value: botText(bot, key), oninput: () => changeBot(file, key, text.value) });
@@ -1310,7 +1314,8 @@ function botField(file: string, { key, label, hint, rows, start }: BotField): HT
     copy.disabled = !used;
     if (insert) insert.hidden = text.value.trim() !== "";
   });
-  return h("div", { className: "field" }, h("div", { className: "bot-label" }, h("label", { htmlFor: id }, label), count, insert, copy),
+  return h("div", { className: "field" }, h("div", { className: "bot-label" }, h("label", { htmlFor: id }, label), count, insert,
+    AI_FIELDS.includes(key) && h("button", { type: "button", className: state.ai.ready ? "" : "dimmed", ariaLabel: `Write with AI: ${label}`, onclick: () => void attempt(() => writeBotWithAi(file, key, label)) }, "Write with AI…"), copy),
     text, h("p", { className: "hint" }, hint));
 }
 /** Update the token counts and copy buttons of the open form. */
@@ -3392,7 +3397,6 @@ async function worldMap() {
 
 // --- Writing with AI ---
 
-/** Asks for a text, shows it next to the current one, and puts it in the form if the user takes it. Nothing is saved. */
 /** Whether AI is set up. If not, says what it would do here, and how to set it up. */
 async function hasAi(title: string, what: string): Promise<boolean> {
   if (state.ai.ready) return true;
@@ -3402,6 +3406,7 @@ async function hasAi(title: string, what: string): Promise<boolean> {
   return false;
 }
 
+/** Asks for a text, shows it next to the current one, and puts it in the form if the user takes it. Nothing is saved. */
 async function writeWithAi(card: CardView) {
   if (!await hasAi("Write with AI", "Describe your idea in one sentence, and AI drafts the card for you.")) return;
   const { path } = card, text = bodyOf(card), isEmpty = !withoutEmptyHeadings(text).trim();
@@ -3512,6 +3517,81 @@ async function writeWithAi(card: CardView) {
     language.element,
     h("details", {}, sentSize, sent),
     versions, extras, note, error,
+    h("div", { className: "actions" }, use, write, cancel)));
+  dialog.showModal();
+}
+
+/** The same for a field of a bot. */
+async function writeBotWithAi(file: string, key: string, label: string) {
+  if (!await hasAi("Write with AI", "Describe how the chat starts in one sentence, and AI drafts it for you.")) return;
+  const bot = botAt(file);
+  if (!bot) return;
+  const now = botText(bot, key).trim(), hasDescription = botText(bot, "description").trim() !== "", fields = botDrafts.get(file)?.fields, dialog = $<HTMLDialogElement>("dialog");
+  const box = h("textarea", { rows: 2, required: now !== "" || !hasDescription, autofocus: true,
+    placeholder: now ? "Shorter, and it starts at night" : `${hasDescription ? "Optional: t" : "T"}hey meet on the last ferry, in the fog` });
+  const contextNow = () => api<AiContext>("ai/bot/context", { file, field: key, fields, idea: box.value });
+  const sent = h("pre"), sentSize = h("summary"), showSent = ({ names, mentioned, text, tokens }: AiContext) => {
+    sent.textContent = text;
+    sentSize.textContent = `Sent to your AI provider: what you write above, ${mentioned.length ? "" : "and "}${listed(names)}${mentioned.length ? `, and a few words on ${listed(mentioned)}` : ""} (~${tokens} tokens)`;
+  };
+  showSent(await contextNow());
+  dismiss();
+  let ideaTimer = 0;
+  box.oninput = () => {
+    clearTimeout(ideaTimer);
+    ideaTimer = window.setTimeout(() => void attempt(async () => { if (box.isConnected) showSent(await contextNow()); }), 400);
+  };
+  const error = h("p", { className: "form-error", role: "alert" }), note = h("p", { className: "hint" }), language = languageInput("Language", state.language);
+  const suggestion = h("textarea", { id: "suggestion", rows: 12 }), size = h("span", { className: "mark" }), countSize = () => { size.textContent = `~${tokensOf(suggestion.value)} tokens`; };
+  suggestion.oninput = countSize;
+  const versions = h("div", { className: "versions", hidden: true },
+    h("div", { className: "version" }, h("div", { className: "bot-label" }, h("span", { className: "name" }, "Now")), h("pre", {}, now || "(empty)")),
+    h("div", { className: "version" }, h("div", { className: "bot-label" }, h("label", { htmlFor: suggestion.id }, "Suggestion, which you can edit"), size), suggestion));
+  const write = h("button"), use = h("button", { type: "button", className: "primary push" }, "Use this"), cancel = h("button", { type: "button" });
+  let running: AbortController | undefined;
+  const show = () => {
+    const busy = running !== undefined, again = !versions.hidden;
+    box.disabled = suggestion.disabled = write.disabled = use.disabled = busy;
+    language.disable(busy);
+    write.textContent = busy ? "Writing…" : again ? "Try again" : "Write";
+    write.className = again ? "" : "primary push";
+    use.hidden = !again;
+    cancel.textContent = busy ? "Stop" : "Cancel";
+  };
+  const close = () => { running?.abort(); dismiss = () => {}; dialog.classList.remove("wide"); dialog.close(); };
+  dismiss = close;
+  // As for a card: Escape does not throw away a suggestion that was paid for.
+  dialog.oncancel = (e) => { e.preventDefault(); if (running) running.abort(); else if (versions.hidden) close(); };
+  cancel.onclick = () => { if (running) running.abort(); else close(); };
+  use.onclick = () => {
+    if (!botAt(file)) { error.textContent = "This bot is no longer there. Copy the suggestion if you want to keep it."; return; }
+    close();
+    changeBot(file, key, suggestion.value.trim());
+    if (openBot === file) renderEditor();
+    toast("It is in the bot, not saved yet. Save to keep it, or Revert to go back.");
+  };
+  const send = async () => {
+    const mine = running = new AbortController();
+    error.textContent = note.textContent = "";
+    show();
+    try {
+      const result = await api<BotSuggestion>("ai/bot/suggest", { file, field: key, fields, idea: box.value, language: language.value() }, mine.signal);
+      suggestion.value = result.text;
+      versions.hidden = false;
+      dialog.classList.add("wide");
+      note.textContent = result.cut ? "The answer was cut before its end. Try again, or finish it yourself." : "";
+      countSize();
+    } catch (e) {
+      if (!mine.signal.aborted) error.textContent = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message;
+    }
+    running = undefined;
+    show();
+  };
+  show();
+  dialog.replaceChildren(h("form", { onsubmit: (e: Event) => { e.preventDefault(); void send(); } },
+    helpLink("ai.html#start-a-chat"), h("h2", {}, `${label} of ${botName(bot)}, with AI`),
+    field(now ? "What to change" : "Your idea", box), language.element,
+    h("details", {}, sentSize, sent), versions, note, error,
     h("div", { className: "actions" }, use, write, cancel)));
   dialog.showModal();
 }

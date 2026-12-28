@@ -55,6 +55,12 @@ It depends on the model, and prices change, so look at the [list of models](http
 
 **Organize into sections** writes the text under headings, such as Overview and Atmosphere. Untick it to get plain text.
 
+### Start a chat
+
+*From version 0.7.* AI can also draft how a chat starts. Open a bot, and click **Write with AI…** above its **Scenario** or its **First message**. If the field is empty and the bot has a description, you can leave the idea empty too.
+
+The AI is asked to agree with the bot and the world, and to leave your own words and actions to you. A model can still slip, so read it first. As on a card, you see it next to your text, and nothing changes before you click **Use this**.
+
 ### In your language
 
 **Language**, in the same window, chooses the language of the text and of the keys. To choose it once for all the cards, use **World settings…**, in the menu under the name of the world.
@@ -65,7 +71,7 @@ Choose the language you chat in. If you play in French, a key in English never c
 
 This is about **Write with AI**. The pages of the other features say what they send.
 
-Only when you click **Write**, the provider gets your request, the card, the cards that contain it, the card of the world, and a few words on the cards that are mentioned. The window shows this text before you send it.
+Only when you click **Write**, the provider gets your request, the card, the cards that contain it, the card of the world, and a few words on the cards that are mentioned. For a bot, it gets the fields of the bot instead of the cards that contain it. The window shows this text before you send it. The private notes are never in it.
 
 Each provider has its own rules on what it keeps, and on what it accepts to write. Free models in particular may keep what you send: read their page first.
 

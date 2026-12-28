@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { State, ToolSettings } from "../api.js";
 import { type AiSettings, aiContext, AiStore, complete, suggestText } from "../core/ai.js";
+import { botAiContext, suggestBotText } from "../core/bot-ai.js";
 import { DEFAULTS } from "../core/config.js";
 import { Universe } from "../core/universe.js";
 import { RecentWorlds, saveSettings } from "../core/worlds.js";
@@ -232,4 +233,33 @@ test("a file that is damaged only turns AI off", () => {
   const damaged = new AiStore(join(dir, "world.yaml"));
   assert.equal(damaged.view().ready, false);
   assert.ok(readFileSync(join(dir, "world.yaml"), "utf8"));
+});
+
+test("AI drafts how the chat of a bot starts, from the bot and its world", async () => {
+  const file = "odile-marsh.yaml", settings: AiSettings = { provider: "other", url, key: "", model: "m" };
+  mkdirSync(join(universe.notes, "characters"), { recursive: true });
+  writeFileSync(join(universe.notes, "characters", "odile-marsh.md"), "Private: she saw the wreck.");
+  const context = botAiContext(universe, { file, field: "first_mes", fields: { scenario: "A quiet night at the Drowned Bell." }, idea: "It is raining, and Bram is there too" });
+  assert.deepEqual(context.names, ["Odile Marsh", "Saltmere"]);
+  assert.ok(context.mentioned.includes("Bram Tillery") && context.mentioned.includes("The Drowned Bell") && !context.mentioned.includes("Odile Marsh"));
+  assert.match(context.text, /Scenario:\nA quiet night at the Drowned Bell\./, "with what is not saved yet");
+  assert.match(context.text, /The current first message:\n<text>\n\*The door opens/);
+  assert.ok(!context.text.includes("Private"), "never the private notes");
+
+  answer = says("<text>\n*She pours.* \"Sit.\"\n</text>");
+  assert.deepEqual(await suggestBotText(universe, settings, { file, field: "first_mes", idea: "Shorter", language: "French" }), { text: "*She pours.* \"Sit.\"", cut: false });
+  const [system, user] = got.body.messages;
+  assert.match(system.content, /Never write what \{\{user\}\} says, does, thinks or feels/);
+  assert.match(user.content, /The request:\nShorter\n\nWrite in French\.$/);
+  assert.ok(!user.content.includes("Private"));
+
+  // An empty field needs no idea, once the bot has a description.
+  await suggestBotText(universe, settings, { file, field: "scenario", fields: { scenario: "" } });
+  assert.match(got.body.messages[1].content, /The request:\nWrite a scenario that suits this character\.$/);
+  await assert.rejects(suggestBotText(universe, settings, { file, field: "scenario" }), /what to change/);
+  await assert.rejects(suggestBotText(universe, settings, { file, field: "scenario", fields: { scenario: "", description: "" } }), /what you want/);
+  await assert.rejects(suggestBotText(universe, settings, { file, field: "description", idea: "x" }), /does not write/);
+  await assert.rejects(suggestBotText(universe, settings, { file: "none.yaml", field: "scenario", idea: "x" }), /no longer there/);
+  answer = says("<text>\nA cut one", "length");
+  assert.deepEqual(await suggestBotText(universe, settings, { file, field: "scenario", idea: "x" }), { text: "A cut one", cut: true });
 });

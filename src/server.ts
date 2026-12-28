@@ -7,6 +7,7 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BotSaved, type CardView, type Got, type Home, type LibraryGit, type LibraryPage, type OtherLibrary, type Preview, type PreviewRequest, type State, type ToolSettings, type UpdateView, WORLD_HEADER } from "./api.js";
 import { aiContext, AiStore, listModels, suggestText, testAi } from "./core/ai.js";
+import { botAiContext, suggestBotText } from "./core/bot-ai.js";
 import { backUp, listBackups, restoreBackup } from "./core/backup.js";
 import { botFiles, createBot, imagePath, listBots, ownCardOf, removeBot, restoreBot, saveBot, setBotImage } from "./core/bots.js";
 import { type Card, LoreError, parseCard, sameValue, tokens } from "./core/card.js";
@@ -396,6 +397,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/world/restore": (b) => ({ root: restoreWorld(b.folder, recent) }),
   };
   const worldActions: Record<string, (universe: Universe, b: any, signal: AbortSignal) => unknown> = {
+    "/api/ai/bot/context": (u, b) => botAiContext(u, b),
+    "/api/ai/bot/suggest": (u, b, signal) => suggestBotText(u, ai.read(), b, signal),
     "/api/ai/context": (u, b) => aiContext(u, b),
     "/api/ai/suggest": (u, b, signal) => suggestText(u, ai.read(), b, signal),
     "/api/learn/look": (u, b) => lookAtChat(u, learnt, ai.read(), b),
