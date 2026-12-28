@@ -54,11 +54,11 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 
 ### Tags
 
-*From version 0.7.* In the **Bots** tab, tick the tags that fit the bot: Fantasy, Horror, Slice of life… The list is the same for everybody, so that a tag means the same in every library.
+*From version 0.7.* In the **Bots** tab, click **+ Tag**, and choose those that fit the bot: Fantasy, Slow burn, Slice of life… The list is the same for everybody, so that a tag means the same in every library.
 
 In the library, yours or the one of someone else, click a tag to only see the bots that have it. Click a second one for those that have both. The search field, which is there from nine images on, finds them too.
 
-![My library, with only the bots that have the tag Mystery](images/tags.png)
+![My library, with only the bots that have the tag Slow burn](images/tags.png)
 
 SillyTavern shows the same tags. The model does not get them. If a bot that you import has other tags, they stay in its file, and SillyTavern still shows them, but the library does not.
 

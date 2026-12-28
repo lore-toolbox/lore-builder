@@ -16,6 +16,7 @@ import { Universe } from "../core/universe.js";
 test("the tags of the list are known in any spelling, and the others are kept apart", () => {
   assert.deepEqual(tagsIn(["pirates", "slice-of-life", "FANTASY", "fantasy", "Sci Fi", 1920, null, " "]), { listed: ["Fantasy", "Sci-fi", "Slice of life"], others: ["pirates", "1920"] });
   assert.deepEqual(tagsIn("horror, foggy"), { listed: ["Horror"], others: ["foggy"] });
+  assert.deepEqual(tagsIn(["Drama", "slow-burn"]), { listed: ["Slow burn"], others: ["Drama"] }, "one that left the list stays in the file");
   assert.deepEqual(tagsIn(undefined), { listed: [], others: [] });
 });
 

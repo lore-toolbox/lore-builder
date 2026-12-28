@@ -2,8 +2,9 @@
 
 export const TAGS = "tags";
 
-/** The ones to choose from, in the order that they are shown. Free words would end with ten spellings of the same thing. */
-export const BOT_TAGS = ["Fantasy", "Sci-fi", "Horror", "Mystery", "Romance", "Adventure", "Slice of life", "Comedy", "Drama", "Historical", "Modern", "Supernatural", "School", "Survival", "Mature"];
+/** The ones to choose from, in the order that they are shown. Free words would end with ten spellings of the same thing.
+ * Adding one is easy. Removing one is not: it is in the images that people shared. */
+export const BOT_TAGS = ["Fantasy", "Sci-fi", "Horror", "Mystery", "Romance", "Slow burn", "Adventure", "Slice of life", "Comedy", "Historical", "School", "Survival", "Mature"];
 
 const keyOf = (tag: string) => tag.normalize("NFC").toLowerCase().replace(/[\s_-]+/g, "");
 const LISTED = new Map(BOT_TAGS.map((tag) => [keyOf(tag), tag]));

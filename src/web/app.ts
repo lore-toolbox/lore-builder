@@ -1484,9 +1484,9 @@ function greetingFields(file: string): HTMLElement {
   return list;
 }
 
-/** The tags of a bot, to tick in a list that is the same for everybody. Those that came with its file stay, apart. */
+/** The tags of a bot, chosen in a list that is the same for everybody. Those that came with its file stay, apart. */
 function botTagsField(file: string): HTMLElement {
-  const now = () => tagsIn(botDrafts.get(file)?.fields[TAGS] ?? botAt(file)?.fields[TAGS]), { listed, others } = now();
+  const now = () => tagsIn(botDrafts.get(file)?.fields[TAGS] ?? botAt(file)?.fields[TAGS]), { others } = now();
   const set = (listed: string[], others: string[]) => {
     // Back to what is saved, even with another spelling, is no change.
     const saved = botAt(file)?.fields[TAGS], next = [...listed, ...others];
@@ -1494,12 +1494,20 @@ function botTagsField(file: string): HTMLElement {
   };
   const kept = h("p", { className: "hint" }, `Also in its file: ${others.join(", ")}. SillyTavern shows them, the library does not. `,
     h("button", { type: "button", className: "link", onclick: () => { set(now().listed, []); kept.remove(); } }, "Remove them"));
-  return h("fieldset", { className: "bot-tags" }, h("legend", {}, "Tags"),
-    h("div", { className: "types" }, ...BOT_TAGS.map((tag) => {
-      const box = h("input", { type: "checkbox", checked: listed.includes(tag) });
-      box.onchange = () => { const { listed, others } = now(); set(BOT_TAGS.filter((t) => (t === tag ? box.checked : listed.includes(t))), others); };
-      return h("label", {}, box, tag);
-    })),
+  const chosen = h("div", { className: "types" }), list = h("div", { className: "types", hidden: true, id: "tag-list", role: "group", ariaLabel: "Tags to add" });
+  const add = h("button", { type: "button", ariaExpanded: "false", onclick: () => { list.hidden = !list.hidden; draw(); } }, "+ Tag");
+  add.setAttribute("aria-controls", list.id);
+  const put = (tag: string, isOn: boolean) => { const { listed, others } = now(); set(BOT_TAGS.filter((t) => (t === tag ? isOn : listed.includes(t))), others); draw(); };
+  const draw = () => {
+    const { listed } = now(), left = BOT_TAGS.filter((t) => !listed.includes(t));
+    chosen.replaceChildren(...listed.map((tag) => h("span", { className: "tag" }, tag, h("button", { type: "button", ariaLabel: `Remove the tag ${tag}`, onclick: () => { put(tag, false); add.focus(); } }, "×"))), add);
+    // The list stays open, to add several.
+    list.replaceChildren(...left.map((tag, i) => h("button", { type: "button", onclick: () => { put(tag, true); (list.children[Math.min(i, list.children.length - 1)] as HTMLElement | undefined ?? add).focus(); } }, tag)));
+    add.textContent = list.hidden ? "+ Tag" : "Done";
+    add.ariaExpanded = String(!list.hidden);
+  };
+  draw();
+  return h("fieldset", { className: "bot-tags" }, h("legend", {}, "Tags"), chosen, list,
     others.length > 0 && kept,
     h("p", { className: "hint" }, "To find the bot in a library, and in SillyTavern. The model does not get them."));
 }
