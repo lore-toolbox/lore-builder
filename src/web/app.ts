@@ -33,7 +33,7 @@ import { entriesOf } from "../core/world-info-format.js";
 import type { DemoCopy, FolderList, Opened, WorldInfo } from "../core/worlds.js";
 
 /** Unsaved changes to a card, on top of the file version identified by `hash`. */
-interface Draft { hash: string; fields: Meta; body?: string }
+interface Draft { hash: string; fields: Meta; body?: string; notes?: string }
 
 const LOGIC_LABELS: Record<string, string> = {
   and_any: "at least one is present",
@@ -177,6 +177,7 @@ const isListed = (card: CardView) => {
     && [...bodyOf(world).matchAll(new RegExp(LIST, "gi"))].some(([, type]) => type === undefined || isOfType(tagsOf(card), type));
 };
 const bodyOf = (card: CardView) => drafts.get(card.path)?.body ?? card.body;
+const notesOf = (card: CardView) => drafts.get(card.path)?.notes ?? card.notes;
 const nameOf = (card: CardView) => String(value(card, "name") ?? card.name);
 const tagsOf = (card: CardView) => ((value(card, "tags") as unknown[] | null) ?? card.folderTags).map(String);
 /** The name of a type for a single card: its tag. */
@@ -207,12 +208,19 @@ function changeBody(card: CardView, text: string) {
   changed(card);
 }
 
+function changeNotes(card: CardView, text: string) {
+  const draft = draftOf(card);
+  if (text === card.notes) delete draft.notes;
+  else draft.notes = text;
+  changed(card);
+}
+
 /** The card as it is now: event handlers keep working after a refresh from disk. */
 const current = (card: CardView) => cardAt(card.path) ?? card;
 
 function changed(card: CardView) {
   const draft = drafts.get(card.path);
-  if (draft && draft.hash === card.hash && draft.body === undefined && !Object.keys(draft.fields).length) drafts.delete(card.path);
+  if (draft && draft.hash === card.hash && draft.body === undefined && draft.notes === undefined && !Object.keys(draft.fields).length) drafts.delete(card.path);
   renderTree();
   renderActions();
   schedulePreview();
@@ -226,7 +234,7 @@ async function save(path = openPath): Promise<string | undefined> {
   const sent = JSON.stringify(draft);
   let saved: Placed;
   try {
-    saved = await api<Placed>("save", { path, hash: draft.hash, edit: { fields: draft.fields, body: draft.body } });
+    saved = await api<Placed>("save", { path, hash: draft.hash, edit: { fields: draft.fields, body: draft.body, notes: draft.notes } });
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) return void await refresh();
     throw e;
@@ -595,7 +603,7 @@ function renderTree() {
   if (dragged) return; // rebuilding the tree would cancel the drag
   $("tree").classList.remove("dragging");
   const query = $<HTMLInputElement>("filter").value.trim().toLowerCase();
-  const matches = (c: CardView) => [nameOf(c), c.path.split("/").at(-1)!, ...((value(c, "keys") as unknown[] | null) ?? [])]
+  const matches = (c: CardView) => [nameOf(c), c.path.split("/").at(-1)!, notesOf(c), ...((value(c, "keys") as unknown[] | null) ?? [])]
     .some((s) => String(s).toLowerCase().includes(query));
   // A card that matches is shown with the ones that contain it.
   const shown = new Set(query ? state.cards.filter(matches).flatMap((c) => [c.path, ...ancestorsOf(c.path)]) : []);
@@ -852,6 +860,14 @@ function textField(card: CardView, label: string): HTMLElement {
 }
 let helpOpen = false;
 
+/** What the author keeps for themselves. The server leaves it out of all that goes out, see notes.ts. */
+function notesField(card: CardView): HTMLElement {
+  const notes = h("textarea", { className: "notes", value: notesOf(card), ariaLabel: "Private notes", placeholder: "What is still undecided, what this card hides, what the scene is for…" });
+  notes.oninput = () => changeNotes(current(card), notes.value);
+  return h("details", { className: "private-notes", open: notesOf(card) !== "" }, h("summary", {}, "🔒 Private notes"),
+    h("p", { className: "hint" }, "Only for you. Never exported, never in the image of a bot, and never sent to an AI."), notes);
+}
+
 function renderEditor() {
   updateAddress();
   if (tab === "bots" && !trashOpen) return renderBotEditor();
@@ -900,6 +916,7 @@ function renderEditor() {
     tagInput(card, "secondary", "Secondary keys"),
     field("With secondary keys, trigger only if", logic),
     textField(card, textLabel),
+    notesField(card),
     actions,
     mentions,
     h("details", { open: detailsOpen, ontoggle: (e) => { detailsOpen = (e.target as HTMLDetailsElement).open; } },
@@ -948,8 +965,8 @@ async function saveOpen() {
 async function offerRename(from: string, to: string) {
   const others = state.cards.map((c) => c.name).filter((n) => n !== from);
   const found = state.cards.flatMap((card) => {
-    const summary = replaceName(String(value(card, "summary") ?? ""), from, to, others), body = replaceName(bodyOf(card), from, to, others);
-    const places = [...summary.places, ...body.places];
+    const summary = replaceName(String(value(card, "summary") ?? ""), from, to, others), body = replaceName(bodyOf(card), from, to, others), notes = replaceName(notesOf(card), from, to, others);
+    const places = [...summary.places, ...body.places, ...notes.places];
     return places.length ? [{ path: card.path, places, box: h("input", { type: "checkbox", checked: true }) }] : [];
   });
   if (!found.length) return;
@@ -963,10 +980,11 @@ async function offerRename(from: string, to: string) {
   for (const { path, box } of found) {
     const card = cardAt(path);
     if (!box.checked || !card) continue;
-    const summary = replaceName(String(value(card, "summary") ?? ""), from, to, others), body = replaceName(bodyOf(card), from, to, others);
+    const summary = replaceName(String(value(card, "summary") ?? ""), from, to, others), body = replaceName(bodyOf(card), from, to, others), notes = replaceName(notesOf(card), from, to, others);
     const hadDraft = drafts.has(path);
     if (summary.places.length) change(card, "summary", summary.text);
     if (body.places.length) changeBody(card, body.text);
+    if (notes.places.length) changeNotes(card, notes.text);
     if (hadDraft) unsaved++; // the user did not ask to save the rest
     else await save(path);
     done++;
@@ -1457,7 +1475,7 @@ function renderActions() {
   ] : [
     h("p", {}, "This card was moved or deleted on disk. Your unsaved text:"),
     h("button", { onclick: discard }, "Discard it"),
-    h("pre", {}, draft.body ?? JSON.stringify(draft.fields, null, 2)),
+    h("pre", {}, [draft.body, draft.notes && `Private notes:\n${draft.notes}`].filter(Boolean).join("\n\n") || JSON.stringify(draft.fields, null, 2)),
   ]));
   if (!card) return;
   actions.replaceChildren(
@@ -2705,6 +2723,7 @@ const CHANGE_LABELS: Record<Change["kind"], string> = { added: "new", changed: "
 function fileLabel(path: string): string {
   if (path === "world.yaml") return "World settings";
   if (path === "page/page.yaml") return "Page of the world";
+  if (path.startsWith("notes/")) { const about = cardAt(path.slice("notes/".length)); return `Private notes${about ? ` of ${nameOf(about)}` : `: ${path}`}`; }
   if (path.startsWith("page/")) return `Picture of the page: ${path.replace(/^.*\//, "")}`;
   const card = cardAt(path.replace(/^world\//, "")), bot = botAt(path.replace(/^bots\/(.*)\.(yaml|png)$/, "$1.yaml"));
   if (path.startsWith("world/") && card) return `${iconOf(card)} ${nameOf(card)}`;
@@ -2793,9 +2812,11 @@ async function publishWorld() {
       folder !== "" && (isNew ? field("Folder in the repo", folderInput) : h("p", { className: "hint" }, `In the folder ${folder}`)),
       replaces && h("div", { className: "banner" }, h("p", {}, `The repo already has a world ${folder ? `in the folder ${folder}` : "there"}, which was not published from here. Publishing replaces it with this one. The former one stays in the history of the repo.`),
         tick("Replace it", false, (on) => { accepted = on; ready(); })),
-      (found.botCount > 0 || found.draftCount > 0) && h("div", { className: "row" },
+      (found.botCount > 0 || found.draftCount > 0 || found.notesCount > 0) && h("div", { className: "row" },
         found.botCount > 0 && tick(`With the bots (${found.botCount})`, found.bots, (on) => void look({ bots: on })),
-        found.draftCount > 0 && tick(`With the drafts (${found.draftCount})`, found.drafts, (on) => void look({ drafts: on }))),
+        found.draftCount > 0 && tick(`With the drafts (${found.draftCount})`, found.drafts, (on) => void look({ drafts: on })),
+        found.notesCount > 0 && tick(`With the private notes (${found.notesCount})`, found.notes, (on) => void look({ notes: on }))),
+      found.notesCount > 0 && found.notes && visibility !== "private" && h("p", { className: "banner" }, "Your private notes go with it: anyone who can open the repo can read them."),
       conflicts.length > 0 && h("div", { className: "banner" },
         h("p", {}, "These files changed both here and in the repo, and cannot be put together. Nothing was sent, and nothing changes here:"),
         messageList(conflicts.map(fileLabel)),
@@ -2809,7 +2830,7 @@ async function publishWorld() {
       incoming.length > 0 && h("p", { className: "hint" }, "Your world is backed up before it changes."),
       outgoing.length > 0 && field("What changed, for the history (optional)", note),
       outgoing.length > 0 && signed,
-      h("p", { className: "hint" }, `Not sent: the trash can, the backups and the exports${!found.bots && found.botCount ? ", nor the bots" : ""}${!found.drafts && found.draftCount ? ", nor the drafts" : ""}.`)));
+      h("p", { className: "hint" }, `Not sent: the trash can, the backups and the exports${!found.bots && found.botCount ? ", nor the bots" : ""}${!found.drafts && found.draftCount ? ", nor the drafts" : ""}${!found.notes && found.notesCount ? ", nor the private notes" : ""}.`)));
     ready();
     if (outgoing.length && (!signer || isRefusedEmail)) editSigner();
   };
@@ -2821,8 +2842,8 @@ async function publishWorld() {
     if (!sent) continue;
     toast("Publishing…");
     try {
-      const { folder, bots, drafts } = sent;
-      const done = await api<PublishResult>("publish", { options: { ...(folder && { folder }), bots, drafts, ...(options.keepMine && { keepMine: true }) }, id: sent.id, note: note.value });
+      const { folder, bots, drafts, notes } = sent;
+      const done = await api<PublishResult>("publish", { options: { ...(folder && { folder }), bots, drafts, notes, ...(options.keepMine && { keepMine: true }) }, id: sent.id, note: note.value });
       if (done.received) { await refresh(); renderEditor(); }
       return toast([done.sent && `${countOf(done.sent, "file")} sent`, done.received && `${countOf(done.received, "file")} received`].filter(Boolean).join(", ") || "Everything is already there");
     } catch (e) {

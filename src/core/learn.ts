@@ -13,6 +13,7 @@ import { languageIn } from "./languages.js";
 import { mentionFinder } from "./mentions.js";
 import { CHARACTERS, headingsIn, isOfType, sectionNamed, SECTIONS, typeOf } from "./sections.js";
 import { settingsFolder } from "./settings-folder.js";
+import { versionOf } from "./notes.js";
 import { hash, type Universe, writeAtomic } from "./universe.js";
 
 /** Where a fact comes from. `isExact`: the passage is in the chat word for word. `fact`: what it proves in the text of its proposal. */
@@ -410,7 +411,7 @@ export function proposals(universe: Universe, store: LearnStore): Proposals {
       const { path: _, bot: __, ...rest } = p, bot = p.bot && bots.find((b) => b.file === p.bot);
       if (bot) return { ...rest, bot: bot.file, name: bot.name, kind: "bot", before: descriptionOf(bot), hash: bot.hash };
       const card = p.bot ? undefined : cards.find((c) => c.rel === p.path) ?? cards.find((c) => same(c.name, p.name));
-      if (card) return { ...rest, path: card.rel, name: card.name, kind: "card", before: card.body, hash: hash(universe.read(card.rel)) };
+      if (card) return { ...rest, path: card.rel, name: card.name, kind: "card", before: card.body, hash: versionOf(universe, card.rel) };
       // The card it goes in may have moved since.
       const { inside, ...others } = rest;
       return { ...others, ...(inside && cards.some((c) => c.rel === inside) && { inside }), kind: "new", before: "", keys: p.keys.length ? p.keys : [p.name] };
@@ -437,7 +438,7 @@ export function acceptProposal(universe: Universe, store: LearnStore, accepted: 
     const type = sectionNamed(String(accepted.type ?? p.type))?.dir ?? p.type, inside = String(accepted.inside ?? p.inside ?? "");
     const path = createCard(universe, inside ? { name, to: inside, type } : { name, to: type });
     const summary = String(accepted.summary ?? p.summary ?? "").trim();
-    result.path = saveCard(universe, path, hash(universe.read(path)), { fields: { keys, ...(summary && { summary }) }, body: text }).path;
+    result.path = saveCard(universe, path, versionOf(universe, path), { fields: { keys, ...(summary && { summary }) }, body: text }).path;
   } else {
     const body = placeFact(p.before, { ...p, text });
     if (p.kind === "bot") { saveBot(universe, p.bot!, p.hash!, { description: body }); result.bot = p.bot; }

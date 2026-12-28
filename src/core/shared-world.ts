@@ -60,7 +60,7 @@ function giveShareId(universe: Universe, given: NewShareId = { id: randomUUID(),
   return { id, settings };
 }
 
-/** The world as it goes in the file of a bot. The drafts and the cards that are off stay out, unless `withOff`. */
+/** The world as it goes in the file of a bot. The private notes are never in it. The drafts and the cards that are off stay out, unless `withOff`. */
 export function shareWorld(universe: Universe, bot: { file: string; fields: Meta }, cards: Card[], withOff: boolean, seal: string, given?: NewShareId): SharedWorld {
   const { id, settings } = giveShareId(universe, given), files: Record<string, string> = { "world.yaml": settings };
   for (const c of cards) {

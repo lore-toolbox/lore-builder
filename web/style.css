@@ -214,6 +214,8 @@ button.help[aria-expanded="true"] { background: var(--soft); border-color: var(-
 details { border-top: 1px solid var(--line); padding-top: 10px; }
 summary { cursor: pointer; }
 details .row { margin-top: 12px; }
+.private-notes .hint { margin: 8px 0; }
+textarea.notes { min-height: 110px; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 10px 0 0; padding: 10px; background: var(--panel); border-radius: 6px; }
 .versions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .version { min-width: 0; }

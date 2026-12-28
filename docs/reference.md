@@ -20,6 +20,7 @@ You do not need this page to use Lore Builder. It describes the files, for those
         items/*.md, factions/*.md...        the other sections
         _inbox/*.md                         imported, to be sorted
         _drafts/*.md                        exported as disabled
+      notes/                                the private notes, at the same path as their card
       bots/*.yaml                           the bots, one file each, and a .png of the same name for their image
       page/page.yaml                        what the page of the world shows, with its pictures next to it
       dist/lorebook.json                    the generated export for JanitorAI
@@ -64,6 +65,16 @@ They are ordinary Markdown headings (`## Identity`), and nothing makes you use t
 Write the name of another card in a text, and the editor links them: **Mentions** and **Mentioned by**, under the text, open the other card. There is nothing to fill in, and nothing changes in the files or in the export. A nickname counts if it is one of the keys. The words too common to be a key are left out, and a key of one word only counts with a capital in the middle of a sentence.
 
 When you rename a card, the editor shows where the former name still is in the other texts, and replaces it where you want.
+
+### Private notes
+
+Who the culprit is, what a scene is for, what is still undecided: write it in **Private notes**, under the text of a card. Only you see it. The filter above the tree finds it too.
+
+Your notes are in a file of their own, in `notes/`, and not in the card. So they are never in an export, in the image of a bot, on the page of a world, or in what is sent to an AI. They do not count in the tokens and trigger nothing. They follow their card when it is moved, deleted or restored, and they are in the backups.
+
+Only **Publish…** can send them: to a private repo, unless you untick **With the private notes**, and to a public one only if you tick it.
+
+If you move the file of a card by hand, move the one of its notes too. The checks tell you about notes without a card.
 
 ### The list of what is inside
 

@@ -28,7 +28,7 @@ The simple way, if your world has a bot: export it as an image, and send the PNG
 
 For everything at once: zip the folder of your world and send it. The start screen shows where that folder is. Your friend extracts the zip, then uses **Open existing world**.
 
-This zip contains everything, with your drafts, your trash can and your backups.
+This zip contains everything, with your drafts, your private notes, your trash can and your backups.
 
 ## Publish with git
 
@@ -66,6 +66,6 @@ Nothing was sent. You asked GitHub to keep your email private, and the changes w
 ### Good to know
 
 - The trash can, the backups and the exports are never sent.
-- Drafts are only sent to a private repo, unless you tick **With the drafts**. Untick **With the bots** to keep your bots for you.
+- Drafts are only sent to a private repo, unless you tick **With the drafts**. The [private notes](reference.md#private-notes) follow the same rule. Untick **With the bots** to keep your bots for you.
 - If the repo changed since the last time, for example from your other computer, Lore Builder puts both sides together, after a backup of your world. If the same lines changed on both sides, nothing moves, and it tells you which cards.
 - On a second computer, first copy the latest version of the world there. Otherwise, **Publish…** warns you that it would replace the one that is online.

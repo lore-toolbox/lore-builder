@@ -16,7 +16,7 @@ The image of a bot can hold everything: the character, its lorebook, and the wor
 
 SillyTavern reads this file as usual. Lore Builder also finds the world in it, with its tree.
 
-The drafts and the cards that are off stay out, unless you tick the box that includes them. Your other bots are never in the file. Everything else can be read by anyone who gets it.
+The drafts and the cards that are off stay out, unless you tick the box that includes them. Your other bots and your [private notes](reference.md#private-notes) are never in the file. Everything else can be read by anyone who gets it.
 
 > **Send the original file.** Many sites and chat apps remake the images, which removes what is hidden inside. When in doubt, zip it.
 

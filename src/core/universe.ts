@@ -21,13 +21,15 @@ export function writeAtomic(path: string, text: string | Uint8Array) {
   renameSync(tmp, path);
 }
 
-/** A universe folder: world.yaml (name and settings), world/ (the cards), bots/ and dist/ (the export). */
+/** A universe folder: world.yaml (name and settings), world/ (the cards), notes/, bots/ and dist/ (the export). */
 export class Universe {
   /** The limit for a card, in the worlds that do not have their own: max_tokens in config.yaml. */
   static defaultMaxTokens = 400;
   readonly root: string;
   readonly settings: string;
   readonly world: string;
+  /** The private notes of the cards, see notes.ts. */
+  readonly notes: string;
   /** The bots, see bots.ts. */
   readonly bots: string;
   readonly out: string;
@@ -40,6 +42,7 @@ export class Universe {
     this.root = resolve(root);
     this.settings = join(this.root, "world.yaml");
     this.world = join(this.root, "world");
+    this.notes = join(this.root, "notes");
     this.bots = join(this.root, "bots");
     this.out = join(this.root, "dist", "lorebook.json");
     this.ids = join(this.root, "dist", "ids.json");
@@ -56,6 +59,8 @@ export class Universe {
   }
 
   file(rel: string) { return join(this.world, rel); }
+  /** Where the notes of a card are, if it has some. */
+  notesOf(rel: string) { return join(this.notes, rel); }
 
   /** Sorted card paths inside world/. */
   paths(): string[] {

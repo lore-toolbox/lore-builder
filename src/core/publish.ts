@@ -18,7 +18,7 @@ import { checkRepo, webAddress } from "./repo-address.js";
 import { settingsFolder } from "./settings-folder.js";
 import { thumbnailOf } from "./thumbnail.js";
 import { type Universe, writeAtomic } from "./universe.js";
-import { isBotFile, isDraftFile, isWorldFile, onDisk, worldFiles } from "./world-files.js";
+import { isBotFile, isDraftFile, isDraftNotes, isNotesFile, isWorldFile, onDisk, worldFiles } from "./world-files.js";
 
 export type Visibility = "public" | "private" | "unknown";
 
@@ -28,12 +28,12 @@ interface Published {
   folder: string;
   /** The state of the repo that this world had last. */
   commit: string;
-  bots: boolean; drafts: boolean; visibility: Visibility;
+  bots: boolean; drafts: boolean; /** Missing: before version 0.7. */ notes?: boolean; visibility: Visibility;
 }
 interface Known { /** Its own repo, instead of the one of the settings. */ repo?: string; published?: Record<string, Published>; }
 
 /** What the page chooses. Without a choice, the last one, or a careful one. */
-export interface PublishOptions { folder?: string; bots?: boolean; drafts?: boolean; /** For the files that changed on both sides: take those of this computer. */ keepMine?: boolean }
+export interface PublishOptions { folder?: string; bots?: boolean; drafts?: boolean; notes?: boolean; /** For the files that changed on both sides: take those of this computer. */ keepMine?: boolean }
 /** Who signs the changes. An empty field has the value of git. */
 export interface Signer { name: string; email: string }
 export interface Change { path: string; kind: "added" | "changed" | "removed" }
@@ -47,9 +47,9 @@ export interface PublishPlan {
   visibility: Visibility;
   /** The name and email that go with the changes. Undefined if git does not know them and none was chosen. */
   signer?: Signer;
-  bots: boolean; drafts: boolean;
+  bots: boolean; drafts: boolean; /** The private notes of the cards. */ notes: boolean;
   /** How many this world has. */
-  botCount: number; draftCount: number;
+  botCount: number; draftCount: number; notesCount: number;
   /** What the repo gets, and what this computer gets from it. */
   outgoing: Change[]; incoming: Change[];
   /** The files that changed on both sides, in a way that cannot be put together. */
@@ -227,8 +227,8 @@ export class Publisher {
           else rmSync(onDisk(universe, path), { force: true });
         }
       }
-      const { folder, bots, drafts, visibility } = plan;
-      if (commit) this.change(universe.root, (known) => ({ ...known, published: { ...known.published, [copy.repo]: { folder, commit, bots, drafts, visibility } } }));
+      const { folder, bots, drafts, notes, visibility } = plan;
+      if (commit) this.change(universe.root, (known) => ({ ...known, published: { ...known.published, [copy.repo]: { folder, commit, bots, drafts, notes, visibility } } }));
       return { sent: plan.outgoing.length, received: incoming.length, ...(backup && { backup }), ...(plan.web && { web: plan.web }) };
     });
   }
@@ -545,8 +545,9 @@ async function prepare(copy: Copy, { universe, isOwn, known }: World, options: P
   const files = worldFiles(universe);
   const bots = options.bots ?? known?.bots ?? true;
   // What was chosen for a private repo does not hold once it is public.
-  const drafts = options.drafts ?? (known && known.visibility === visibility ? known.drafts : visibility === "private");
-  const isLeftOut = (p: string) => (!bots && isBotFile(p)) || (!drafts && isDraftFile(p));
+  const last = known?.visibility === visibility ? known : undefined, isPrivate = visibility === "private";
+  const drafts = options.drafts ?? last?.drafts ?? isPrivate, notes = options.notes ?? last?.notes ?? isPrivate;
+  const isLeftOut = (p: string) => (!bots && isBotFile(p)) || (!drafts && (isDraftFile(p) || isDraftNotes(p))) || (!notes && isNotesFile(p));
   const local = await copy.hashes(universe, files.filter((p) => !isLeftOut(p)));
   const remote = await copy.tree(tip, folder), base = isNew ? remote : await copy.tree(known.commit, folder);
 
@@ -575,8 +576,8 @@ async function prepare(copy: Copy, { universe, isOwn, known }: World, options: P
   const outgoing = conflicts.length ? [] : changes(withReadme ? full : remote, merged);
   const web = webAddress(repo)?.replace(/\.git$/, "");
   const plan: Omit<PublishPlan, "id"> = {
-    repo, ...(web && { web }), folder, isNew, visibility, ...(signer && { signer }), bots, drafts,
-    botCount: files.filter((p) => /^bots\/.+\.yaml$/.test(p)).length, draftCount: files.filter(isDraftFile).length,
+    repo, ...(web && { web }), folder, isNew, visibility, ...(signer && { signer }), bots, drafts, notes,
+    botCount: files.filter((p) => /^bots\/.+\.yaml$/.test(p)).length, draftCount: files.filter(isDraftFile).length, notesCount: files.filter(isNotesFile).length,
     outgoing, incoming, conflicts: conflicts.sort(compare), ...(readme && { readme: isTheirs ? "theirs" as const : isComplete ? "ours" as const : "incomplete" as const }), replaces: isNew && remote.size > 0 && outgoing.length > 0,
   };
   const id = createHash("sha256").update(JSON.stringify([plan, tip, [...merged]])).digest("hex").slice(0, 16);
@@ -585,7 +586,7 @@ async function prepare(copy: Copy, { universe, isOwn, known }: World, options: P
 
 /** Two changes that git puts together can still make a card that nobody can read. */
 function isReadable(path: string, text: string): boolean {
-  if (!path.endsWith(".md")) return true;
+  if (!/^world\/.+\.md$/.test(path)) return true;
   try { parseCard(path.replace(/^world\//, ""), text); return true; } catch { return false; }
 }
 

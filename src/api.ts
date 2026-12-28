@@ -43,6 +43,8 @@ export interface CardView {
   name: string;
   meta: Meta;
   body: string;
+  /** For the author only. */
+  notes: string;
   folderTags: string[];
 }
 

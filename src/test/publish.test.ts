@@ -8,6 +8,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { downloadWorld, parseLink } from "../core/download.js";
 import { setBotImage } from "../core/bots.js";
+import { readNotes, saveNotes } from "../core/notes.js";
 import { addPicture, readPage, savePage } from "../core/page.js";
 import { Publisher, type PublishOptions, type Visibility, visibilityOf } from "../core/publish.js";
 import { checkRepo, webAddress } from "../core/repo-address.js";
@@ -258,4 +259,28 @@ test("the page of the world is its README on git, and one that someone wrote sta
   choose({ ...page, readme: false });
   await publish(p, u, repo);
   assert.deepEqual(filesIn(repo).filter((f) => /readme/i.test(f)), []);
+});
+
+test("private notes go to a private repo, and to a public one only when asked", async () => {
+  const u = newWorld(), hidden = newRepo(), open = newRepo(), notes = `${FOLDER}/notes/${ODILE}`, draft = `${FOLDER}/notes/_drafts/secret.md`;
+  saveNotes(u, ODILE, "She lit the wrong lamp.");
+  saveNotes(u, "_drafts/secret.md", "Not yet.");
+  const mine = computer("private"), shown = computer("public"), unknown = computer("unknown");
+  assert.deepEqual([(await publish(mine, u, hidden)).plan.notesCount, filesIn(hidden).includes(notes), filesIn(hidden).includes(draft)], [2, true, true]);
+  assert.deepEqual([(await publish(shown, u, open)).plan.notes, filesIn(open).filter((f) => f.includes("/notes/"))], [false, []]);
+  assert.equal((await unknown.plan(u, newRepo())).notes, false);
+  // Notes of a draft that stays here stay here too.
+  await publish(shown, u, open, { notes: true });
+  assert.deepEqual(filesIn(open).filter((f) => f.includes("/notes/")), [notes]);
+  // They come back on another computer, where both sides are put together.
+  const twin = new Universe(await copyOf(hidden, FOLDER)), other = computer("private");
+  assert.equal(readNotes(twin, ODILE), "She lit the wrong lamp.");
+  await publish(other, twin, hidden, { folder: FOLDER });
+  saveNotes(twin, ODILE, "She lit the wrong lamp.\n\nTwice.");
+  await publish(other, twin, hidden);
+  await publish(mine, u, hidden);
+  assert.equal(readNotes(u, ODILE), "She lit the wrong lamp.\n\nTwice.");
+  // A repo without them does not take away those that are here.
+  await publish(shown, u, open, { notes: false });
+  assert.deepEqual([filesIn(open).some((f) => f.includes("/notes/")), readNotes(u, ODILE) !== ""], [false, true]);
 });

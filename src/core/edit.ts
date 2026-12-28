@@ -2,16 +2,17 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync } fro
 import { dirname, join } from "node:path";
 import { Card, CHILDREN, DEFAULTS, LOGIC, LoreError, type Meta, parseCard, sameValue, slug } from "./card.js";
 import { childrenOf, isOn } from "./export.js";
+import { followNotes, saveNotes, trashNotes, versionOf } from "./notes.js";
 import { followOnPage } from "./page.js";
 import { addList, CHARACTERS, LIST, listOf, LOCATIONS, mainTag, sectionIn, sectionOf, withMainTag } from "./sections.js";
 import { ancestorsOf, DRAFTS, folderOf, INBOX, insideOf, isCardPath, isInside, placeOf, topOf, WORLD_CARD } from "./tree.js";
-import { hash, type Universe } from "./universe.js";
+import type { Universe } from "./universe.js";
 
 /** The card changed on disk since the editor read it. */
 export class ConflictError extends LoreError {}
 
-/** Changes to a card. In `fields`, null removes the field. */
-export interface Edit { fields: Meta; body?: string }
+/** Changes to a card. In `fields`, null removes the field. `notes` are private, see notes.ts. */
+export interface Edit { fields: Meta; body?: string; notes?: string }
 
 const isText = (v: unknown) => typeof v === "string";
 const isNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v);
@@ -41,10 +42,11 @@ export function applyEdit(card: Card, { fields, body }: Edit): Card {
   return new Card(card.rel, meta, body ?? card.body);
 }
 
-/** The path of a new card: `base`.md, or with a number if it is taken, also by a folder of cards. */
+/** The path of a new card: `base`.md, or with a number if it is taken, also by a folder of cards or by the notes of a card that is gone. */
 export function freePath(universe: Universe, base: string): string {
+  const isTaken = (p: string) => [`${p}.md`, p].some((f) => existsSync(universe.file(f)) || existsSync(universe.notesOf(f)));
   let free = base;
-  for (let n = 2; existsSync(universe.file(`${free}.md`)) || existsSync(universe.file(free)); n++) free = `${base}-${n}`;
+  for (let n = 2; isTaken(free); n++) free = `${base}-${n}`;
   return `${free}.md`;
 }
 
@@ -58,7 +60,7 @@ function readUnchanged(universe: Universe, rel: string, expected: string): strin
   checkPath(rel);
   if (!existsSync(universe.file(rel))) throw new ConflictError(`${rel} no longer exists`);
   const text = universe.read(rel);
-  if (hash(text) !== expected) throw new ConflictError(`${rel} changed on disk`);
+  if (versionOf(universe, rel, text) !== expected) throw new ConflictError(`${rel} changed on disk`);
   return text;
 }
 
@@ -70,7 +72,9 @@ export interface Placed { path: string; moved: Moved }
 /** Saves a card. When its main tag changed, a card directly in a section goes to the section of the new one. */
 export function saveCard(universe: Universe, rel: string, expected: string, edit: Edit): Placed {
   const before = parseCard(rel, readUnchanged(universe, rel, expected)), after = applyEdit(before, edit);
+  if (edit.notes !== undefined && !isText(edit.notes)) throw new LoreError("invalid notes");
   universe.save(after);
+  if (edit.notes !== undefined) saveNotes(universe, rel, edit.notes);
   const moved = sameValue(before.tags, after.tags) ? {} : fileByTag(universe, after);
   addMissingLists(universe);
   return { path: moved[rel] ?? rel, moved };
@@ -112,6 +116,7 @@ export function moveTree(universe: Universe, rel: string, target: string, change
   for (const p of universe.paths()) if (p === rel || isInside(p, rel)) moved[p] = p === rel ? target : insideOf(target) + p.slice(insideOf(rel).length);
   moveFile(universe.file(rel), universe.file(target));
   if (existsSync(universe.file(insideOf(rel)))) moveFile(universe.file(insideOf(rel)), universe.file(insideOf(target)));
+  followNotes(universe, moved);
   for (const c of cards) {
     const to = moved[c.rel];
     if (!to) continue;
@@ -196,12 +201,14 @@ export function removeCard(universe: Universe, rel: string, expected: string, in
       Object.assign(moved, moveTree(universe, p, target, (meta) => (wasOff && top === INBOX ? { ...meta, enabled: false } : meta)));
     }
   }
+  const removed = universe.paths().filter((p) => p === rel || isInside(p, rel));
   moveFile(universe.file(rel), join(trash, rel));
   const folder = insideOf(rel);
   if (existsSync(universe.file(folder))) {
     if (isEmptyFolder(universe.file(folder))) rmSync(universe.file(folder), { recursive: true });
     else moveFile(universe.file(folder), join(trash, folder));
   }
+  for (const p of removed) trashNotes(universe, p, join(trash, p));
   tidy(universe, folderOf(rel));
   return { moved };
 }
@@ -227,8 +234,10 @@ function createAt(universe: Universe, rel: string, name: string, body: string, t
 
 /** Creates a card without a text and returns its path. */
 export function createCard(universe: Universe, { name, to, type, file }: NewCard & { file?: string }): string {
-  const isSection = !isCardPath(to) && !to.startsWith("_");
-  return createAt(universe, file ?? `${folderFor(universe, to)}/${slug(name)}.md`, name, "", isSection ? to : type);
+  const isSection = !isCardPath(to) && !to.startsWith("_"), wanted = file ?? `${folderFor(universe, to)}/${slug(name)}.md`;
+  // The notes of a card that is gone are not for this one.
+  const isRight = existsSync(universe.file(wanted)) || !existsSync(universe.notesOf(wanted));
+  return createAt(universe, isRight ? wanted : freePath(universe, insideOf(wanted)), name, "", isSection ? to : type);
 }
 
 const worldText = (name: string) => `World: ${name.trim()}\n\nLocations:\n${listOf("location")}`;

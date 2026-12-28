@@ -33,6 +33,7 @@ import { lookAtTry, tryBot } from "./core/try-bot.js";
 import { addPicture, pageFile, picturePath, readPage, removePicture, savePage } from "./core/page.js";
 import { importJson } from "./core/import.js";
 import { lint } from "./core/lint.js";
+import { lostNotes, readNotes, versionOf } from "./core/notes.js";
 import { replay } from "./core/replay.js";
 import { simulate } from "./core/sim.js";
 import { emptyTrash, listTrash, restoreCard } from "./core/trash.js";
@@ -73,7 +74,7 @@ function state(universe: Universe): Omit<State, "ai" | "git" | "debug" | "hasExa
     const text = universe.read(path);
     try {
       const c = parseCard(path, text);
-      cards.push({ path, hash: hash(text), name: c.name, meta: c.meta, body: c.body, folderTags: c.folderTags });
+      cards.push({ path, hash: versionOf(universe, path, text), name: c.name, meta: c.meta, body: c.body, notes: readNotes(universe, path), folderTags: c.folderTags });
     } catch (e) {
       if (!(e instanceof LoreError)) throw e;
       invalid.push({ path, message: e.message });
@@ -97,7 +98,7 @@ function preview(universe: Universe, learnt: LearnStore, { text, path, edit }: P
     tokens: entries.reduce((sum, c) => sum + tokens(render(c, cards)), 0),
     problems: [
       ...invalid.map((p) => ({ level: "error" as const, ...p })),
-      ...changed, ...gone, ...lint(cards, universe.config()),
+      ...changed, ...gone, ...lint(cards, universe.config()), ...lostNotes(universe),
     ].sort((a, b) => Number(b.level === "error") - Number(a.level === "error")),
     conflicts: conflictsNow(universe, learnt),
     ...(text.trim() ? simulate(text, cards) : { hits: [], total: 0 }),
@@ -107,7 +108,7 @@ function preview(universe: Universe, learnt: LearnStore, { text, path, edit }: P
 
 /** Changes whenever a file the page depends on is added, removed or modified. */
 function signature(universe: Universe): string {
-  const files = [...universe.paths().map((p) => universe.file(p)), universe.settings, universe.ids, universe.out, universe.trash, universe.world,
+  const files = [...universe.paths().flatMap((p) => [universe.file(p), universe.notesOf(p)]), universe.notes, universe.settings, universe.ids, universe.out, universe.trash, universe.world,
     ...botFiles(universe).flatMap((f) => [join(universe.bots, f), imagePath(universe, f)]), universe.bots];
   return files.map((f) => {
     const s = statSync(f, { throwIfNoEntry: false });

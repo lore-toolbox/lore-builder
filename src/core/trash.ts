@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parseBot } from "./bots.js";
 import { Card, compare, LoreError, parseCard, sameValue } from "./card.js";
 import { addMissingLists, freePath, moveFile, withTags } from "./edit.js";
+import { hasNotesInTrash, restoreNotes } from "./notes.js";
 import { DRAFTS, INBOX, insideOf, isInside, parentOf, topOf, WORLD_CARD } from "./tree.js";
 import type { Universe } from "./universe.js";
 
@@ -64,14 +65,16 @@ export function restoreCard(universe: Universe, file: string, withInside = false
   const twin = twinOf(item);
   if (twin) throw new LoreError(`${item.name} is already in the world, with the same id: ${twin.rel}`);
   const parent = parentOf(path);
-  const fits = !existsSync(universe.file(path)) && (!parent || existsSync(universe.file(parent)));
+  // Notes that lost their card can be where those of this one go.
+  const isTaken = (t: Trashed, to: string) => existsSync(universe.file(to)) || (hasNotesInTrash(join(universe.trash, t.file)) && existsSync(universe.notesOf(to)));
+  const fits = !isTaken(item, path) && (!parent || existsSync(universe.file(parent)));
   const name = path === WORLD_CARD ? "world" : insideOf(path.split("/").at(-1)!);
   const target = fits ? path : freePath(universe, `${topOf(path) === DRAFTS ? DRAFTS : INBOX}/${name}`);
   putBack(universe, item, target);
   for (const t of withInside ? removedWith(item, items) as Trashed[] : []) {
     if (twinOf(t)) continue;
     const to = insideOf(target) + t.path.slice(insideOf(path).length);
-    putBack(universe, t, existsSync(universe.file(to)) ? freePath(universe, insideOf(to)) : to);
+    putBack(universe, t, isTaken(t, to) ? freePath(universe, insideOf(to)) : to);
   }
   const removal = join(universe.trash, removalOf(file));
   if (!readdirSync(removal, { recursive: true, withFileTypes: true }).some((f) => !f.isDirectory())) rmSync(removal, { recursive: true });
@@ -79,9 +82,10 @@ export function restoreCard(universe: Universe, file: string, withInside = false
   return target;
 }
 
-/** Moves a file out of the trash can. The card keeps the tags that its section implied. */
+/** Moves a file out of the trash can, with its notes. The card keeps the tags that its section implied. */
 function putBack(universe: Universe, item: Trashed, target: string) {
   moveFile(join(universe.trash, item.file), universe.file(target));
+  restoreNotes(universe, join(universe.trash, item.file), target);
   const { tags } = parseCard(item.path, universe.read(target)), { meta, body } = parseCard(target, universe.read(target));
   const kept = withTags(meta, tags, target);
   if (!sameValue(kept, meta)) universe.save(new Card(target, kept, body));
