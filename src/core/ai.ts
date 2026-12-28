@@ -3,7 +3,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { dirname, join } from "node:path";
 import { type Card, LoreError, tokens } from "./card.js";
 import { applyEdit, type Edit } from "./edit.js";
-import { isGenerated, listsOf, parentsOf, render } from "./export.js";
+import { LINKS } from "./links.js";
+import { listsOf, parentsOf, render } from "./export.js";
 import { addList, beforeHeadings, type Heading, headingsIn, headingsToFill, LIST, typeOf, withHeadings, withoutEmptyHeadings } from "./sections.js";
 import { languageIn } from "./languages.js";
 import { mentionFinder } from "./mentions.js";
@@ -197,7 +198,7 @@ export function excerpt(text: string): string {
 export function aiContext(universe: Universe, { path, edit, idea, sections = true }: AiRequest): AiContext {
   const { card, cards } = cardsFor(universe, path, edit);
   const around = [...cards.filter((c) => c.isWorld && c !== card), ...parentsOf(card, cards).reverse()];
-  const lists = isGenerated(card) ? Object.entries(listsOf(card, cards)) : [];
+  const { [LINKS]: links, ...others } = listsOf(card, cards), lists = Object.entries(others);
   const headings = headingsOf(card, sections);
   const find = mentionFinder(cards.filter((c) => !c.isWorld).map((c) => ({ path: c.rel, name: c.name, keys: c.keys })), universe.config().genericKeys);
   const paths = find([idea, card.summary, card.body].filter((t) => typeof t === "string").join("\n\n"));
@@ -209,6 +210,7 @@ export function aiContext(universe: Universe, { path, edit, idea, sections = tru
       + (card.summary ? `\nShort description: ${card.summary}` : "") + (card.keys.length ? `\nKeys: ${card.keys.join(", ")}` : ""),
     ...lists.map(([placeholder, list]) => `${placeholder} stands for this list:\n${list || "(empty)"}`),
     `Its current text:\n<text>\n${withoutEmptyHeadings(card.body).trim() || "(empty)"}\n</text>`,
+    ...(links ? [`These sentences are added after it, so do not write them:\n${links}`] : []),
     ...(headings.length ? [`The sections of its text, in this order, with what each one is about:\n${headings.map((h) => `## ${h.title}\n(${h.hint})`).join("\n")}`] : []),
     ...(isToSort(card, headings) ? ["Sort the current text into these sections, and keep all its facts."] : []),
   ];

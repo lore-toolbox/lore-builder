@@ -66,6 +66,25 @@ Write the name of another card in a text, and the editor links them: **Mentions*
 
 When you rename a card, the editor shows where the former name still is in the other texts, and replaces it where you want.
 
+### Links that you write
+
+*From version 0.7.* The tree says what is inside what. To say that two characters are sisters, or that one owes money to the other, open **Links to other cards**, under the text: choose the other card, and say in a few words what ties them. Write it on one of the two cards only. The other one shows it too, as **Linked from**.
+
+The model gets each link as one sentence, at the end of the text of the card where you wrote it. It counts in its tokens. The words come after the name of the card, so start with a verb:
+
+| You write, on Bram Tillery | The model gets |
+|---|---|
+| `owes her money`, to Odile Marsh | Bram Tillery owes her money (Odile Marsh). |
+| `Bram owes money to Odile` | Bram owes money to Odile. |
+
+- **Only for me** keeps a link for you: for a secret, or an idea. It goes with your [private notes](#private-notes), so it is never in an export, in an image, or in what is sent to an AI. You still see it on the two cards and on the [map](checkup.md#see-the-world-as-a-map).
+- A card that is off or a draft is never named. The sentence comes back by itself when that card is on.
+- The links follow the cards that you rename, move, delete or restore. If you move the file of a card by hand, the checks tell you which links lost it.
+- In SillyTavern, the name of a card in a sentence can bring that card too, as any name in a text does.
+- When you import your lorebook from JanitorAI again, the sentences are recognized, and not written twice. If you edited one there, Lore Builder asks which one to keep.
+
+In the file of the card, it is a line such as `links: [{to: "characters/odile-marsh.md", text: "owes her money"}]`.
+
 ### Private notes
 
 Who the culprit is, what a scene is for, what is still undecided: write it in **Private notes**, under the text of a card. Only you see it. The filter above the tree finds it too.
@@ -74,7 +93,7 @@ Who the culprit is, what a scene is for, what is still undecided: write it in **
 
 Your notes are in a file of their own, in `notes/`, and not in the card. So they are never in an export, in the image of a bot, on the page of a world, or in what is sent to an AI. They do not count in the tokens and trigger nothing. They follow their card when it is moved, deleted or restored, and they are in the backups.
 
-Only **Publish…** can send them: to a private repo, unless you untick **With the private notes**, and to a public one only if you tick it.
+Only **Publish…** can send them: to a private repo, unless you untick **With the private notes**, and to a public one only if you tick it. The links that are only for you follow the same rule.
 
 If you move the file of a card by hand, move the one of its notes too. The checks tell you about notes without a card.
 

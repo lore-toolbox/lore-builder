@@ -3,10 +3,12 @@ import { join } from "node:path";
 import { Card, DEFAULTS, flat, LOGIC, LoreError, type Meta, sameValue, slug } from "./card.js";
 import { addMissingLists, fileByTag, freePath, isStarter, type Moved, moveTree, sectionFor } from "./edit.js";
 import { listsOf, ordered, parentsOf, render, toJson } from "./export.js";
+import { LINKS, linksOf } from "./links.js";
+import { readSecretLinks, saveSecretLinks } from "./notes.js";
 import { idProblems } from "./ids.js";
 import { showProblem } from "./lint.js";
 import { sameTag } from "./sections.js";
-import { clean, type Known, knownAs, recordImport, restoreLists, type Snapshot, snapshots } from "./sync.js";
+import { clean, type Known, knownAs, recordImport, restoreLists, type Snapshot, snapshots, withoutLinks } from "./sync.js";
 import { listTrash, type Trashed } from "./trash.js";
 import { ancestorsOf, INBOX, insideOf, isInside, WORLD_CARD } from "./tree.js";
 import { hash, type Universe, writeAtomic } from "./universe.js";
@@ -230,7 +232,7 @@ export function importJson(universe: Universe, raw: unknown, { acceptIds = false
   const bases = likelyBases(history, pairs);
   const takeOrder = mergeOrder(pairs, cards, bases, regular, result.messages);
 
-  const toSave: Card[] = [], published = new Set<string>(), discarded: Conflict[] = [], imported = new Map<Entry, Known>();
+  const toSave: Card[] = [], published = new Set<string>(), /** Their links are now in their text. */ toldLinks = new Set<string>(), discarded: Conflict[] = [], imported = new Map<Entry, Known>();
   const lastEnabled = (card: Card, e: Entry) => history.flatMap((s) => { const k = knownAs(s, card, e.id); return k ? [comparable(k.entry).enabled === true] : []; });
 
   /** Whether the difference only comes from a card that contains this one, so that its own switch must not change. */
@@ -305,16 +307,25 @@ export function importJson(universe: Universe, raw: unknown, { acceptIds = false
     }
 
     const last = known.at(-1);
-    const lists = starter && text ? {} : last?.lists ?? (last?.path ? {} : listsOf(card, cards)); // an older export has no path and tells nothing about lists
+    let lists: Record<string, string> = starter && text ? {} : last?.lists ?? (last?.path ? {} : listsOf(card, cards)); // an older export has no path and tells nothing about lists
     if (text !== clean(render(card, cards))) {
-      const hasLists = Object.keys(lists).length > 0;
-      const restored = hasLists ? restoreLists(text, lists, card.text) : text;
+      const { [LINKS]: sentences, ...inside } = lists, areLinksEdited = sentences !== undefined && withoutLinks(text, sentences) === undefined;
+      /** The text as it is in a card: without the sentences of its links, if they are there, and with its placeholders. */
+      const restore = (content: string, { [LINKS]: links, ...others }: Record<string, string>) => {
+        const plain = links === undefined ? content : withoutLinks(content, links) ?? content;
+        return Object.keys(others).length > 0 ? restoreLists(plain, others, card.text) : plain;
+      };
+      const restored = restore(text, { ...inside, ...(sentences !== undefined && { [LINKS]: sentences }) });
       const isBaseOf = (side: Side, k: Known) => side === "online" ? clean(k.entry.content) === text
-        : card.text === (hasLists ? restoreLists(clean(k.entry.content), k.lists ?? lists, card.text) : clean(k.entry.content));
+        : card.text === restore(clean(k.entry.content), k.lists ?? lists);
       const note = restored === undefined
         ? "Its automatic list was edited on JanitorAI. The list comes from the short descriptions of the cards: keep yours and edit them there. Otherwise this list stays as it is in the text."
+        : areLinksEdited ? "The sentences of its links were edited on JanitorAI. They come from the links of the card: keep yours and edit them there. Otherwise they stay as they are in the text, and the links of the card become only for you."
         : undefined;
-      if (restored !== card.text && takeOnline("content", isBaseOf, body, restored ?? text, note)) body = restored ?? text;
+      if (restored !== card.text && takeOnline("content", isBaseOf, body, restored ?? text, note)) {
+        body = restored ?? text;
+        if (areLinksEdited) { lists = inside; delete meta.links; toldLinks.add(card.rel); }
+      }
     }
 
     if (takeOrder || starter) {
@@ -328,6 +339,7 @@ export function importJson(universe: Universe, raw: unknown, { acceptIds = false
   if (result.conflicts.length) return { ...result, messages: [] };
 
   const wasHere = new Set(history.flat().map((k) => k.entry.id).filter(Boolean));
+  for (const rel of toldLinks) saveSecretLinks(universe, rel, [...readSecretLinks(universe, rel), ...linksOf(cards.find((c) => c.rel === rel)!.meta)]);
   for (const card of toSave) universe.save(card);
   /** Cards that moved are recorded where they are now. */
   const follow = (moved: Moved) => {

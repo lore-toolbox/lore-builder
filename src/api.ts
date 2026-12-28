@@ -7,6 +7,8 @@ import type { Here, StoredImage, TrashedImage } from "./core/library-folder.js";
 import type { LibraryState, Signer } from "./core/publish.js";
 import type { Bot } from "./core/bots.js";
 import type { Meta } from "./core/card.js";
+import type { Silent } from "./core/export.js";
+import type { Link } from "./core/links.js";
 import type { Config } from "./core/config.js";
 import type { Found } from "./core/updates.js";
 import type { Edit } from "./core/edit.js";
@@ -48,6 +50,8 @@ export interface CardView {
   body: string;
   /** For the author only. */
   notes: string;
+  /** The links that are only for the author. The others are in `meta`. */
+  secretLinks: Link[];
   folderTags: string[];
 }
 
@@ -154,5 +158,5 @@ export interface Preview {
   entries: number;
   tokens: number;
   /** The open card as sent to the model, draft included. */
-  open?: { rendered: string; tokens: number };
+  open?: { rendered: string; tokens: number; /** What the model reads for each of its links, in their order. */ links: ({ sentence: string } | { silent: Silent })[] };
 }

@@ -10,6 +10,7 @@ import { isMap, parse, parseDocument } from "yaml";
 import { Card, formatCard, LoreError, type Meta, parseCard } from "./card.js";
 import { botsOf } from "./edit.js";
 import { isOn } from "./export.js";
+import { linksOf } from "./links.js";
 import { hash, Universe, writeAtomic } from "./universe.js";
 import { isWorldFile } from "./world-files.js";
 
@@ -66,13 +67,17 @@ export const keepShareId = (universe: Universe, id: string) => { giveShareId(uni
 /** The world as it goes in the file of a bot. The private notes are never in it. The drafts and the cards that are off stay out, unless `withOff`. */
 export function shareWorld(universe: Universe, bot: { file: string; fields: Meta }, cards: Card[], withOff: boolean, seal: string, given?: NewShareId): SharedWorld {
   const { id, settings } = giveShareId(universe, given), files: Record<string, string> = { "world.yaml": settings };
-  for (const c of cards) {
+  const isIn = (c?: Card) => c !== undefined && isWorldFile(`world/${c.rel}`) && (withOff || isOn(c, cards));
+  for (const c of cards.filter(isIn)) {
     const path = `world/${c.rel}`;
-    if (!isWorldFile(path) || !(withOff || isOn(c, cards))) continue;
     const text = universe.read(c.rel), bots = botsOf(c.meta), { bots: _, ...meta } = c.meta, isOfOther = c.level && c.level.bot !== bot.file;
     if (isOfOther) meta.level = { ...c.level, bot: "" }; // it still waits, for nobody
+    // A link to a card that stays here would tell that it exists.
+    const links = linksOf(c.meta), shown = links.filter((l) => isIn(cards.find((o) => o.rel === l.to))), hidesLink = shown.length < links.length;
+    if (hidesLink && shown.length) meta.links = shown;
+    else if (hidesLink) delete meta.links;
     // The other bots are not in this file: their names stay here.
-    files[path] = isOfOther || bots.some((b) => b !== bot.file)
+    files[path] = isOfOther || hidesLink || bots.some((b) => b !== bot.file)
       ? formatCard(new Card(c.rel, bots.includes(bot.file) ? { ...meta, bots: [bot.file] } : meta, c.body), text) : text;
   }
   return { version: VERSION, id, files, bot, seal };

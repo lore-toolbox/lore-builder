@@ -48,4 +48,6 @@ AI misses some, above all in a large world: it is read in parts, and each card i
 
 Point at a ball to see only what is linked to it, and click it to open its card. Use the wheel to go closer, and drag to move around. In a large world, some names only show when you go closer. **The same as a list** says it all in words.
 
-The map is only for looking: the lines come from your texts, as **Mentions** and **Mentioned by** do. The card of the world itself is not on it.
+A thick line is a [link that you wrote](reference.md#links-that-you-write): point at it, or at one of its cards, to read it.
+
+The map is only for looking: the other lines come from your texts, as **Mentions** and **Mentioned by** do. The card of the world itself is not on it.

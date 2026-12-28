@@ -43,6 +43,7 @@ let made = 0;
 function fresh() {
   const root = join(dir, `world-${++made}`);
   cpSync(DEMO, root, { recursive: true });
+  rmSync(join(root, "notes"), { recursive: true, force: true }); // the one of the demo
   return new Universe(root);
 }
 const write = (u: Universe, rel: string, notes: string) => saveCard(u, rel, versionOf(u, rel), { fields: {}, notes });

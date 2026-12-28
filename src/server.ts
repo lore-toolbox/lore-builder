@@ -14,7 +14,7 @@ import { type Card, LoreError, parseCard, sameValue, tokens } from "./core/card.
 import { deleteWorld, eraseWorld, listDeleted, renewDemo, restoreWorld } from "./core/deleted.js";
 import { addMissingLists, addSection, applyEdit, ConflictError, createCard, createMissingCard, createWorldCard, moveCard, removeCard, removeSection, saveCard, sections } from "./core/edit.js";
 import { type Config, DEFAULTS, deviceFilter, parseConfig, saveConfig } from "./core/config.js";
-import { build, ordered, render } from "./core/export.js";
+import { build, ordered, render, sentenceFor } from "./core/export.js";
 import { buildSillyTavern, exportBot } from "./core/sillytavern.js";
 import { downloadWorld } from "./core/download.js";
 import { GitError } from "./core/git.js";
@@ -36,7 +36,9 @@ import { importJson } from "./core/import.js";
 import { indexOfLevel, levelsOf } from "./core/levels.js";
 import { lint } from "./core/lint.js";
 import { addMarkdownNotes, lookAtNotes } from "./core/markdown-notes.js";
-import { lostNotes, readNotes, versionOf } from "./core/notes.js";
+import { linksOf } from "./core/links.js";
+import { lostLinks } from "./core/follow-links.js";
+import { lostNotes, readNotes, readSecretLinks, versionOf } from "./core/notes.js";
 import { replay } from "./core/replay.js";
 import { atLevel, simulate } from "./core/sim.js";
 import { emptyTrash, listTrash, restoreCard } from "./core/trash.js";
@@ -59,6 +61,7 @@ const STATIC: Record<string, [file: string, type: string]> = {
   "/core/levels.js": [join(LIB, "core", "levels.js"), "text/javascript"],
   "/core/bot-tags.js": [join(LIB, "core", "bot-tags.js"), "text/javascript"],
   "/core/map-layout.js": [join(LIB, "core", "map-layout.js"), "text/javascript"],
+  "/core/links.js": [join(LIB, "core", "links.js"), "text/javascript"],
   "/core/mentions.js": [join(LIB, "core", "mentions.js"), "text/javascript"],
   "/core/languages.js": [join(LIB, "core", "languages.js"), "text/javascript"],
   "/core/names.js": [join(LIB, "core", "names.js"), "text/javascript"],
@@ -82,7 +85,7 @@ function state(universe: Universe): Omit<State, "ai" | "git" | "debug" | "experi
     const text = universe.read(path);
     try {
       const c = parseCard(path, text);
-      cards.push({ path, hash: versionOf(universe, path, text), name: c.name, meta: c.meta, body: c.body, notes: readNotes(universe, path), folderTags: c.folderTags });
+      cards.push({ path, hash: versionOf(universe, path, text), name: c.name, meta: c.meta, body: c.body, notes: readNotes(universe, path), secretLinks: readSecretLinks(universe, path), folderTags: c.folderTags });
     } catch (e) {
       if (!(e instanceof LoreError)) throw e;
       invalid.push({ path, message: e.message });
@@ -107,12 +110,12 @@ function preview(universe: Universe, learnt: LearnStore, { text, path, edit, lev
     tokens: entries.reduce((sum, c) => sum + tokens(render(c, cards)), 0),
     problems: [
       ...invalid.map((p) => ({ level: "error" as const, ...p })),
-      ...changed, ...gone, ...lint(cards, universe.config()), ...lostNotes(universe),
+      ...changed, ...gone, ...lint(cards, universe.config()), ...lostNotes(universe), ...lostLinks(universe),
       ...entries.filter((c) => c.level && isLost(c)).map((c) => ({ level: "warning" as const, path: c.rel, message: `it waits for the level "${c.level!.from}", which is no longer there: it never triggers` })),
     ].sort((a, b) => Number(b.level === "error") - Number(a.level === "error")),
     conflicts: conflictsNow(universe, learnt),
     ...(text.trim() ? simulate(text, cards, at && level ? atLevel(at, level.index) : undefined) : { hits: [], total: 0 }),
-    ...(open && { open: { rendered: render(open, cards), tokens: tokens(render(open, cards)) } }),
+    ...(open && { open: { links: linksOf(open.meta).map((l) => { const said = sentenceFor(open, l, cards); return "sentence" in said ? said : { silent: said.silent }; }), rendered: render(open, cards), tokens: tokens(render(open, cards)) } }),
   };
 }
 

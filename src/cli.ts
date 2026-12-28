@@ -9,6 +9,7 @@ import { build } from "./core/export.js";
 import { idProblems } from "./core/ids.js";
 import { importJson } from "./core/import.js";
 import { lint, showProblem } from "./core/lint.js";
+import { lostLinks } from "./core/follow-links.js";
 import { lostNotes } from "./core/notes.js";
 import { gatherSettings, settingsFolder } from "./core/settings-folder.js";
 import { buildSillyTavern } from "./core/sillytavern.js";
@@ -88,7 +89,7 @@ function main(): number {
       const universe = open(dir);
       const { cards, invalid } = universe.load();
       const { changed, gone } = idProblems(cards, universe.knownIds(), invalid.map((i) => i.path));
-      const problems = [...lint(cards, universe.config()), ...lostNotes(universe), ...changed, ...gone];
+      const problems = [...lint(cards, universe.config()), ...lostNotes(universe), ...lostLinks(universe), ...changed, ...gone];
       const errors = [...invalid.map((i) => `${i.path}: ${i.message}`),
         ...problems.filter((p) => p.level === "error").map(showProblem)];
       const warnings = problems.filter((p) => p.level === "warning").map(showProblem);

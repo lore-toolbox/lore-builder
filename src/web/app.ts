@@ -24,6 +24,7 @@ import { folderName, janitorFile, pageFileName, proposalsFile, sillyTavernFile }
 import type { Added, CharacterView, KnownCopy } from "../core/character-file.js";
 import type { LearnView, Proposals, ProposalView } from "../core/learn.js";
 import { LANGUAGES } from "../core/languages.js";
+import { followed, type Link, linksOf } from "../core/links.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
 import { type Level, LEVELS, levelsOf } from "../core/levels.js";
@@ -39,7 +40,7 @@ import { entriesOf } from "../core/world-info-format.js";
 import type { DemoCopy, FolderList, Opened, WorldInfo } from "../core/worlds.js";
 
 /** Unsaved changes to a card, on top of the file version identified by `hash`. */
-interface Draft { hash: string; fields: Meta; body?: string; notes?: string }
+interface Draft { hash: string; fields: Meta; body?: string; notes?: string; secretLinks?: Link[] }
 
 const LOGIC_LABELS: Record<string, string> = {
   and_any: "at least one is present",
@@ -184,6 +185,8 @@ const isListed = (card: CardView) => {
 };
 const bodyOf = (card: CardView) => drafts.get(card.path)?.body ?? card.body;
 const notesOf = (card: CardView) => drafts.get(card.path)?.notes ?? card.notes;
+const linksIn = (card: CardView) => linksOf({ links: value(card, "links") });
+const secretLinksOf = (card: CardView) => drafts.get(card.path)?.secretLinks ?? card.secretLinks;
 const nameOf = (card: CardView) => String(value(card, "name") ?? card.name);
 const tagsOf = (card: CardView) => ((value(card, "tags") as unknown[] | null) ?? card.folderTags).map(String);
 /** The name of a type for a single card: its tag. */
@@ -221,12 +224,19 @@ function changeNotes(card: CardView, text: string) {
   changed(card);
 }
 
+function changeLinks(card: CardView, links: Link[], secret: Link[]) {
+  const draft = draftOf(card);
+  if (same(card.secretLinks, secret)) delete draft.secretLinks;
+  else draft.secretLinks = secret;
+  change(card, "links", links.length ? links : null);
+}
+
 /** The card as it is now: event handlers keep working after a refresh from disk. */
 const current = (card: CardView) => cardAt(card.path) ?? card;
 
 function changed(card: CardView) {
   const draft = drafts.get(card.path);
-  if (draft && draft.hash === card.hash && draft.body === undefined && draft.notes === undefined && !Object.keys(draft.fields).length) drafts.delete(card.path);
+  if (draft && draft.hash === card.hash && draft.body === undefined && draft.notes === undefined && draft.secretLinks === undefined && !Object.keys(draft.fields).length) drafts.delete(card.path);
   renderTree();
   renderActions();
   schedulePreview();
@@ -240,7 +250,7 @@ async function save(path = openPath): Promise<string | undefined> {
   const sent = JSON.stringify(draft);
   let saved: Placed;
   try {
-    saved = await api<Placed>("save", { path, hash: draft.hash, edit: { fields: draft.fields, body: draft.body, notes: draft.notes } });
+    saved = await api<Placed>("save", { path, hash: draft.hash, edit: { fields: draft.fields, body: draft.body, notes: draft.notes, secretLinks: draft.secretLinks } });
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) return void await refresh();
     throw e;
@@ -275,6 +285,13 @@ async function follow(moved: Moved) {
     return [[to, draft] as const];
   });
   for (const [to, draft] of unsaved) drafts.set(to, draft);
+  for (const [path, draft] of drafts) {
+    // Its file changed too if it has a link to one of them.
+    const saved = cardAt(path), links = saved && [...linksOf(saved.meta), ...saved.secretLinks];
+    if (saved && saved.hash === draft.hash && links && followed(links, moved) !== links && !upToDate.includes(path)) upToDate.push(path);
+    if (draft.fields.links) draft.fields.links = followed(linksOf(draft.fields), moved);
+    if (draft.secretLinks) draft.secretLinks = followed(draft.secretLinks, moved);
+  }
   openPath = openPath && (moved[openPath] ?? openPath);
   if (openPath) reveal(openPath);
   await refresh();
@@ -881,6 +898,47 @@ function notesField(card: CardView): HTMLElement {
     h("p", { className: "hint" }, "Only for you. Never exported, never in the image of a bot, and never sent to an AI."), notes);
 }
 
+const SILENT = {
+  off: "The model does not get it: that card is off, or a draft.", level: "The model does not get it: that card waits for a level of the story.",
+  gone: "That card is not there any more.", empty: "Say in a few words what ties them.",
+};
+/** What is under each link: the sentence that the model gets, or why it gets none. */
+let showLinks = () => {};
+
+/** What ties the card to others, in a few words. The other card shows it too, see renderMentions. */
+function linksField(card: CardView): HTMLElement {
+  type Row = Link & { isSecret: boolean; said: HTMLElement };
+  const row = (l: Link, isSecret: boolean): Row => ({ ...l, isSecret, said: h("p", { className: "hint" }) });
+  let rows = [...linksIn(card).map((l) => row(l, false)), ...secretLinksOf(card).map((l) => row(l, true))];
+  const others = state.cards.filter((c) => c.path !== card.path).map((c) => ({ path: c.path, name: nameOf(c), icon: iconOf(c) })).sort((a, b) => a.name.localeCompare(b.name));
+  const told = (isSecret: boolean) => rows.filter((r) => r.to && r.isSecret === isSecret), plain = (list: Row[]) => list.map(({ to, text }) => ({ to, text }));
+  const keep = () => { changeLinks(current(card), plain(told(false)), plain(told(true))); showLinks(); };
+  const list = h("div", { className: "links" });
+  const draw = () => list.replaceChildren(...rows.map((r) => {
+    const to = h("select", { ariaLabel: "Card" }, h("option", { value: "" }, "Choose a card…"), r.to !== "" && !others.some((o) => o.path === r.to) && h("option", { value: r.to }, `${r.to}, which is no longer there`),
+      ...others.map((o) => h("option", { value: o.path }, `${o.icon} ${o.name}`)));
+    to.value = r.to;
+    to.onchange = () => { r.to = to.value; keep(); };
+    const words = h("input", { value: r.text, placeholder: "owes him money", ariaLabel: "What ties them" }), secret = h("input", { type: "checkbox", checked: r.isSecret });
+    words.oninput = () => { r.text = words.value; keep(); };
+    secret.onchange = () => { r.isSecret = secret.checked; keep(); };
+    return h("div", {}, h("div", { className: "link-row" }, to, words, h("label", { className: "checkbox" }, secret, "Only for me"),
+      h("button", { type: "button", title: "Remove this link", ariaLabel: "Remove this link", onclick: () => { rows = rows.filter((o) => o !== r); keep(); draw(); } }, "✕")), r.said);
+  }));
+  draw();
+  showLinks = () => {
+    const sent = told(false);
+    for (const r of rows) {
+      const is = preview.open?.links[sent.indexOf(r)];
+      r.said.textContent = !r.to ? "" : r.isSecret ? "🔒 Only you see it, like your private notes." : !is ? "" : "silent" in is ? SILENT[is.silent] : `The model gets: ${is.sentence}`;
+    }
+  };
+  showLinks();
+  return h("details", { className: "links-field", open: rows.length > 0 }, h("summary", {}, "Links to other cards"),
+    h("p", { className: "hint" }, "What ties this card to another one. Write it once, on one of the two: the other one shows it too. Each link adds a sentence to the end of the text that the model gets."),
+    list, h("button", { type: "button", onclick: () => { rows.push(row({ to: "", text: "" }, false)); draw(); [...list.querySelectorAll("select")].at(-1)?.focus(); } }, "+ Link"));
+}
+
 function renderEditor() {
   updateAddress();
   if (tab === "bots" && !trashOpen) return renderBotEditor();
@@ -930,6 +988,7 @@ function renderEditor() {
     field("With secondary keys, trigger only if", logic),
     levelField(card),
     textField(card, textLabel),
+    linksField(card),
     notesField(card),
     actions,
     mentions,
@@ -1025,7 +1084,9 @@ function renderMentions() {
     ...paths.map((path) => h("button", { type: "button", title: `world/${path}`, onclick: () => select(path) }, `${iconOf(cardAt(path)!)} ${nameAt(path)}`)));
   const named = find(textsOf(card)).filter((path) => path !== card.path);
   const naming = card.path === WORLD_CARD ? [] : state.cards.filter((c) => c !== card && find(textsOf(c)).includes(card.path)).map((c) => c.path);
-  const rows = [row("Mentions", named), row("Mentioned by", naming)].filter((r) => r !== false);
+  const linked = card === undefined ? [] : state.cards.filter((c) => c.path !== card.path).flatMap((c) => [...linksIn(c).map((l) => ({ ...l, lock: "" })), ...secretLinksOf(c).map((l) => ({ ...l, lock: "🔒 " }))]
+    .filter((l) => l.to === card.path).map((l) => h("button", { type: "button", title: `world/${c.path}`, onclick: () => select(c.path) }, `${l.lock}${iconOf(c)} ${nameOf(c)}${l.text.trim() && `: ${l.text.trim()}`}`)));
+  const rows = [linked.length > 0 && h("div", {}, h("span", {}, "Linked from"), ...linked), row("Mentions", named), row("Mentioned by", naming)].filter((r) => r !== false);
   // Drawn again only for a change, to keep the focus.
   const next = h("div", {}, ...rows);
   if (next.innerHTML !== mentions.innerHTML) mentions.replaceChildren(...rows);
@@ -1041,7 +1102,8 @@ async function offerRename(from: string, to: string) {
   const others = state.cards.map((c) => c.name).filter((n) => n !== from);
   const found = state.cards.flatMap((card) => {
     const summary = replaceName(String(value(card, "summary") ?? ""), from, to, others), body = replaceName(bodyOf(card), from, to, others), notes = replaceName(notesOf(card), from, to, others);
-    const places = [...summary.places, ...body.places, ...notes.places];
+    const words = [...linksIn(card), ...secretLinksOf(card)].flatMap((l) => replaceName(l.text, from, to, others).places);
+    const places = [...summary.places, ...body.places, ...notes.places, ...words];
     return places.length ? [{ path: card.path, places, box: h("input", { type: "checkbox", checked: true }) }] : [];
   });
   if (!found.length) return;
@@ -1060,6 +1122,8 @@ async function offerRename(from: string, to: string) {
     if (summary.places.length) change(card, "summary", summary.text);
     if (body.places.length) changeBody(card, body.text);
     if (notes.places.length) changeNotes(card, notes.text);
+    const inWords = (links: Link[]) => links.map((l) => ({ ...l, text: replaceName(l.text, from, to, others).text }));
+    changeLinks(card, inWords(linksIn(card)), inWords(secretLinksOf(card)));
     if (hadDraft) unsaved++; // the user did not ask to save the rest
     else await save(path);
     done++;
@@ -1574,7 +1638,7 @@ function renderActions() {
   ] : [
     h("p", {}, "This card was moved or deleted on disk. Your unsaved text:"),
     h("button", { onclick: discard }, "Discard it"),
-    h("pre", {}, [draft.body, draft.notes && `Private notes:\n${draft.notes}`].filter(Boolean).join("\n\n") || JSON.stringify(draft.fields, null, 2)),
+    h("pre", {}, [draft.body, draft.notes && `Private notes:\n${draft.notes}`, draft.secretLinks && `Your links:\n${draft.secretLinks.map((l) => `${l.to}: ${l.text}`).join("\n")}`].filter(Boolean).join("\n\n") || JSON.stringify(draft.fields, null, 2)),
   ]));
   if (!card) return;
   actions.replaceChildren(
@@ -1586,6 +1650,7 @@ function renderCount() {
   if (!preview.open) return;
   count.textContent = `~${preview.open.tokens} / ${state.maxTokens} tokens`;
   count.className = `count${preview.open.tokens > state.maxTokens ? " over" : ""}`;
+  showLinks();
   rendered.textContent = preview.open.rendered || "Nothing: this card has no text.";
 }
 
@@ -3112,7 +3177,8 @@ async function publishWorld() {
         found.botCount > 0 && tick(`With the bots (${found.botCount})`, found.bots, (on) => void look({ bots: on })),
         found.draftCount > 0 && tick(`With the drafts (${found.draftCount})`, found.drafts, (on) => void look({ drafts: on })),
         found.notesCount > 0 && tick(`With the private notes (${found.notesCount})`, found.notes, (on) => void look({ notes: on }))),
-      found.notesCount > 0 && found.notes && visibility !== "private" && h("p", { className: "banner" }, "Your private notes go with it: anyone who can open the repo can read them."),
+      found.toDrafts.length > 0 && h("div", { className: "banner" }, h("p", {}, "These cards have a link to a draft. The draft does not go there, but the words of the link and the name of its file do. To keep them for you, tick “Only for me” on the link:"), messageList(found.toDrafts)),
+      found.notesCount > 0 && found.notes && visibility !== "private" && h("p", { className: "banner" }, "Your private notes and the links that are only for you go with it: anyone who can open the repo can read them."),
       conflicts.length > 0 && h("div", { className: "banner" },
         h("p", {}, "These files changed both here and in the repo, and cannot be put together. Nothing was sent, and nothing changes here:"),
         messageList(conflicts.map(fileLabel)),
@@ -3367,8 +3433,17 @@ async function worldMap() {
   const naming = cards.map(() => [] as number[]);
   named.forEach((to, i) => to.forEach((j) => naming[j]!.push(i)));
   const parents = cards.map((c) => at.get(parentOf(c.path) ?? ""));
-  // One line for two cards that name each other. A dashed one from a card to those inside it.
-  const lines: (Pull & { isInside: boolean })[] = named.flatMap((to, i) => to.filter((j) => i < j || !named[j]!.includes(i)).map((j) => ({ a: i, b: j, pull: 1, isInside: false })));
+  // First the links that are written, then one line for two cards that name each other. A dashed one from a card to those inside it.
+  const links = cards.map((c) => [...linksIn(c), ...secretLinksOf(c)].flatMap((l) => { const j = at.get(l.to); return j === undefined || l.to === c.path ? [] : [{ j, text: l.text.trim() }]; }));
+  const lines: (Pull & { isInside: boolean; words?: string[] })[] = [];
+  links.forEach((of, i) => of.forEach(({ j, text }) => {
+    const line = lines.find((l) => (l.a === i && l.b === j) || (l.a === j && l.b === i));
+    const words = `${nameOf(cards[i]!)} → ${nameOf(cards[j]!)}${text && `: ${text}`}`;
+    if (!line) lines.push({ a: i, b: j, pull: 1, isInside: false, words: [words] });
+    else line.words!.push(words);
+  }));
+  const isLinked = new Set(lines.flatMap(({ a, b }) => [`${a} ${b}`, `${b} ${a}`]));
+  lines.push(...named.flatMap((to, i) => to.filter((j) => (i < j || !named[j]!.includes(i)) && !isLinked.has(`${i} ${j}`)).map((j) => ({ a: i, b: j, pull: 1, isInside: false }))));
   const joined = new Set(lines.flatMap(({ a, b }) => [`${a} ${b}`, `${b} ${a}`]));
   parents.forEach((p, i) => { if (p !== undefined && !joined.has(`${p} ${i}`)) lines.push({ a: p, b: i, pull: 0.6, isInside: true }); });
 
@@ -3377,7 +3452,16 @@ async function worldMap() {
   for (const { a, b } of lines) { near[a]!.add(b); near[b]!.add(a); }
   const open = (i: number) => { dismiss(); select(cards[i]!.path); };
 
-  const strokes = lines.map(({ isInside }) => svg("line", { class: isInside ? "inside" : "" }));
+  const strokes = lines.map(({ isInside, words }) => svg("line", { class: isInside ? "inside" : words ? "written" : "" }));
+  // The words of a link are under the map, when one points at it or at one of its cards. A wide line that nobody sees makes it easy to point at.
+  const said = h("div", { className: "map-words" }), tell = (words: string[]) => said.replaceChildren(...words.map((w) => h("p", {}, w)));
+  const wide = lines.map(({ words }, i) => {
+    if (!words) return undefined;
+    const line = svg("line", { class: "wide-line" });
+    line.onpointerenter = () => { if (drag?.isMoving) return; strokes[i]!.classList.add("near"); tell(words); };
+    line.onpointerleave = () => { strokes[i]!.classList.remove("near"); tell([]); };
+    return line;
+  });
   const balls = cards.map((c, i) => {
     const type = typeOf(tagsOf(c)), circle = svg("circle", {}), icon = svg("text", { class: "icon-of" }, type.icon), label = svg("text", { class: "name" }, names[i]!);
     circle.style.setProperty("--hue", String(type.rank * 47 % 360));
@@ -3386,14 +3470,14 @@ async function worldMap() {
     g.onpointerleave = () => show();
     return { g, circle, icon, label };
   });
-  const picture = svg("svg", { class: "map", role: "img", "aria-label": `${countOf(cards.length, "card")} and what links them. The same is in the list below.` }, ...strokes, ...balls.map((b) => b.g));
+  const picture = svg("svg", { class: "map", role: "img", "aria-label": `${countOf(cards.length, "card")} and what links them. The same is in the list below.` }, ...strokes, ...wide.flatMap((l) => l ?? []), ...balls.map((b) => b.g));
 
   let zoom = 1, left = 0, top = 0, pointed: number | undefined;
   /** Puts everything in its place. The names keep their size, and one that would cover another is left out. */
   const draw = () => {
     const { width, height } = picture.getBoundingClientRect(), taken: [number, number, number, number][] = [], scale = Math.min(1.6, Math.max(0.45, Math.sqrt(zoom)));
     const place = points.map(({ x, y }) => ({ x: x * zoom + left, y: y * zoom + top }));
-    lines.forEach(({ a, b }, i) => { const p = place[a]!, q = place[b]!; for (const [k, v] of Object.entries({ x1: p.x, y1: p.y, x2: q.x, y2: q.y })) strokes[i]!.setAttribute(k, v.toFixed(1)); });
+    lines.forEach(({ a, b }, i) => { const p = place[a]!, q = place[b]!; for (const [k, v] of Object.entries({ x1: p.x, y1: p.y, x2: q.x, y2: q.y })) { strokes[i]!.setAttribute(k, v.toFixed(1)); wide[i]?.setAttribute(k, v.toFixed(1)); } });
     const first = pointed === undefined ? [] : [pointed, ...near[pointed]!];
     for (const i of new Set([...first, ...byWeight])) {
       const { g, circle, icon, label } = balls[i]!, { x, y } = place[i]!, r = sizes[i]! * scale, half = [...names[i]!].length * 3.4 + 4;
@@ -3415,6 +3499,7 @@ async function worldMap() {
     picture.classList.toggle("pointing", i !== undefined);
     balls.forEach(({ g }, j) => g.classList.toggle("near", i !== undefined && near[i]!.has(j)));
     lines.forEach(({ a, b }, j) => strokes[j]!.classList.toggle("near", a === i || b === i));
+    tell(lines.flatMap(({ a, b, words }) => (words && (a === i || b === i) ? words : [])));
     draw();
   };
   const fit = () => {
@@ -3458,11 +3543,11 @@ async function worldMap() {
   const dialog = $<HTMLDialogElement>("dialog");
   dialog.classList.add("wide", "with-map");
   const closed = choose("Map of the world", [{ label: "Close", value: true }],
-    h("p", { className: "hint" }, "A line between two cards: one names the other. A dashed line: one is inside the other. The more cards name it, the bigger the ball. Click one to open its card."),
-    h("div", { className: "map-frame" }, picture, h("div", { className: "map-tools" }, tool("+", "Closer", () => zoomBy(1.4)), tool("−", "Further", () => zoomBy(1 / 1.4)), tool("⤢", "See all", fit))),
+    h("p", { className: "hint" }, "A thick line between two cards: a link that you wrote, point at it to read it. A thin line: one names the other. A dashed line: one is inside the other. The more cards name it, the bigger the ball. Click one to open its card."),
+    h("div", { className: "map-frame" }, picture, said, h("div", { className: "map-tools" }, tool("+", "Closer", () => zoomBy(1.4)), tool("−", "Further", () => zoomBy(1 / 1.4)), tool("⤢", "See all", fit))),
     h("p", { className: "hint" }, `${countOf(cards.length, "card")}. ${unnamed ? `No other card names ${unnamed} of them.` : "Each one is named by another."}${alone.length ? ` ${alone.length} without any line ${alone.length > 1 ? "are" : "is"} at the bottom.` : ""}`),
     h("details", {}, h("summary", {}, "The same as a list"), h("ul", { className: "map-list" }, ...cards.map((_, i) => h("li", {}, button(i),
-      ...(named[i]!.length ? [" names ", ...named[i]!.flatMap((j, n) => [n ? ", " : "", button(j)])] : [" names no other card"]), naming[i]!.length ? "" : ", and none names it")))));
+      ...(named[i]!.length ? [" names ", ...named[i]!.flatMap((j, n) => [n ? ", " : "", button(j)])] : [" names no other card"]), naming[i]!.length ? "" : ", and none names it", ...links[i]!.flatMap(({ j, text }) => [". Link to ", button(j), text && `: ${text}`]))))));
   fit();
   const watch = new ResizeObserver(() => fit());
   watch.observe(picture);

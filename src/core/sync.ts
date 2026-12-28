@@ -64,6 +64,12 @@ export function knownAs(snapshot: Snapshot, card: Card, onlineId?: string): Know
 /** Line breaks as they are in a card. */
 export const clean = (text: unknown) => String(text ?? "").replace(/\r\n?/g, "\n").trim();
 
+/** A text without the sentences of its links. Undefined if they are not in it as they were. */
+export function withoutLinks(text: string, sentences: string): string | undefined {
+  const parts = `\n${clean(text)}\n`.split(`\n${sentences}\n`);
+  return parts.length === 2 ? clean(parts.join("\n")) : undefined;
+}
+
 /**
  * Puts the placeholders back in a text where they had been replaced with their list.
  * Undefined if a list cannot be found, because it was itself edited. `template` is a text with the placeholders.

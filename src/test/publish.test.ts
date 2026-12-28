@@ -203,7 +203,7 @@ test("a world comes from the archive of a public repo", async () => {
     const got = new Universe(join(into, FOLDER));
     assert.deepEqual(got.paths(), u.paths().filter((x) => !x.startsWith("_drafts/")));
     assert.equal(got.read(long), u.read(long));
-    assert.deepEqual(readdirSync(got.root).sort(), ["bots", "world", "world.yaml"]);
+    assert.deepEqual(readdirSync(got.root).sort(), ["bots", "notes", "world", "world.yaml"]);
     assert.equal((await downloadWorld("github.com/a/b", { into, base }) as { root: string }).root, join(into, `${FOLDER} 2`));
 
     await publish(computer(), newWorld(), repo, { folder: "Other" });
@@ -222,7 +222,7 @@ test("the page of the world is its README on git, and one that someone wrote sta
   const items = [{ bot: "odile-marsh.yaml", picture: true }], page = { picture: addPicture(u, "map", JPEG), items, readme: true };
   choose(page);
   assert.equal((await publish(p, u, repo, { bots: false })).plan.readme, "ours");
-  assert.deepEqual(filesIn(repo).filter((f) => !f.includes("/world")), [`${FOLDER}/README.md`, `${FOLDER}/page/map.jpg`, `${FOLDER}/page/page.yaml`, `${FOLDER}/page/readme/odile-marsh.png`]);
+  assert.deepEqual(filesIn(repo).filter((f) => !f.includes("/world") && !f.includes("/notes/")), [`${FOLDER}/README.md`, `${FOLDER}/page/map.jpg`, `${FOLDER}/page/page.yaml`, `${FOLDER}/page/readme/odile-marsh.png`]);
   assert.match(readme(), /^# Saltmere\n\n!\[Map of Saltmere\]\(page\/map\.jpg\)/);
   assert.ok(!existsSync(join(u.root, "README.md")));
   assert.deepEqual((await p.plan(u, repo)).outgoing, []);

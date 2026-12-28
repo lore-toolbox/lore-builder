@@ -2,7 +2,9 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync } fro
 import { dirname, join } from "node:path";
 import { Card, CHILDREN, DEFAULTS, LOGIC, LoreError, type Meta, isFromLevel, parseCard, sameValue, slug } from "./card.js";
 import { childrenOf, isOn } from "./export.js";
-import { followNotes, saveNotes, trashNotes, versionOf } from "./notes.js";
+import { followLinks } from "./follow-links.js";
+import { isLinks, type Link, linksOf } from "./links.js";
+import { followNotes, saveNotes, saveSecretLinks, trashNotes, versionOf } from "./notes.js";
 import { followOnPage } from "./page.js";
 import { addList, CHARACTERS, LIST, listOf, LOCATIONS, mainTag, sectionIn, sectionOf, withMainTag } from "./sections.js";
 import { ancestorsOf, DRAFTS, folderOf, INBOX, insideOf, isCardPath, isInside, placeOf, topOf, WORLD_CARD } from "./tree.js";
@@ -11,8 +13,8 @@ import type { Universe } from "./universe.js";
 /** The card changed on disk since the editor read it. */
 export class ConflictError extends LoreError {}
 
-/** Changes to a card. In `fields`, null removes the field. `notes` are private, see notes.ts. */
-export interface Edit { fields: Meta; body?: string; notes?: string }
+/** Changes to a card. In `fields`, null removes the field. `notes` and `secretLinks` are private, see notes.ts. */
+export interface Edit { fields: Meta; body?: string; notes?: string; secretLinks?: Link[] }
 
 const isText = (v: unknown) => typeof v === "string";
 const isNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v);
@@ -24,7 +26,7 @@ const EDITABLE: Record<string, (v: unknown) => boolean> = {
   name: (v) => isText(v) && (v as string).trim() !== "",
   summary: isText, keys: isTextList, secondary: isTextList, tags: isTextList,
   logic: (v) => LOGIC.includes(v as never),
-  level: isFromLevel,
+  level: isFromLevel, links: isLinks,
   order: isNumber, rank: isNumber, probability: isNumber, minMessages: isNumber,
   enabled: isFlag, constant: isFlag, case_sensitive: isFlag, matchWholeWords: isFlag,
 };
@@ -74,7 +76,9 @@ export interface Placed { path: string; moved: Moved }
 export function saveCard(universe: Universe, rel: string, expected: string, edit: Edit): Placed {
   const before = parseCard(rel, readUnchanged(universe, rel, expected)), after = applyEdit(before, edit);
   if (edit.notes !== undefined && !isText(edit.notes)) throw new LoreError("invalid notes");
+  if (edit.secretLinks !== undefined && !isLinks(edit.secretLinks)) throw new LoreError("invalid links");
   universe.save(after);
+  if (edit.secretLinks) saveSecretLinks(universe, rel, edit.secretLinks);
   if (edit.notes !== undefined) saveNotes(universe, rel, edit.notes);
   const moved = sameValue(before.tags, after.tags) ? {} : fileByTag(universe, after);
   addMissingLists(universe);
@@ -126,6 +130,7 @@ export function moveTree(universe: Universe, rel: string, target: string, change
   }
   tidy(universe, folderOf(rel));
   followOnPage(universe, moved);
+  followLinks(universe, moved);
   return moved;
 }
 
@@ -304,6 +309,11 @@ export function addCards(universe: Universe, cards: Card[], bot?: { before?: str
       universe.save(new Card(rel, topOf(rel) === topOf(c.rel) ? meta : withTags(meta, c.tags, rel), c.body));
       moved.set(c.rel, rel);
     }
+  }
+  // Their links go to where the others are here. One to a card that did not come would go to another card.
+  for (const c of universe.loadAll().filter((c) => c.meta.links && [...moved.values()].includes(c.rel))) {
+    const { links: _, ...meta } = c.meta, links = linksOf(c.meta).flatMap((l) => (moved.has(l.to) ? [{ ...l, to: moved.get(l.to)! }] : []));
+    universe.save(new Card(c.rel, links.length ? { ...meta, links } : meta, c.body));
   }
   if (cards.length) addMissingLists(universe);
   return moved;

@@ -8,6 +8,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:f
 import { join } from "node:path";
 import { backUp } from "./backup.js";
 import { compare, LoreError, parseCard, sameValue } from "./card.js";
+import { linksOf } from "./links.js";
+import { DRAFTS, topOf } from "./tree.js";
 import { git, type GitOptions } from "./git.js";
 import { contentId, describe, type Identified, type Images, imagesIn, type LibraryImage, matchImages, MAX_IMAGE } from "./library.js";
 import { dateText, formatIndex, INDEX, type IndexEntry, isThumbnail, readIndex, thumbnailPath } from "./library-index.js";
@@ -51,6 +53,8 @@ export interface PublishPlan {
   bots: boolean; drafts: boolean; /** The private notes of the cards. */ notes: boolean;
   /** How many this world has. */
   botCount: number; draftCount: number; notesCount: number;
+  /** The cards that go there with a link to a draft that does not. */
+  toDrafts: string[];
   /** What the repo gets, and what this computer gets from it. */
   outgoing: Change[]; incoming: Change[];
   /** The files that changed on both sides, in a way that cannot be put together. */
@@ -642,7 +646,7 @@ function checkFolder(folder: string): string {
 
 async function prepare(copy: Copy, { universe, isOwn, known }: World, options: PublishOptions, signal?: AbortSignal) {
   const { repo } = copy;
-  universe.loadAll(); // refuses unreadable cards
+  const cards = universe.loadAll(); // refuses unreadable cards
   const [{ branch, tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(repo), signerOf(copy)]);
   const isNew = !known || !tip || !await copy.has(known.commit, tip);
   const folder = isOwn ? "" : isNew ? checkFolder(options.folder?.trim() || known?.folder || folderName(universe.name)) : known.folder;
@@ -683,6 +687,7 @@ async function prepare(copy: Copy, { universe, isOwn, known }: World, options: P
   const plan: Omit<PublishPlan, "id"> = {
     repo, ...(web && { web }), folder, isNew, visibility, ...(signer && { signer }), bots, drafts, notes,
     botCount: files.filter((p) => /^bots\/.+\.yaml$/.test(p)).length, draftCount: files.filter(isDraftFile).length, notesCount: files.filter(isNotesFile).length,
+    toDrafts: drafts ? [] : cards.filter((c) => !c.isDraft && linksOf(c.meta).some((l) => topOf(l.to) === DRAFTS)).map((c) => c.name),
     outgoing, incoming, conflicts: conflicts.sort(compare), ...(readme && { readme: isTheirs ? "theirs" as const : isComplete ? "ours" as const : "incomplete" as const }), replaces: isNew && remote.size > 0 && outgoing.length > 0,
   };
   const id = createHash("sha256").update(JSON.stringify([plan, tip, [...merged]])).digest("hex").slice(0, 16);

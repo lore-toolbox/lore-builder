@@ -1,4 +1,5 @@
-import { type Card, compare, DEFAULTS, LOGIC, LoreError, type Meta, tokens } from "./card.js";
+import { type Card, compare, DEFAULTS, LOGIC, LoreError, type Meta, sameValue, tokens } from "./card.js";
+import { LINKS, linksOf, sentenceOf } from "./links.js";
 import { lint, type Problem } from "./lint.js";
 import { idProblems } from "./ids.js";
 import { isOfType, LIST, typeOf } from "./sections.js";
@@ -22,9 +23,27 @@ export const isOn = (card: Card, cards: Card[]) => card.enabled && parentsOf(car
 /** Whether part of the text is generated, so that an exported text must not replace it. */
 export const isGenerated = (card: Card) => LIST.test(card.body);
 
+/** What to tell instead of a link that the model does not get. */
+export type Silent = "off" | "level" | "gone" | "empty";
+/** The sentence of a link. A card that the model must not know, or not yet, is never named: it can be a secret. */
+export function sentenceFor(card: Card, link: { to: string; text: string }, cards: Card[]): { sentence: string } | { silent: Silent } {
+  const other = cards.find((c) => c.rel === link.to);
+  if (!other) return { silent: "gone" };
+  if (!isOn(other, cards)) return { silent: "off" };
+  if (other.level && !sameValue(other.level, card.level)) return { silent: "level" };
+  const sentence = sentenceOf(card, other, link.text);
+  return sentence ? { sentence } : { silent: "empty" };
+}
+
+/** The sentences of the links of a card, that end its text. One that its text already has is not repeated. */
+function linkLines(card: Card, cards: Card[]): string {
+  const lines = card.text.split("\n").map((l) => l.trim());
+  return [...new Set(linksOf(card.meta).flatMap((l) => { const said = sentenceFor(card, l, cards); return "sentence" in said && !lines.includes(said.sentence) ? [said.sentence] : []; }))].join("\n");
+}
+
 /**
  * The list each placeholder of the card stands for: the cards inside it, or only those of one type, under the name
- * of their type. With a single type, a text just above the placeholder is already its heading.
+ * of their type. LINKS is for the sentences of its links, if any. With a single type, a text just above the placeholder is already its heading.
  */
 export function listsOf(card: Card, cards: Card[]): Record<string, string> {
   const lists: Record<string, string> = {}, inside = isGenerated(card) ? childrenOf(card, cards) : [];
@@ -43,14 +62,17 @@ export function listsOf(card: Card, cards: Card[]): Record<string, string> {
     lists[placeholder] = [...groups].sort(([a, x], [b, y]) => x.rank - y.rank || compare(a, b))
       .flatMap(([label, { lines }]) => (hasHeading ? lines : [`${label}:`, ...lines])).join("\n");
   }
+  const links = card.isEntry ? linkLines(card, cards) : "";
+  if (links) lists[LINKS] = links;
   return lists;
 }
 
-/** The text sent to the model, with {{children}} replaced with its list. */
+/** The text sent to the model, with {{children}} replaced with its list, and the sentences of the links at the end. */
 export function render(card: Card, cards: Card[]): string {
   let { text } = card;
-  for (const [placeholder, list] of Object.entries(listsOf(card, cards))) text = text.replaceAll(placeholder, () => list);
-  return text;
+  const { [LINKS]: links, ...lists } = listsOf(card, cards);
+  for (const [placeholder, list] of Object.entries(lists)) text = text.replaceAll(placeholder, () => list);
+  return links ? `${text.trimEnd()}\n\n${links}` : text;
 }
 
 /** The lorebook entries, in export order. */
@@ -109,7 +131,9 @@ export function build(universe: Universe, acceptIds = false): BuildResult {
   result.json = JSON.stringify(entries, null, 2) + "\n";
   writeAtomic(universe.out, result.json);
   universe.saveIds(cards);
-  recordExport(universe, ordered(cards).map((c, i) => (
-    { path: c.rel, entry: entries[i]!, ...(isGenerated(c) && { lists: listsOf(c, cards) }) })));
+  recordExport(universe, ordered(cards).map((c, i) => {
+    const lists = listsOf(c, cards);
+    return { path: c.rel, entry: entries[i]!, ...(Object.keys(lists).length > 0 && { lists }) };
+  }));
   return result;
 }

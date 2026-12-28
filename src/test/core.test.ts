@@ -28,6 +28,8 @@ let dir: string, u: Universe;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "lore-test-"));
   for (const f of ["world", "world.yaml"]) cpSync(join(DEMO, f), join(dir, f), { recursive: true });
+  // The links have their own tests.
+  for (const f of ["characters/bram-tillery.md", "factions/ferry-guild/ines-corran.md"]) { const path = join(dir, "world", f); writeFileSync(path, readFileSync(path, "utf8").replace(/^links:.*\n/m, "")); }
   u = new Universe(dir);
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));

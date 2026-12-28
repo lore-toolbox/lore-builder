@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parseBot } from "./bots.js";
 import { Card, compare, LoreError, parseCard, sameValue } from "./card.js";
 import { addMissingLists, freePath, moveFile, withTags } from "./edit.js";
+import { followLinks } from "./follow-links.js";
 import { hasNotesInTrash, restoreNotes } from "./notes.js";
 import { DRAFTS, INBOX, insideOf, isInside, parentOf, topOf, WORLD_CARD } from "./tree.js";
 import type { Universe } from "./universe.js";
@@ -70,14 +71,18 @@ export function restoreCard(universe: Universe, file: string, withInside = false
   const fits = !isTaken(item, path) && (!parent || existsSync(universe.file(parent)));
   const name = path === WORLD_CARD ? "world" : insideOf(path.split("/").at(-1)!);
   const target = fits ? path : freePath(universe, `${topOf(path) === DRAFTS ? DRAFTS : INBOX}/${name}`);
-  putBack(universe, item, target);
+  const moved: Record<string, string> = {};
+  /** Another card can be at its former place by now: the links are then for that one. */
+  const back = (t: Trashed, to: string) => { putBack(universe, t, to); if (to !== t.path && !existsSync(universe.file(t.path))) moved[t.path] = to; };
+  back(item, target);
   for (const t of withInside ? removedWith(item, items) as Trashed[] : []) {
     if (twinOf(t)) continue;
     const to = insideOf(target) + t.path.slice(insideOf(path).length);
-    putBack(universe, t, isTaken(t, to) ? freePath(universe, insideOf(to)) : to);
+    back(t, isTaken(t, to) ? freePath(universe, insideOf(to)) : to);
   }
   const removal = join(universe.trash, removalOf(file));
   if (!readdirSync(removal, { recursive: true, withFileTypes: true }).some((f) => !f.isDirectory())) rmSync(removal, { recursive: true });
+  followLinks(universe, moved);
   addMissingLists(universe);
   return target;
 }

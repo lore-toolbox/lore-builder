@@ -12,6 +12,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
 - **SillyTavern too**: bring a World Info lorebook, and send it back with its settings. Your characters go there as PNG cards, with their lorebook inside.
 - **Your notes from Obsidian**, or any folder of Markdown files, become cards. You see them first.
 - **Private notes** in each card, that never leave with an export.
+- **Links between cards**, such as "owes him money", that you see on both cards and on a map of the world.
 - **A check-up of the whole world**: names that have no card yet, and cards that never come up.
 - **Optional, with AI**, with your own API key or a model on your computer:
   - **Learn from a chat** of SillyTavern: AI proposes what your world should remember, with the passage it comes from. You accept or refuse.
