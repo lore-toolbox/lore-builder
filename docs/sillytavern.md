@@ -35,7 +35,7 @@ What to expect:
 - **The settings that only SillyTavern has**, such as the position or the sticky time, are kept in the card, under **Advanced**. They go back when you export to SillyTavern, and have no effect on JanitorAI.
 - **The order** stays the same, but its numbers become 1, 2, 3…
 - **Case and whole words**, when the entry follows the global setting, get the usual one: any case, whole words only.
-- **If the entries trigger each other**, tick **The text of a card can trigger other cards** when you export back.
+- **If the entries trigger each other**, tick **The text of a card can trigger other cards** when you export back, under **More options** for a bot.
 - **The same file twice**: the cards whose name is already in the world stay out, unless you untick the box.
 
 The lorebook inside a character comes with it: see [Worlds inside an image](library.md#import-one).

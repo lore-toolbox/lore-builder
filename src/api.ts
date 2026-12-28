@@ -93,6 +93,19 @@ export interface State {
 /** After a bot was saved: what became of its image in the library, or why it could not be made. */
 export interface BotSaved { hash: string; library: { kind: "added" | "changed" | "same" | "removed"; problem?: undefined } | { problem: string } }
 
+/** What the export of a bot needs to know. */
+export interface BotExportOptions {
+  name: string;
+  world: string;
+  hasImage: boolean;
+  /** The card about the same character, if it says something. */
+  ownCard?: { path: string; name: string };
+  /** How many drafts and cards that are off there are. */
+  off: number;
+  /** Whether its image in the library has them. */
+  isWithOff: boolean;
+}
+
 /** A library of someone else, compared with the one of this computer. */
 export interface OtherLibrary extends LibraryView { images: (ShownImage & { here?: Here })[] }
 
@@ -105,6 +118,8 @@ export interface LibraryPage {
   images: StoredImage[];
   /** Files of the folder without a character. */
   others: string[];
+  /** The bots of the worlds of this computer that have no image here. */
+  missing: { root: string; world: string; bot: string; name: string }[];
   trashed: number;
   /** Its repo. Empty: none. */
   repo: string;

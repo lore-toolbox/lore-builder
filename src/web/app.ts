@@ -1,4 +1,4 @@
-import type { BotSaved, CardView, Got, Home, LibraryGit, LibraryPage, OtherLibrary, Preview, State, ToolSettings, NewVersion, UpdateView } from "../api.js";
+import type { BotExportOptions, BotSaved, CardView, Got, Home, LibraryGit, LibraryPage, OtherLibrary, Preview, State, ToolSettings, NewVersion, UpdateView } from "../api.js";
 import type { AiContext, Suggestion } from "../core/ai.js";
 import type { Meta } from "../core/card.js";
 import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA } from "../core/bot-fields.js";
@@ -1324,46 +1324,55 @@ async function makeCharacter(bot: Bot) {
   toast(how === "old" ? `${name} is back in the world` : "Shorten it to what the others know about them, and add the keys that should bring it, such as a first name.");
 }
 
-async function exportBot(bot: Bot) {
-  if (botDrafts.has(bot.file)) return toast("Save or revert this bot first");
+/** From the bot, or from its image in the library: the world can then be another one than the open one. */
+async function exportBot(file: string, root = worldRoot) {
+  const isOpen = worldOpen() && root === state.root;
+  if (isOpen && botDrafts.has(file)) return toast("Save or revert this bot first");
+  const { name, world, hasImage, ownCard: own, off } = await api<BotExportOptions>("bot/export/options", { file }, undefined, root);
   const lorebook = h("input", { type: "checkbox", checked: true }), { chain, content } = chainOption();
-  const card = ownCardOf(bot), own = card && withoutEmptyHeadings(card.body).trim() ? card : undefined, leaveOut = h("input", { type: "checkbox", checked: true });
-  const withOff = h("input", { type: "checkbox" }), off = state.cards.filter((c) => isOff(c) || isDraft(c.path)).length;
-  const lorebookOptions = h("div", {},
+  const leaveOut = h("input", { type: "checkbox", checked: true }), withOff = h("input", { type: "checkbox" }), summary = h("summary");
+  const options = h("details", {}, summary,
     off > 0 && h("label", { className: "checkbox" }, withOff, `Include the drafts and the cards that are off (${off})`),
     own && h("label", { className: "checkbox" }, leaveOut, "Leave out this bot's own card"),
     own && h("p", { className: "hint" }, `On, the card ${own.name} is not in this lorebook, since the bot already says who the character is. It stays in your world, with the cards inside it, and in the lists. Turn it off if other bots use this lorebook too.`),
     ...content);
-  lorebook.onchange = () => { lorebookOptions.hidden = !lorebook.checked; };
-  const hasImage = bot.image !== undefined, format = (label: string, note: string, checked: boolean) => {
+  /** What was changed is told, also when the options are closed. */
+  const tell = () => {
+    options.hidden = !lorebook.checked;
+    const changed = [withOff.checked && "with the drafts and the cards that are off", own && !leaveOut.checked && "with the bot's own card", chain.checked && "cards trigger other cards"].filter(Boolean);
+    summary.replaceChildren("More options", changed.length ? h("strong", {}, `: ${changed.join(", ")}`) : "");
+  };
+  for (const box of [lorebook, leaveOut, withOff, chain]) box.onchange = tell;
+  tell();
+  const format = (label: string, note: string, checked: boolean) => {
     const radio = h("input", { type: "radio", name: "format", checked });
     return { radio, element: h("label", { className: "place" }, radio, h("span", {}, label, h("small", {}, note))) };
   };
   const png = format("Image (PNG)", `Play it in SillyTavern, share it, or import it back here. The bot is hidden inside ${hasImage ? "its image" : "the image: a drawing with a question mark, since this bot has none"}.`, true);
   const json = format("JSON", "The same content, without the picture.", false);
-  const answer = choose(`Export ${botName(bot)}`, [DOWNLOAD, COPY],
+  const answer = choose(`Export ${name}`, [DOWNLOAD, COPY],
     h("fieldset", { className: "places" }, h("legend", {}, "Format"), png.element, json.element),
-    h("label", { className: "checkbox" }, lorebook, `Include the lorebook of ${state.name}`),
-    lorebookOptions,
-    h("p", { className: "hint" }, "If you share this file, whoever gets it can read all of it: the bot and, if you include it, the whole lorebook with its secrets. With the lorebook, Import from an image…, in the Library menu, brings the whole world back from this file, with its tree."),
+    h("label", { className: "checkbox" }, lorebook, `Include the lorebook of ${world}`),
+    h("p", { className: "hint" }, "Whoever gets this file can read all of it: the bot and, with the lorebook, the whole world and its secrets."),
+    options,
     h("details", {}, h("summary", {}, "How to put it in SillyTavern"), h("p", {}, "Drag the downloaded file onto the SillyTavern page, or use Import Character from File in its characters panel. The bot is then in that panel; open it to get its lorebook. Each import creates a new character.")),
     h("details", {}, h("summary", {}, "Already in SillyTavern? Update it and keep its chats"),
       h("ol", {},
         h("li", {}, "Open the character there. In its panel, choose More…, then Replace / Update, then Replace with File, and pick the new file. What you changed in this character in SillyTavern is lost, not its chats."),
         h("li", {}, "In the same menu, choose Import Card Lore. Until then, the character has no lorebook.")),
-      h("p", { className: "hint" }, `The lorebook is named ${state.name}, or ${state.name} for ${botName(bot)} without the bot's own card. If you change that option, the lorebook of the other name stays in the World Info of SillyTavern: delete it there if nothing else uses it.`)));
+      h("p", { className: "hint" }, `The lorebook is named ${world}, or ${world} for ${name} without the bot's own card. If you change that option, the lorebook of the other name stays in the World Info of SillyTavern: delete it there if nothing else uses it.`)));
   // An image is only downloaded: what is hidden inside would not survive a copy.
   const copy = [...$("dialog").querySelectorAll("button")].find((b) => b.textContent === COPY.label)!, update = () => { copy.hidden = png.radio.checked; };
   png.radio.onchange = json.radio.onchange = update;
   update();
   const how = await answer;
   if (!how) return;
-  if (lorebook.checked && drafts.size) return saveFirst();
-  const result = await api<BotExport>("bot/export", { file: bot.file, withLorebook: lorebook.checked, chain: chain.checked, ...(own && leaveOut.checked && { ownCard: own.path }), withOff: withOff.checked });
+  if (isOpen && lorebook.checked && drafts.size) return saveFirst();
+  const result = await api<BotExport>("bot/export", { file, withLorebook: lorebook.checked, chain: chain.checked, ...(own && leaveOut.checked && { ownCard: own.path }), withOff: withOff.checked }, undefined, root);
   if (!result.json) return notExported(result.errors);
   if (png.radio.checked && result.png) downloadFile(result.png.fileName, Uint8Array.from(atob(result.png.data), (c) => c.charCodeAt(0)), "image/png");
   else if (!await deliver(how, result.fileName, result.json)) return;
-  toast(`${botName(bot)} ${DONE[how]}${lorebook.checked ? `, with ${result.count} lorebook entries` : ""}.`);
+  toast(`${name} ${DONE[how]}${lorebook.checked ? `, with ${result.count} lorebook entries` : ""}.`);
   await showNotes(result);
 }
 
@@ -1513,8 +1522,7 @@ function renderBotEditor() {
       own ? h("button", { onclick: () => select(own.path) }, "Open its card")
         : h("button", { onclick: () => void attempt(() => makeCharacter(botAt(file) ?? bot)) }, "Make a character from this bot…"),
       h("button", { className: state.ai.ready ? "" : "dimmed", onclick: () => void attempt(() => tryIt(botAt(file) ?? bot)) }, "Try it…"),
-      h("button", { onclick: () => void attempt(() => exportBot(botAt(file) ?? bot)) }, "Export bot…"),
-      h("button", { onclick: () => void attempt(() => saveToLibrary(botAt(file) ?? bot)) }, "Save to library"),
+      h("button", { onclick: () => void attempt(() => exportBot(file)) }, "Export bot…"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
     h("div", { className: "title" }, field("Name", name)),
     imageField(file), botTagsField(file),
@@ -2319,7 +2327,7 @@ function renderGuest({ known, view, error }: NonNullable<typeof guest>) {
     const { path, here } = image, get = () => downloadImage(link, view!.id, path, here?.isOld), title = fileTitle(path), mine = here && shelf!.images.find((i) => i.path === here.file);
     // What is here is looked at from here.
     const look = async () => {
-      if (mine && !here!.isOld) return lookInside(storedUrl(mine));
+      if (mine && !here!.isOld) return lookAtImage(mine);
       if (await choose(image.name, [{ label: here ? "Get the new version" : "Download to my library", value: true }],
         h("div", { className: "found" }, smallPicture(view!.id, image), h("div", {},
           h("p", {}, h("strong", {}, image.world || "No lorebook"), image.world && `, ${countOf(image.cards, "card")}`), image.creator && h("p", {}, `By ${image.creator}`),
@@ -2341,7 +2349,7 @@ function renderGuest({ known, view, error }: NonNullable<typeof guest>) {
   ], search);
 }
 
-function renderShelf({ images, others, trashed, repo, isHere, folder, libraries }: LibraryPage) {
+function renderShelf({ images, others, missing, trashed, repo, isHere, folder, libraries }: LibraryPage) {
   const git = repo ? shelfGit : undefined, away = git?.others.images ?? [], tool = imageTool;
   const mine = images.filter((i) => i.isOurs), added = images.filter((i) => !i.isOurs);
   /** What tells an image from another one of the same bot and world, in the same group. */
@@ -2352,7 +2360,7 @@ function renderShelf({ images, others, trashed, repo, isHere, folder, libraries 
   const tilesOf = (group: Stored[]) => group.map((image) => {
     const there = git?.images[image.path], name = fileTitle(image.path);
     const { origin } = image, from = origin && (libraries.find((l) => l.link === origin.link)?.name ?? origin.link.replace("https://github.com/", "")), news = shelfNews[image.path];
-    return imageTile(image, { picture: pictureAt(storedUrl(image)), status: `Last updated on ${dateAndTime(image.updatedAt)}`, note: [from !== undefined && `From ${from}`, difference(image, group)].filter(Boolean).join(" · "), look: () => lookInside(storedUrl(image)) },
+    return imageTile(image, { picture: pictureAt(storedUrl(image)), status: `Last updated on ${dateAndTime(image.updatedAt)}`, note: [from !== undefined && `From ${from}`, difference(image, group)].filter(Boolean).join(" · "), look: () => lookAtImage(image) },
       news && tool("↑ New version", `${name}: its library has a new version. The one here goes to the trash can`, () => downloadImage(news.link, news.id, news.path, true), "changed"),
       git && (!there ? image.isOurs ? tool("+ Publish", `${name}: not on git. Publish it`, () => publishImage(image)) : !origin && tool("Publish…", `${name}: it does not come from your worlds. Publish it anyway`, () => publishImage(image), "quiet")
         : there.isSame ? tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
@@ -2360,7 +2368,7 @@ function renderShelf({ images, others, trashed, repo, isHere, folder, libraries 
       tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
   });
   const groups = [
-    { title: "Your bots", hint: "Made from your worlds. Each one follows its bot and its world.", tiles: tilesOf(mine) },
+    { title: "Your bots", hint: "Made from your worlds. Each one follows its bot and its world. Click one to open or export its bot.", tiles: tilesOf(mine) },
     { title: "From others", hint: "Downloaded, or added by hand. Click one to import it into a world.", tiles: tilesOf(added) },
     { title: "Only on git", hint: "In your repo, and not on this computer.", tiles: away.map((image) => imageTile(image, { picture: pictureAt(remoteUrl(git!.others.id, image)), isAway: true, status: image.publishedAt === undefined ? "" : `Published on ${dateAndTime(image.publishedAt)}`, look: () => lookInside(remoteUrl(git!.others.id, image)) },
       tool("↓ Copy here", `${image.path}: only on git. Copy it to this computer`, () => copyHere([image])),
@@ -2393,8 +2401,9 @@ function renderShelf({ images, others, trashed, repo, isHere, folder, libraries 
           : page.problem !== undefined ? h("span", { className: "hint" }, page.problem)
           : page.isSame ? h("span", { className: "same" }, "✓ On git") : tool("↑ Update", `The page of ${page.name}: the one on git is not up to date. Publish it again`, () => publishPage(page.root!, page.name), "changed"),
         tool(trashIcon(), `Take the page of ${page.name} off git`, () => takePageOff(page))))),
-    !tiles.length && h("p", { className: "empty" }, "No image yet. A bot goes here when you save it. For the bots that you already have, open one and click Save to library."),
+    !tiles.length && h("p", { className: "empty" }, "No image yet. A bot goes here when you save it."),
     none,
+    missingLine(missing),
     others.length > 0 && h("details", {}, h("summary", {}, `${countOf(others.length, "other image")} in the folder, without a character that can be read`), messageList(others)),
     h("div", { className: "path" }, folder),
   ];
@@ -2439,13 +2448,46 @@ async function copyHere(images: Remote[]) {
 }
 
 /** Puts the image of a bot, with its world inside, in the library. Nothing is sent. */
-async function saveToLibrary(bot: Bot) {
-  const title = `Save to library: ${botName(bot)}`;
-  if (!await settleUnsaved("Go on without them", "Only what is saved goes to the library. These changes do not:")) return;
-  const off = state.cards.filter((c) => isOff(c) || isDraft(c.path)).length, withOff = h("input", { type: "checkbox" });
-  if (off && !await ask(title, "Save", h("p", {}, "The image gets the bot and its world."), h("label", { className: "checkbox" }, withOff, `Include the drafts and the cards that are off (${off})`))) return;
-  const { file, kind } = await api<{ file: string; kind: "added" | "changed" | "same" }>("library/save", { file: bot.file, withOff: withOff.checked });
-  toast(kind === "same" ? `Your library already has ${fileTitle(file)}, as it is now` : kind === "added" ? `${fileTitle(file)} is in your library` : `${fileTitle(file)} is up to date in your library`);
+async function putInLibrary(root: string, bot: string, withOff = false) {
+  const { file } = await api<{ file: string }>("library/save", { file: bot, withOff }, undefined, root);
+  await loadLibrary();
+  return fileTitle(file);
+}
+
+/** The image of a bot of this computer leads to it. The one of someone else can be imported. */
+async function lookAtImage(image: Stored) {
+  const { bot } = image;
+  if (!bot) return lookInside(storedUrl(image));
+  const { off, isWithOff } = await api<BotExportOptions>("bot/export/options", { file: bot.file }, undefined, bot.root);
+  const withOff = h("input", { type: "checkbox", checked: isWithOff });
+  withOff.onchange = () => void attempt(async () => {
+    try { toast(`${await putInLibrary(bot.root, bot.file, withOff.checked)} is up to date, ${withOff.checked ? "with" : "without"} them`); }
+    catch (e) { withOff.checked = !withOff.checked; throw e; }
+  });
+  const how = await choose<"open" | "export" | "import">(image.name, [{ label: "Open the bot", value: "open" }, { label: "Export bot…", value: "export" }],
+    h("div", { className: "found" }, pictureAt(storedUrl(image)), h("div", {},
+      h("p", {}, h("strong", {}, image.world || "No lorebook"), image.world && `, ${countOf(image.cards, "card")}`),
+      h("p", {}, image.scenario || "No scenario."), image.tags && h("p", { className: "hint" }, `Tags: ${image.tags.join(", ")}`),
+      h("p", { className: "hint" }, `Your bot. This image follows it. Last updated on ${dateAndTime(image.updatedAt)}.`))),
+    h("details", { open: isWithOff }, h("summary", {}, "More options"),
+      (off > 0 || isWithOff) && h("label", { className: "checkbox" }, withOff, `Keep the drafts and the cards that are off in this image (${off})`),
+      h("p", { className: "hint" }, "The bot is already on this computer. To have it twice, or in another world:"),
+      h("button", { type: "button", onclick: () => { dismiss(); void attempt(() => lookInside(storedUrl(shelf?.images.find((i) => i.path === image.path) ?? image))); } }, "Import a copy…")));
+  if (how === "export") return exportBot(bot.file, bot.root);
+  if (how !== "open") return;
+  if (!worldOpen() || state.root !== bot.root) return location.assign(`./?world=${encodeURIComponent(bot.root)}&bot=${encodeURIComponent(bot.file)}`);
+  closeLibrary();
+  await refresh();
+  selectBot(bot.file);
+}
+
+/** The bots that are not in the library, each with a button that puts it there. */
+function missingLine(missing: LibraryPage["missing"]): Child {
+  if (!missing.length) return undefined;
+  const rows = missing.map(({ root, world, bot, name }) => h("span", { className: "missing" }, `${name}, of ${world}`,
+    h("button", { ariaLabel: `Add ${name}, of ${world}, to the library`, onclick: () => void attempt(async () => toast(`${await putInLibrary(root, bot)} is in your library`)) }, "Add")));
+  return missing.length < 4 ? h("p", { className: "hint" }, "Not in your library: ", ...rows)
+    : h("details", {}, h("summary", { className: "hint" }, `${missing.length} of your bots are not in your library`), h("p", { className: "hint" }, ...rows));
 }
 
 const historyNote = (visibility: LibraryPlan["visibility"]) => h("p", { className: "hint" }, `The repo keeps it in its history${visibility === "private" ? "" : ", where others can still find it"}.`);

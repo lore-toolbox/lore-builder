@@ -5,7 +5,7 @@ import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type BotSaved, type CardView, type Got, type Home, type LibraryGit, type LibraryPage, type OtherLibrary, type Preview, type PreviewRequest, type State, type ToolSettings, type NewVersion, UpdateView, WORLD_HEADER } from "./api.js";
+import { type BotExportOptions, type BotSaved, type CardView, type Got, type Home, type LibraryGit, type LibraryPage, type OtherLibrary, type Preview, type PreviewRequest, type State, type ToolSettings, type NewVersion, UpdateView, WORLD_HEADER } from "./api.js";
 import { aiContext, AiStore, listModels, suggestText, testAi } from "./core/ai.js";
 import { botAiContext, suggestBotText } from "./core/bot-ai.js";
 import { backUp, listBackups, restoreBackup } from "./core/backup.js";
@@ -42,6 +42,7 @@ import { lostNotes, readNotes, readSecretLinks, versionOf } from "./core/notes.j
 import { replay } from "./core/replay.js";
 import { atLevel, simulate } from "./core/sim.js";
 import { emptyTrash, listTrash, restoreCard } from "./core/trash.js";
+import { isInside } from "./core/tree.js";
 import { hash, Universe } from "./core/universe.js";
 import { Updates } from "./core/updates.js";
 import { upgrade } from "./core/upgrade.js";
@@ -327,6 +328,23 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     }
   };
 
+  /** The bots without an image in the library, in the worlds that are still there. */
+  const missingBots = (): LibraryPage["missing"] => [...new Set([...recent.list().map((w) => w.root), ...Object.keys(folder.savedBots())])].flatMap((root) => {
+    try {
+      const u = new Universe(root);
+      if (!u.exists()) return [];
+      const { bots } = listBots(u), missing = folder.missing(u, bots.map((b) => b.file));
+      return bots.filter((b) => missing.includes(b.file)).map((b) => ({ root, world: u.name, bot: b.file, name: b.name }));
+    } catch { return []; /* a world that cannot be read */ }
+  });
+  const exportOptions = (u: Universe, file: unknown): BotExportOptions => {
+    const bot = listBots(u).bots.find((b) => b.file === file);
+    if (!bot) throw new LoreError("This bot is no longer there, or cannot be read.");
+    const cards = u.loadAll(), own = cards.find((c) => c.rel === ownCardOf(u, bot.file)), isOff = (c: Card) => !c.enabled || cards.some((p) => !p.enabled && isInside(c.rel, p.rel));
+    return { name: bot.name, world: u.name, hasImage: bot.image !== undefined, ...(own && { ownCard: { path: own.rel, name: own.name } }),
+      off: cards.filter((c) => c.isDraft || isOff(c)).length, isWithOff: folder.savedAs(u, bot.file)?.withOff === true };
+  };
+
   /** Actions that need no open world. */
   const actions: Record<string, (b: any) => unknown> = {
     /** Someone clicked: GitHub is asked now. */
@@ -453,6 +471,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/bot/image": (u, b): Omit<BotSaved, "hash"> => { setBotImage(u, b.file, b.png); return { library: keepInLibrary(u, b.file) }; },
     "/api/bot/remove": (u, b) => { removeBot(u, b.file, b.hash); return {}; },
     "/api/bot/restore": (u, b) => ({ file: restoreBot(u, b.file) }),
+    "/api/bot/export/options": (u, b) => exportOptions(u, b.file),
     "/api/bot/export": (u, b) => exportBot(u, b.file, b.withLorebook === true, b.chain === true, typeof b.ownCard === "string" ? b.ownCard : undefined, b.withOff === true, shareAs(u)),
     "/api/library/save": (u, b) => folder.saveBot(u, libraryFileOf(u, b.file, b.withOff === true, shareAs(u)), { withOff: b.withOff === true }),
     "/api/character/add": (u, b) => { const added = addCharacter(u, characterOf(b), { lore: b.lore === true, flat: b.flat === true }); folder.forget(u.root, added.file); return added; },
@@ -515,7 +534,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     if (path === "/api/library") {
       refreshLibrary();
       const { images, others } = folder.list();
-      const view: LibraryPage = { folder: folder.root, images, others, trashed: folder.trash().length, repo: config.library_repo, libraries: libraries.list(), isHere };
+      const view: LibraryPage = { folder: folder.root, images, others, missing: missingBots(), trashed: folder.trash().length, repo: config.library_repo, libraries: libraries.list(), isHere };
       return send(res, 200, view);
     }
     if (path === "/api/state") {

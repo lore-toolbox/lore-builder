@@ -107,6 +107,11 @@ test("the library is shared by all worlds, and only this computer can publish it
     assert.deepEqual([saved.status, saved.json.kind], [200, "added"]);
     const page = (await ask("GET", "/api/library")).json, [image] = page.images;
     assert.deepEqual([page.images.length, image.name, page.repo, page.isHere], [1, "Odile Marsh", "", true]);
+    // It leads to its bot, which can be exported from there.
+    assert.deepEqual([image.bot.file, page.missing], ["odile-marsh.yaml", []]);
+    const { off, ...options } = (await ask("POST", "/api/bot/export/options", { file: image.bot.file })).json;
+    assert.deepEqual([typeof off, options.name, options.hasImage, options.ownCard?.name, options.isWithOff], ["number", "Odile Marsh", true, "Odile Marsh", false]);
+    assert.equal((await ask("POST", "/api/bot/export/options", { file: "nobody.yaml" })).status, 400);
     assert.ok((await ask("GET", `/api/library/file?file=${encodeURIComponent(image.path)}`)).text.equals(folder.read(image.path)));
     assert.equal((await ask("GET", "/api/library/file?file=..%2Fworld.yaml")).status, 400);
     assert.equal((await ask("GET", "/api/library", undefined, "lore.example.com")).json.isHere, false);

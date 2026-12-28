@@ -16,7 +16,7 @@ import { defaultFolder } from "./worlds.js";
 const TRASH = ".trash";
 
 /** `path` is the name of its file. */
-export interface StoredImage extends LibraryImage { id: string; /** Whether it was saved from a world of this computer, or copied from the repo, and not changed since. */ isOurs: boolean; /** When its file last changed, in milliseconds. */ updatedAt: number; /** The library that it was downloaded from. */ origin?: Origin; /** The name of the folder of its world, if that world is on this computer. */ worldFolder?: string }
+export interface StoredImage extends LibraryImage { id: string; /** Whether it was saved from a world of this computer, or copied from the repo, and not changed since. */ isOurs: boolean; /** When its file last changed, in milliseconds. */ updatedAt: number; /** The library that it was downloaded from. */ origin?: Origin; /** The name of the folder of its world, if that world is on this computer. */ worldFolder?: string; /** The bot that it was made from, if it is still on this computer. */ bot?: { root: string; file: string } }
 /** Where an image was downloaded from: the address of a library, and its path there. */
 export interface Origin { link: string; path: string }
 /** What is here of an image of another library. `isOld`: another version of it. */
@@ -68,13 +68,15 @@ export class LibraryFolder {
   list(): { images: StoredImage[]; others: string[]; identified: Identified[] } {
     const known = this.known(), ours = new Set([...known.fromGit, ...Object.values(known.saved).flatMap((bots) => Object.values(bots)).map((s) => s.id)]);
     const worldOf = new Map(Object.entries(known.saved).flatMap(([root, bots]) => Object.values(bots).map((s) => [`${s.file}/${s.id}`, basename(root)] as const)));
+    const botOf = new Map(Object.entries(known.saved).flatMap(([root, bots]) => Object.entries(bots).filter(([bot]) => existsSync(join(new Universe(root).bots, bot)))
+      .map(([bot, s]) => [`${s.file}/${s.id}`, { root, file: bot }] as const)));
     const images: StoredImage[] = [], others: string[] = [], identified: Identified[] = [];
     for (const file of this.files()) {
       let found: ReturnType<LibraryFolder["look"]>;
       try { found = this.look(file); } catch { /* it went away, or cannot be read */ }
       if (!found) { others.push(file); continue; }
-      const worldFolder = worldOf.get(`${file}/${found.id}`);
-      images.push({ ...found.image, id: found.id, isOurs: ours.has(found.id), updatedAt: found.updatedAt, ...(worldFolder !== undefined && { worldFolder }), ...(!ours.has(found.id) && known.origins[found.id] && { origin: known.origins[found.id]! }) });
+      const worldFolder = worldOf.get(`${file}/${found.id}`), bot = botOf.get(`${file}/${found.id}`);
+      images.push({ ...found.image, id: found.id, isOurs: ours.has(found.id), updatedAt: found.updatedAt, ...(worldFolder !== undefined && { worldFolder }), ...(bot && { bot }), ...(!ours.has(found.id) && known.origins[found.id] && { origin: known.origins[found.id]! }) });
       identified.push({ path: file, id: found.id, key: found.key, isOurs: ours.has(found.id) });
     }
     return { images: images.sort(byWorld), others, identified };
@@ -147,6 +149,14 @@ export class LibraryFolder {
   savedBots(): Record<string, Record<string, Saved>> {
     const here = new Set(this.list().images.map((i) => i.id));
     return Object.fromEntries(Object.entries(this.known().saved).map(([root, bots]) => [root, Object.fromEntries(Object.entries(bots).filter(([, s]) => here.has(s.id)))]));
+  }
+  /** Among these bots, those without an image here: removed on purpose, or that could not be made. One from someone else counts as theirs. */
+  missing(universe: Universe, bots: string[]): string[] {
+    const { saved, shareIds } = this.known(), { identified } = this.list(), world = shareId(universe) || shareIds[universe.root];
+    return bots.filter((bot) => {
+      const last = saved[universe.root]?.[bot];
+      return !identified.some((i) => last ? i.id === last.id || i.path === last.file : i.key === `${world}/${bot}`);
+    });
   }
   savedAs(universe: Universe, bot: string): Saved | undefined { return this.known().saved[universe.root]?.[bot]; }
 

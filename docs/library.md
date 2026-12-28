@@ -16,7 +16,7 @@ The image of a bot can hold everything: the character, its lorebook, and the wor
 
 SillyTavern reads this file as usual. Lore Builder also finds the world in it, with its tree.
 
-The drafts and the cards that are off stay out, unless you tick the box that includes them. Your other bots and your [private notes](reference.md#private-notes) are never in the file. Everything else can be read by anyone who gets it.
+The drafts and the cards that are off stay out, unless you tick the box that includes them, under **More options**. Your other bots and your [private notes](reference.md#private-notes) are never in the file. Everything else can be read by anyone who gets it.
 
 > **Send the original file.** Many sites and chat apps remake the images, which removes what is hidden inside. When in doubt, zip it.
 
@@ -40,13 +40,14 @@ The character of someone else, made without Lore Builder, works too. Its loreboo
 
 - **Your bots go there when you save them.** The new version takes the place of the former one. When you change the cards of the world, the images follow the next time you open the library.
 - **The name of a file** is the one of the world, then the one of the bot: `Saltmere - Odile Marsh.png`. The bots of a world are then together in the folder too. If you rename one of them, the file follows. In version 0.5, the bot came first: opening **My library…** renames these files.
-- **The bots that you already have** get there when you open **My library…**, if their world is in **Recent worlds**. To put one there yourself, open it in the **Bots** tab, and click **Save to library**.
+- **The bots that you already have** get there when you open **My library…**, if their world is in **Recent worlds**. Those that are not there are named at the bottom of the page: click **Add** to put one there.
 - **My library…** shows your bots first, then the images from others, then those that are only on git, if you use it. In each part, the images are grouped by world. If two images have the same bot and the same world, each says in which folder its world is: you probably have two copies of that world.
 - **Add an image that someone sent you**: open **My library…**, in the **Library** menu, and drop the PNG on the page. You can also put it in the folder yourself.
 - **Move the mouse over an image** for its world, the start of its scenario, and when it was last updated. On a phone, tap **i**.
-- **See what is inside** an image, or import it: click it.
-- **Send one to a friend**: click **Open the folder**, and take the file.
-- **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder. Saving the bot does not bring it back, but **Save to library** does.
+- **Click one of your bots** to open it, or to export it. Under **More options**, you can also keep the drafts and the cards that are off in its image, or import a copy of it.
+- **Click an image from someone else** to see what is inside, and import it.
+- **Send one to a friend**: click it, then **Export bot…**. You can also click **Open the folder**, and take the file.
+- **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder. Saving the bot does not bring it back, but **Add**, at the bottom of the page, does. In version 0.6 and earlier, it is **Save to library**, on the bot.
 
 ![My library: a grid of images, one showing its world, scenario and date, and one bot without an image](images/library.png)
 

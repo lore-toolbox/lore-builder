@@ -65,7 +65,7 @@ test("a bot is saved to the library, then its new version takes its place", () =
   assert.deepEqual(folder.saveBot(u, imageOf(u)), { file: PATH, kind: "added" });
   assert.equal(folder.saveBot(u, imageOf(u)).kind, "same");
   const { id, updatedAt: _, ...image } = folder.list().images[0]!;
-  assert.deepEqual(image, { path: PATH, name: "Odile Marsh", creator: "", world: "Saltmere", cards: 13, hasTree: true, isOurs: true, scenario, demo: 1, tags: ["Mystery", "Slice of life", "Drama"], worldFolder: basename(u.root) });
+  assert.deepEqual(image, { path: PATH, name: "Odile Marsh", creator: "", world: "Saltmere", cards: 13, hasTree: true, isOurs: true, scenario, demo: 1, tags: ["Mystery", "Slice of life", "Drama"], worldFolder: basename(u.root), bot: { root: u.root, file: ODILE } });
   edit(u, "It smells of tar.");
   assert.equal(folder.saveBot(u, imageOf(u)).kind, "changed");
   assert.notEqual(folder.list().images[0]!.id, id);
@@ -451,7 +451,7 @@ test("the library gets the image of each bot made before it, and the worlds stay
     const server = createLoreServer(recent, { ...DEFAULTS }, { configFile: join(home, "config.yaml"), folder });
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     const url = `http://localhost:${(server.address() as AddressInfo).port}/api`;
-    return { files: async () => (await (await fetch(`${url}/library`)).json() as { images: { path: string }[] }).images.map((i) => i.path),
+    return { library: async () => (await fetch(`${url}/library`)).json() as Promise<any>, files: async () => (await (await fetch(`${url}/library`)).json() as { images: { path: string }[] }).images.map((i) => i.path),
       post: async (path: string, u: Universe, body: unknown) => (await fetch(`${url}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", "X-World": encodeURIComponent(u.root) }, body: JSON.stringify(body) })).json() as Promise<any>,
       stop: () => { server.close(); server.closeAllConnections(); } };
   };
@@ -472,6 +472,13 @@ test("the library gets the image of each bot made before it, and the worlds stay
     folder.emptyTrash();
     edit(other, "Gulls everywhere.");
     assert.deepEqual((await page.files()).sort(), files.slice(0, 2));
+    // The page tells it, and can put it back, as well as the one that could not be made. The one that a friend sent counts as there, and leads to no bot.
+    const shown = await page.library(), unmade = { root: broken.root, world: broken.name, bot: ODILE, name: "Odile Marsh" };
+    assert.deepEqual(shown.missing, [unmade, { root: other.root, world: "Other", bot: ODILE, name: "Odile Marsh" }]);
+    assert.match((await page.post("library/save", broken, { file: ODILE })).error, /./);
+    assert.equal(shown.images.find((i: { path: string }) => i.path === files[0]).bot, undefined);
+    await page.post("library/save", other, { file: ODILE });
+    assert.deepEqual([(await page.library()).missing, (await page.files()).sort()], [[unmade], files]);
   } finally { page.stop(); }
 });
 
