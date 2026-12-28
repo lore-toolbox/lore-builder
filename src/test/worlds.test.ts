@@ -9,9 +9,10 @@ import { build } from "../core/export.js";
 import { deleteWorld, eraseWorld, listDeleted, renewDemo, restoreWorld } from "../core/deleted.js";
 import { importJson } from "../core/import.js";
 import { lint } from "../core/lint.js";
+import { imagePath, listBots, ownCardOf } from "../core/bots.js";
 import { Universe } from "../core/universe.js";
 import { folderName } from "../core/names.js";
-import { createWorld, exampleChat, listFolder, openDemo, openWorld, RecentWorlds, saveSettings } from "../core/worlds.js";
+import { createWorld, DEMO, exampleChat, listFolder, openDemo, openWorld, RecentWorlds, saveSettings } from "../core/worlds.js";
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "lore-worlds-")); });
@@ -252,4 +253,10 @@ test("a copy of the demo from before it was marked as one gets its example chat"
   writeFileSync(u.file("locations/harbor.md"), `${readFileSync(u.file("locations/harbor.md"), "utf8")}\nMine.\n`);
   for (let i = 0; i < 2; i++) assert.deepEqual(openDemo(folder), { root, isOld: true, isEdited: true });
   assert.equal(exampleChat(u, chats)?.name, "Evening.jsonl");
+});
+
+test("each bot of the demo world has its image and its card", () => {
+  const demo = new Universe(DEMO), { bots, invalid } = listBots(demo);
+  assert.deepEqual([bots.map((b) => b.name), invalid], [["Bram Tillery", "Ines Corran", "Odile Marsh"], []]);
+  for (const { file } of bots) assert.ok(readFileSync(imagePath(demo, file)).length < 500_000 && ownCardOf(demo, file), file);
 });

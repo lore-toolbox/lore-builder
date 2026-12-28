@@ -13,7 +13,7 @@ import { LibraryFolder } from "../core/library-folder.js";
 import { createLoreServer } from "../server.js";
 
 const dir = mkdtempSync(join(tmpdir(), "lore-server-"));
-cpSync(fileURLToPath(new URL("../../demo", import.meta.url)), dir, { recursive: true });
+cpSync(fileURLToPath(new URL("../../demo", import.meta.url)), dir, { recursive: true, filter: (f) => !/(bram-tillery|ines-corran)\.(yaml|png)$/.test(f) }); // one bot is enough here
 const universe = new Universe(dir), server = createLoreServer(new RecentWorlds(join(dir, "recent.json")), undefined, { configFile: join(dir, "config.yaml"), folder: new LibraryFolder(join(dir, "Library of tests"), join(dir, "tests")) });
 const world = { "X-World": encodeURIComponent(dir) };
 let base = "";

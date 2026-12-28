@@ -193,7 +193,7 @@ test("a world comes from the archive of a public repo", async () => {
   mkdirSync(u.file("items"), { recursive: true });
   writeFileSync(u.file(long), "---\nname: Long\n---\nText");
   await publish(p, u, repo, { drafts: false });
-  const archive = (name = "x") => execFileSync("git", ["-C", repo, "archive", "--format=tar.gz", `--prefix=${name}/`, "main"]);
+  const archive = (name = "x") => execFileSync("git", ["-C", repo, "archive", "--format=tar.gz", `--prefix=${name}/`, "main"], { maxBuffer: 1e8 });
   const server = createServer((req, res) => { if (req.url === "/a/b/tar.gz/HEAD") res.end(archive()); else { res.statusCode = 404; res.end(); } });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`, into = join(dir, "got");

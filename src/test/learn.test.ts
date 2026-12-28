@@ -33,7 +33,7 @@ after(() => { provider.close(); provider.closeAllConnections(); rmSync(dir, { re
 let count = 0;
 function fresh() {
   const root = join(dir, `world-${++count}`);
-  cpSync(demo, root, { recursive: true });
+  cpSync(demo, root, { recursive: true, filter: (f) => !/(bram-tillery|ines-corran)\.(yaml|png)$/.test(f) }); // one bot is enough here
   answers = []; got = [];
   return { universe: new Universe(root), store: new LearnStore(join(dir, `learned-${count}`)) };
 }
@@ -366,7 +366,7 @@ test("only the demo world offers its example chat", () => {
 test("the example chat of the demo world can be read", () => {
   const demoWorld = new Universe(demo), { name, path } = exampleChat(demoWorld)!, read = readChat(readFileSync(path, "utf8"), name)!;
   const view = lookAtChat(demoWorld, new LearnStore(join(dir, "learned-demo")), settings, { chat: read });
-  assert.deepEqual([view.you, view.others, view.bots], [["Robin"], ["Odile Marsh", "Bram Tillery"], ["Odile Marsh"]]);
+  assert.deepEqual([view.you, view.others, view.bots], [["Robin"], ["Odile Marsh", "Bram Tillery"], ["Bram Tillery", "Odile Marsh"]]);
   assert.ok(view.messages > 40 && view.parts.length >= 1);
 });
 

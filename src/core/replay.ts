@@ -50,8 +50,10 @@ export function replay(universe: Universe, request: ReplayRequest): ReplayView {
   const { messages } = request;
   if (!Array.isArray(messages) || !messages.length || messages.length > MAX_MESSAGES || messages.some((m) => typeof m?.text !== "string" || typeof m.name !== "string")) throw new LoreError("Invalid messages.");
   const depth = numberIn(request.depth) ?? 2, budget = numberIn(request.budget) || Infinity;
-  const { cards } = universe.load(), { bots } = listBots(universe), speakers = new Set(messages.filter((m) => !m.isUser).map((m) => m.name.trim().toLowerCase()));
-  const bot = bots.find((b) => (request.bot === undefined ? speakers.has(b.name.trim().toLowerCase()) : b.file === request.bot)), own = bot && ownCardOf(universe, bot.file);
+  const { cards } = universe.load(), { bots } = listBots(universe);
+  const said = (name: string) => messages.filter((m) => !m.isUser && m.name.trim().toLowerCase() === name.trim().toLowerCase()).length;
+  const main = bots.map((b) => ({ file: b.file, count: said(b.name) })).filter((b) => b.count).sort((a, b) => b.count - a.count)[0]; // the one who speaks the most
+  const bot = bots.find((b) => b.file === (request.bot === undefined ? main?.file : request.bot)), own = bot && ownCardOf(universe, bot.file);
   const positions = new Map(ordered(cards).map((c, i) => [c, Number(c.meta.insertion_order ?? (i + 1) * 100)]));
   // The end of the prompt is served first when there is a budget.
   const entries = [...positions.keys()].filter((c) => c.rel !== own && isOn(c, cards) && c.meta.probability !== 0).sort((a, b) => positions.get(b)! - positions.get(a)!);

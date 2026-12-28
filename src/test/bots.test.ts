@@ -20,7 +20,7 @@ import { hash, Universe } from "../core/universe.js";
 let dir: string, u: Universe;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "lore-bots-"));
-  cpSync(fileURLToPath(new URL("../../demo", import.meta.url)), dir, { recursive: true });
+  cpSync(fileURLToPath(new URL("../../demo", import.meta.url)), dir, { recursive: true, filter: (f) => !/(bram-tillery|ines-corran)\.(yaml|png)$/.test(f) }); // one bot is enough here
   rmSync(join(dir, "bots", "odile-marsh.png")); // the tests add their own image
   u = new Universe(dir);
 });

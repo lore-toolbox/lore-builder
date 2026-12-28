@@ -29,7 +29,7 @@ after(() => { provider.close(); provider.closeAllConnections(); rmSync(dir, { re
 let count = 0;
 function fresh(cards: [name: string, text: string, meta?: object][] = []) {
   const root = join(dir, `world-${++count}`);
-  cpSync(demo, root, { recursive: true });
+  cpSync(demo, root, { recursive: true, filter: (f) => !/(bram-tillery|ines-corran)\.(yaml|png)$/.test(f) }); // one bot is enough here
   const universe = new Universe(root), store = new LearnStore(join(dir, `learned-${count}`));
   cards.forEach(([name, text, meta], i) => universe.save(new Card(`lore/card-${i}.md`, { name, keys: [name], ...meta }, text)));
   got = []; answer = "<none/>";

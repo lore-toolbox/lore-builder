@@ -39,7 +39,7 @@ const isAround = (path: string) => path === "library.json" || path.startsWith("t
 const computer = () => new Publisher(join(dir, `home-${++made}`), async () => "private");
 function newWorld() {
   const u = new Universe(join(dir, `world-${++made}`));
-  cpSync(DEMO, u.root, { recursive: true });
+  cpSync(DEMO, u.root, { recursive: true, filter: (f) => !/(bram-tillery|ines-corran)\.(yaml|png)$/.test(f) }); // one bot is enough here
   setBotImage(u, ODILE, PIXEL);
   return u;
 }
