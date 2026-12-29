@@ -16,7 +16,7 @@ Someone gave you the address of a world on GitHub, such as `https://github.com/n
 
 ![The window to get a world from a link](images/get-world.png)
 
-You get your own copy, in a new folder. You need no account. To try it, use the address of Lore Builder itself, `https://github.com/vmorsiani/lore-builder`: it contains the demo world.
+You get your own copy, in a new folder. You need no account. To try it, use the address of Lore Builder itself, `https://github.com/lore-toolbox/lore-builder`: it contains the demo world.
 
 Your copy does not follow its author. To get their changes, get the world again: it goes to another folder, and yours is not touched.
 

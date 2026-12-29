@@ -25,7 +25,7 @@
 - A page that presents a world: HTML, Markdown, one file, or the README on git (0.6).
 - The library on git: a folder and a page for each image, and a gallery at the root (0.6).
 - The libraries of other people: browse their small pictures, download what you like, and get the new versions (0.6).
-- An official library, https://github.com/vmorsiani/lore-builder-library, which can bring a newer demo world without a new version of the tool (0.6).
+- An official library, https://github.com/lore-toolbox/lore-builder-library, which can bring a newer demo world without a new version of the tool (0.6).
 - Private notes on a card, which never go out (0.7).
 - Import of notes from Obsidian, or any folder of Markdown files (0.7).
 - Links between cards, with a few words on what ties them, and a map of the world (0.7).
@@ -34,7 +34,7 @@
 - A second demo world, Brackenhold, and an online demo with both (0.7).
 - Levels in a story, as an experiment that is off at first (0.7).
 - A settings page, with everything in `~/.lore-builder`.
-- A user guide, at https://vmorsiani.github.io/lore-builder/.
+- A user guide, at https://lore-toolbox.github.io/lore-builder/.
 
 ## Next
 - Choose card by card when a world changed both here and in its git repo.

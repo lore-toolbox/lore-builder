@@ -13,7 +13,7 @@
   <a class="skip" href="#content">Skip to the text</a>
   <header>
     <a class="name" href="{{ '/' | relative_url }}">{{ site.title }}</a>
-    <a class="download" href="https://github.com/vmorsiani/lore-builder/releases/latest">Download</a>
+    <a class="download" href="https://github.com/lore-toolbox/lore-builder/releases/latest">Download</a>
   </header>
   <div class="page">
     <nav aria-label="Guide">
@@ -32,7 +32,7 @@
       {{ content }}
       {% for item in site.menu %}{% if item.url == page.url %}{% assign next = site.menu[forloop.index] %}{% if next %}<p class="next">Next: <a href="{{ next.url | relative_url }}">{{ next.title }}</a></p>{% endif %}{% endif %}{% endfor %}
       <footer>
-        <p>Something is unclear or wrong? <a href="https://github.com/vmorsiani/lore-builder/issues">Tell us</a>. Lore Builder is a free, unofficial tool, not affiliated with JanitorAI or SillyTavern.</p>
+        <p>Something is unclear or wrong? <a href="https://github.com/lore-toolbox/lore-builder/issues">Tell us</a>. Lore Builder is a free, unofficial tool, not affiliated with JanitorAI or SillyTavern.</p>
       </footer>
     </main>
   </div>

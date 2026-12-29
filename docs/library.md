@@ -9,7 +9,7 @@ menus: true
 
 The image of a bot can hold everything: the character, its lorebook, and the world with its tree. One PNG is then all you need to keep a world or to give it to someone.
 
-To see some, look at the [official library](https://github.com/vmorsiani/lore-builder-library): the bots of the demo worlds, ready to download.
+To see some, look at the [official library](https://github.com/lore-toolbox/lore-builder-library): the bots of the demo worlds, ready to download.
 
 ## Make one
 
@@ -131,7 +131,7 @@ Update Lore Builder on all your computers. If one of them still publishes with a
 
 ## Open the library of someone
 
-*From version 0.6.* **My library…** can show the libraries of other people too. The [official one](https://github.com/vmorsiani/lore-builder-library), with the demo worlds, is already in the list.
+*From version 0.6.* **My library…** can show the libraries of other people too. The [official one](https://github.com/lore-toolbox/lore-builder-library), with the demo worlds, is already in the list.
 
 1. In **My library…**, click **Add a library…**, and paste its address on GitHub. You need no account.
 2. Look around. Only small pictures are downloaded, so a large library opens fast too.
