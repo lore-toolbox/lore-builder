@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { crc32, deflateRawSync } from "node:zlib";
 import { listBackups } from "../core/backup.js";
 import { build } from "../core/export.js";
 import { lint } from "../core/lint.js";
@@ -14,6 +13,7 @@ import { readNotes } from "../core/notes.js";
 import { Universe } from "../core/universe.js";
 import { createWorld } from "../core/worlds.js";
 import { readZip } from "../core/zip.js";
+import { zipOf } from "./zip-of.js";
 
 const DEMO = fileURLToPath(new URL("../../demo", import.meta.url)), dir = mkdtempSync(join(tmpdir(), "lore-vault-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -108,28 +108,6 @@ test("a card that is there does not change, and can get new ones inside", () => 
   assert.equal(u.read("characters/odile-marsh.md"), before);
   assert.equal(u.loadAll().filter((c) => c.name === "Odile Marsh").length, 2);
 });
-
-/** A zip with these files, as most programs write them. */
-function zipOf(files: [path: string, text: string][], flags = 0x800): Blob {
-  const parts: Buffer[] = [], list: Buffer[] = [];
-  let at = 0;
-  files.forEach(([path, text], i) => {
-    const name = Buffer.from(path), raw = Buffer.from(text), isPacked = i % 2 === 0, data = isPacked ? deflateRawSync(raw) : raw;
-    const common = Buffer.alloc(26);
-    [[20, 0], [flags, 2], [isPacked ? 8 : 0, 4]].forEach(([v, o]) => common.writeUInt16LE(v!, o!));
-    [[crc32(raw), 10], [data.length, 14], [raw.length, 18]].forEach(([v, o]) => common.writeUInt32LE(v!, o!));
-    common.writeUInt16LE(name.length, 22);
-    const head = Buffer.concat([Buffer.from("PK\x03\x04", "latin1"), common, name, data]), end = Buffer.alloc(14);
-    end.writeUInt32LE(at, 10);
-    list.push(Buffer.concat([Buffer.from("PK\x01\x02\x14\x00", "latin1"), common, end, name]));
-    parts.push(head);
-    at += head.length;
-  });
-  const all = Buffer.concat(list), end = Buffer.alloc(22);
-  end.write("PK\x05\x06", "latin1");
-  end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(all.length, 12); end.writeUInt32LE(at, 16);
-  return new Blob([Buffer.concat([...parts, all, end])]);
-}
 
 test("only the notes of a zip are read, and a wrong one says so", async () => {
   const isMd = (p: string) => p.endsWith(".md"), files: [string, string][] = [["Vault/Été.md", "Chaud. ".repeat(500)], ["Vault/b.md", "Plain"], ["Vault/map.png", "x"], ["Vault/c.md", ""]];

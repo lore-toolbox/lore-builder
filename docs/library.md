@@ -34,7 +34,11 @@ The drafts and the cards that are off stay out, unless you tick the box that inc
 - **A new world** gets its own folder.
 - **A world you already have** is recognized, also under another name. Only the bot is added to it, so that two images of the same world do not make two worlds. It tells you if some cards differ.
 
-The character of someone else, made without Lore Builder, works too. Its lorebook has no tree, so its cards arrive in the inbox: drag each one to its section. A JSON file of a character works the same way. For a lorebook alone, see [Bring a lorebook here](sillytavern.md#bring-a-lorebook-here).
+The character of someone else, made without Lore Builder, works too. Its lorebook has no tree, so its cards arrive in the inbox: drag each one to its section. A JSON file of a character works the same way.
+
+A `.charx` file works too (*from version 0.8*): some sites, such as [Illarin](https://illarin.com), give their characters this way. If Lore Builder made the character, its world comes back with its tree. The other pictures of the file, such as expressions, are left out.
+
+For a lorebook alone, see [Bring a lorebook here](sillytavern.md#bring-a-lorebook-here).
 
 ## Keep a library
 

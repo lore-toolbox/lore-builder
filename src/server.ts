@@ -68,6 +68,7 @@ const STATIC: Record<string, [file: string, type: string]> = {
   "/core/names.js": [join(LIB, "core", "names.js"), "text/javascript"],
   "/core/page-format.js": [join(LIB, "core", "page-format.js"), "text/javascript"],
   "/core/zip.js": [join(LIB, "core", "zip.js"), "text/javascript"],
+  "/core/charx.js": [join(LIB, "core", "charx.js"), "text/javascript"],
   "/core/chat.js": [join(LIB, "core", "chat.js"), "text/javascript"],
   "/core/world-info-format.js": [join(LIB, "core", "world-info-format.js"), "text/javascript"],
 };
@@ -165,7 +166,7 @@ function libraryFileOf(universe: Universe, file: string, withOff: boolean, given
   return { bot: file, name: png.fileName, image: Buffer.from(png.data, "base64") };
 }
 
-const characterOf = ({ data }: { data?: unknown }) => readCharacter(Buffer.from(typeof data === "string" ? data : "", "base64"));
+const characterOf = ({ data, image }: { data?: unknown; image?: unknown }) => readCharacter(Buffer.from(typeof data === "string" ? data : "", "base64"), typeof image === "string" && image ? Buffer.from(image, "base64") : undefined);
 
 /** Refuses a request, with a message a person can read in the browser. */
 function refuse(req: IncomingMessage, res: ServerResponse, message: string) {

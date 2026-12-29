@@ -35,6 +35,7 @@ import type { Trashed } from "../core/trash.js";
 import { ancestorsOf, DRAFTS, folderOf, INBOX, insideOf, isCardPath, isInside, parentOf, placeOf, topOf, WORLD_CARD } from "../core/tree.js";
 import type { NoteFile, NoteItem, NotesRequest, NotesView } from "../core/markdown-notes.js";
 import type { WorldInfoView } from "../core/world-info.js";
+import { isCharx, readCharx } from "../core/charx.js";
 import { readZip } from "../core/zip.js";
 import { entriesOf } from "../core/world-info-format.js";
 import type { DemoCopy, FolderList, Opened, WorldInfo } from "../core/worlds.js";
@@ -1387,10 +1388,10 @@ const imageUrl = (bot: Bot) => `api/bot/image?${new URLSearchParams({ world: sta
 const MAX_WIDTH = 1024, MAX_HEIGHT = 1536;
 
 /** Any image the browser can read, as a PNG in base64. */
-async function toPng(file: File): Promise<string> {
+async function toPng(file: Blob): Promise<string> {
   let image: ImageBitmap;
   try { image = await createImageBitmap(file); }
-  catch { throw new Error(`${file.name} is not an image that can be read. Use a PNG, a JPEG or a WebP.`); }
+  catch { throw new Error(`${file instanceof File ? file.name : "This"} is not an image that can be read. Use a PNG, a JPEG or a WebP.`); }
   const scale = Math.min(1, MAX_WIDTH / image.width, MAX_HEIGHT / image.height);
   const canvas = h("canvas", { width: Math.round(image.width * scale), height: Math.round(image.height * scale) }), context = canvas.getContext("2d")!;
   context.imageSmoothingQuality = "high";
@@ -2713,7 +2714,7 @@ const MAX_FILE = 14_000_000;
 
 /** Asks the browser for the file of a character, or of a lorebook. */
 function pickCharacter() {
-  const input = h("input", { type: "file", accept: ".png,.json,image/png,application/json", hidden: true });
+  const input = h("input", { type: "file", accept: ".png,.json,.charx,image/png,application/json", hidden: true });
   input.onchange = () => void attempt(async () => { const file = input.files?.[0]; input.value = ""; if (file) await importCharacter(file); });
   return input;
 }
@@ -2721,7 +2722,7 @@ function pickCharacter() {
 async function importImage() {
   const input = pickCharacter();
   await ask("Import from an image", "Close",
-    h("p", {}, "Choose the PNG of a character: one that Lore Builder or SillyTavern exported, or that you got from someone. A lorebook of SillyTavern (World Info, a JSON file) works too. Nothing is added before you see what is inside."),
+    h("p", {}, "Choose the PNG of a character: one that Lore Builder or SillyTavern exported, or that you got from someone. A .charx file works too, and so does a lorebook of SillyTavern (World Info, a JSON file). Nothing is added before you see what is inside."),
     h("p", { className: "hint" }, "You can also drop the file anywhere on this page. It must be the original file: many sites and chat apps remove what is hidden in an image."),
     input, h("div", {}, h("button", { type: "button", onclick: () => input.click() }, "Choose a file…")));
 }
@@ -2860,25 +2861,37 @@ async function importNotes(files?: File[]) {
   });
 }
 
+/** What the server needs of a .charx: its card, and its main picture as a PNG. */
+async function openCharx(file: File) {
+  const { card, image, left } = await readCharx(file), data = await base64Of(card);
+  if (!image) return { data, left };
+  // A PNG stays as it is, so that a copy of a bot is known to be the same.
+  const isPng = (await image.slice(0, 4).text()).endsWith("PNG");
+  let png = "";
+  try { png = isPng && image.size < 6_000_000 ? await base64Of(image) : await toPng(image); } catch { /* the character is worth more than its picture */ }
+  return { data, left, ...(png && { image: png }) };
+}
+
 /** Shows what is inside the file of a character, then asks where it goes. False if the user cancels. */
 async function importCharacter(file: Blob, mine: BotAt[] = []): Promise<boolean> {
   let isDone = false;
-  if (file.size > MAX_FILE) throw new Error("This file is too large, the limit is 14 MB.");
+  const charx = file instanceof File && isCharx(file.name) ? await openCharx(file) : undefined;
+  if ((charx ? charx.data.length + (charx.image?.length ?? 0) : file.size) > MAX_FILE) throw new Error("This file is too large, the limit is 14 MB.");
   if (file.type === "application/json" || (file instanceof File && /\.json$/i.test(file.name))) {
     let json: unknown;
     try { json = JSON.parse((await file.text()).replace(/^\uFEFF/, "")); } catch { /* the error comes below */ }
     if (entriesOf(json)) return importWorldInfo(json, file instanceof File ? file.name : "");
   }
-  const data = await base64Of(file), found = await api<CharacterView & { copies: KnownCopy[] }>("character/look", { data });
+  const data = charx?.data ?? await base64Of(file), sent = { data, ...(charx?.image && { image: charx.image }) }, found = await api<CharacterView & { copies: KnownCopy[] }>("character/look", sent);
   const { name, world, cards, copies } = found, off = cards.filter((c) => c.isOff).length, many = countOf(cards.length, "card");
-  const isImage = file.type === "image/png" || data.startsWith("iVBOR");
+  const image = charx ? charx.image : file.type === "image/png" || data.startsWith("iVBOR") ? data : undefined;
 
   const flat = h("input", { type: "checkbox" }), lore = h("input", { type: "checkbox" });
   const place = (label: string, note: string, go: () => Promise<void>) => {
     const radio = h("input", { type: "radio", name: "place", required: true });
     return { radio, go, element: h("label", { className: "place" }, radio, h("span", {}, label, h("small", {}, note))) };
   };
-  const addTo = (root: string, withLore: boolean) => api<Added>("character/add", { data, lore: withLore, flat: flat.checked }, undefined, root);
+  const addTo = (root: string, withLore: boolean) => api<Added>("character/add", { ...sent, lore: withLore, flat: flat.checked }, undefined, root);
   const here = copies.find((c) => c.root === state.root), differ = (c: KnownCopy) =>
     `The same world as in this file${c.differences ? `, but ${countOf(c.differences, "card")} of the file ${c.differences === 1 ? "is" : "are"} missing or different there, and will stay so` : ", with the same cards"}. Only the bot is added.${c.hasBot ? " There is already a bot of this name: it is kept, next to this one." : ""}`;
   const places = [
@@ -2893,7 +2906,7 @@ async function importCharacter(file: Blob, mine: BotAt[] = []): Promise<boolean>
     })]),
     ...copies.filter((c) => c !== here).map((c) => place(`${c.name}, already on this computer`, `${differ(c)} ${c.root}`, async () => { await addTo(c.root, false); openInPage(c.root); })),
     place(`A new world${world ? `, ${world}` : ""}`, copies.length ? "Another copy of it, in its own folder." : cards.length ? `With the bot and ${many}.` : "With only the bot in it.",
-      async () => openInPage((await api<{ root: string }>("character/world", { data, flat: flat.checked })).root)),
+      async () => openInPage((await api<{ root: string }>("character/world", { ...sent, flat: flat.checked })).root)),
   ];
   (copies.length ? places[here || !worldOpen() ? 0 : 1]! : places.at(-1)!).radio.checked = true;
   const loreOption = worldOpen() && !here && cards.length > 0 && h("label", { className: "checkbox" }, lore, `Also add its ${many} to ${state.name}`);
@@ -2906,12 +2919,13 @@ async function importCharacter(file: Blob, mine: BotAt[] = []): Promise<boolean>
     mine.length > 0 && h("div", { className: "banner known" }, h("p", {}, "You already have this bot. What you change there makes your own version, next to this image."),
       ...mine.map((bot) => h("button", { type: "button", title: bot.root, onclick: () => { dismiss(); void attempt(() => openBotOf(bot)); } }, mine.length === 1 ? "Open your copy" : `Open the one in ${bot.root.split(/[\\/]/).at(-1)}`))),
     h("div", { className: "found" },
-      isImage && h("img", { src: `data:image/png;base64,${data}`, alt: `Image of ${name}` }),
+      image && h("img", { src: `data:image/png;base64,${image}`, alt: `Image of ${name}` }),
       h("div", {},
         found.creator && h("p", { className: "hint" }, `By ${found.creator}`),
         h("p", { className: "excerpt" }, found.description || "This character has no description."),
         h("p", {}, world ? `Inside: the world ${world}, with ${many} in their tree${off ? `, ${off} of them off or drafts` : ""}.`
           : cards.length ? `Inside: a lorebook of ${many}, without a tree. They arrive in the inbox, to be sorted.` : "There is no lorebook inside."))),
+    charx !== undefined && charx.left > 0 && h("p", { className: "hint" }, `The other pictures of this file (${charx.left}) stay out: a bot has one image here.`),
     found.problem && h("p", { className: "form-error" }, `${found.problem} Its flat lorebook can still be used.`),
     cards.length > 0 && h("details", {}, h("summary", {}, `See the ${many}`), messageList(cards.map((c) => c.name + (c.isOff ? " (off)" : "")))),
     found.persona && h("details", {}, h("summary", {}, "Recommended persona"), h("pre", {}, found.persona)),
@@ -3191,7 +3205,7 @@ function chooseImport() {
   const image = pickCharacter();
   return chooseWay("Import", "Where does it come from? You see what is inside before anything is added.", [
     { label: "A link", note: "A world, or a library of images, that someone published on GitHub.", go: getWorld },
-    { label: "An image", note: "The PNG of a character, often with its world inside. It must be the original file.", go: () => image.click() },
+    { label: "An image", note: "The PNG or the .charx of a character, often with its world inside. It must be the original file.", go: () => image.click() },
     { label: "A lorebook of SillyTavern", note: "The JSON file of a World Info.", go: () => image.click() },
     { label: "A lorebook of JanitorAI", note: "Its JSON. You first give a name to the new world.", go: () => newWorld("janitor") },
     { label: "Notes", note: "A vault of Obsidian, or any Markdown files. You first give a name to the new world.", go: () => newWorld("notes") },
@@ -4745,7 +4759,8 @@ document.addEventListener("drop", (e) => {
   if (!dropped) return;
   if (e.dataTransfer!.items[0]?.webkitGetAsEntry()?.isDirectory || (!worldOpen() && /\.(md|zip)$/i.test(dropped.name))) return toast(worldOpen() ? "To import a folder of notes, open the menu of the world, then Import notes…" : "To import notes, first open a world, or create one.");
   if (libraryOpen && !document.body.classList.contains("in-settings") && /\.png$/i.test(dropped.name)) return void attempt(() => addToLibrary([...e.dataTransfer!.files].filter((f) => /\.png$/i.test(f.name))));
-  if (isForm && file && tab === "bots" && !trashOpen) void attempt(() => setImage(file, dropped));
+  if (isCharx(dropped.name)) void attempt(async () => { await importCharacter(dropped); });
+  else if (isForm && file && tab === "bots" && !trashOpen) void attempt(() => setImage(file, dropped));
   else if (/\.jsonl$/i.test(dropped.name)) void attempt(() => learnFromChat(dropped));
   else if (worldOpen() && !libraryOpen && /\.(md|zip)$/i.test(dropped.name)) { const files = [...e.dataTransfer!.files]; void attempt(() => importNotes(files)); }
   else if (/\.(png|json)$/i.test(dropped.name)) void attempt(async () => { await importCharacter(dropped); });

@@ -51,14 +51,15 @@ const line = (v: unknown) => text(v).replace(/\s+/g, " ").trim();
 const words = (v: unknown) => (Array.isArray(v) ? v.map(line) : text(v).split(",").map(line)).filter(Boolean);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : isObject(v) ? Object.values(v) : []);
 
-export function readCharacter(file: Buffer): Character {
-  const image = isPng(file) ? file : undefined, json = image ? characterIn(image) : file.toString("utf8").replace(/^﻿/, "");
+/** `picture`: the image of a character whose file has none, as a PNG. */
+export function readCharacter(file: Buffer, picture?: Buffer): Character {
+  const image = isPng(file) ? file : picture && isPng(picture) ? picture : undefined, json = image === file ? characterIn(image) : file.toString("utf8").replace(/^﻿/, "");
   if (json === undefined) throw new LoreError("There is no character inside this image. It must be the original PNG: many sites and chat apps remove what is hidden in an image.");
   let raw: unknown;
   try { raw = JSON.parse(json); } catch { /* handled below */ }
   // The first version of the format has its fields at the top.
   const data = isObject(raw) ? (isObject(raw.data) ? raw.data : raw) : undefined, name = line(data?.name);
-  if (!data || !name) throw new LoreError(image ? "The character inside this image is damaged." : "This file is not a character. Choose a PNG or a JSON that has one.");
+  if (!data || !name) throw new LoreError(image === file ? "The character inside this image is damaged." : "This file is not a character. Choose a PNG or a JSON that has one.");
   const extensions = isObject(data.extensions) ? data.extensions : {}, note = isObject(extensions.depth_prompt) ? extensions.depth_prompt.prompt : "";
 
   let world: Character["world"], problem: string | undefined;
