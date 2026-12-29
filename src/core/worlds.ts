@@ -39,7 +39,7 @@ const layout = `# How the cards are stored, used by the tool
 layout: ${LAYOUT}
 `;
 
-function checkFolder(path: unknown): string {
+export function checkFolder(path: unknown): string {
   if (typeof path !== "string" || !isAbsolute(path.trim())) throw new LoreError("Give the full path of a folder.");
   return path.trim();
 }

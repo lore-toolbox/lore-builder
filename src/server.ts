@@ -29,6 +29,7 @@ import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } 
 import { acceptGone, idProblems } from "./core/ids.js";
 import { checkUp, conflictsNow, findConflicts, hideFinding, planConflicts, settleConflict } from "./core/checkup.js";
 import { keepShareId, type NewShareId, shareId } from "./core/shared-world.js";
+import { duplicateWorld } from "./core/duplicate.js";
 import { acceptProposal, exportLearning, forgetStory, LearnStore, lookAtChat, proposals, readPart, refuseProposal, resetLearning } from "./core/learn.js";
 import { lookAtTry, tryBot } from "./core/try-bot.js";
 import { addPicture, pageFile, picturePath, readPage, removePicture, savePage } from "./core/page.js";
@@ -492,6 +493,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/backup": (u) => ({ folder: backUp(u) }),
     "/api/backups": (u) => listBackups(u),
     "/api/backup/restore": (u, b) => ({ folder: restoreBackup(u, b.name) }),
+    "/api/world/duplicate": (u, b) => fresh(duplicateWorld(u, b.name, b.folder).root),
     "/api/world/delete": (u, b) => deleteWorld(u, b.name, recent),
     "/api/settings": (u, b) => { saveSettings(u, b); return {}; },
   };

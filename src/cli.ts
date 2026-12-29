@@ -1,16 +1,20 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { LoreError } from "./core/card.js";
 import { loadConfig } from "./core/config.js";
+import { duplicateWorld } from "./core/duplicate.js";
 import { build } from "./core/export.js";
 import { idProblems } from "./core/ids.js";
 import { importJson } from "./core/import.js";
 import { lint, showProblem } from "./core/lint.js";
+import { LearnStore } from "./core/learn.js";
+import { LibraryFolder } from "./core/library-folder.js";
 import { lostLinks } from "./core/follow-links.js";
 import { lostNotes } from "./core/notes.js";
+import { Publisher } from "./core/publish.js";
 import { gatherSettings, settingsFolder } from "./core/settings-folder.js";
 import { buildSillyTavern } from "./core/sillytavern.js";
 import { simulate } from "./core/sim.js";
@@ -29,6 +33,7 @@ const HELP = `lore - manage a JanitorAI lorebook as files
   lore build  <world> --for sillytavern [--chain]   cards -> dist/sillytavern/
   lore sim    <world> "a message" | -f txt          which entries trigger?
   lore import <world> export.json [--accept-ids] [--keep local|online] [--skip-trashed]
+  lore duplicate <world> <new folder> --name "New name"   a separate copy, to try things in it
 
 --chain lets the text of a card trigger other cards in SillyTavern.
 <world> is the folder that contains world.yaml. The editor can create one.`;
@@ -57,6 +62,7 @@ function main(): number {
       for: { type: "string", default: "janitorai" },
       chain: { type: "boolean", default: false },
       keep: { type: "string" },
+      name: { type: "string" },
       "skip-trashed": { type: "boolean", default: false },
       file: { type: "string", short: "f" },
       port: { type: "string" },
@@ -85,6 +91,16 @@ function main(): number {
       const port = values.port === undefined ? config.port : Number(values.port);
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new LoreError(`Invalid port: ${values.port}`);
       start(dir === undefined ? undefined : open(dir), config, port, !values["no-open"], { configFile, dev: values.dev, experimental: values.experimental });
+      return 0;
+    }
+    case "duplicate": {
+      if (!dir || !rest[0]) throw new LoreError('Give the folder of the world, that of the copy, and a name: lore duplicate <world> <new folder> --name "New name"');
+      const original = new Universe(dir); // not converted if it is an old one: it is only read
+      if (!original.exists()) throw new LoreError(`${original.root} is not a world: it has no world.yaml.`);
+      const { root } = duplicateWorld(original, values.name, resolve(rest[0]));
+      // It has nothing to do with a world that was in that folder before.
+      for (const known of [new Publisher(), new LibraryFolder(), new LearnStore()]) known.forget(root);
+      console.log(`${original.name} -> ${root}`);
       return 0;
     }
     case "check": {

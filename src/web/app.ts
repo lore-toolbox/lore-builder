@@ -2053,10 +2053,10 @@ function folderPicker(worlds: boolean, choose: (path: string) => void) {
   return { element: h("div", { className: "picker" }, here, list), show };
 }
 
-async function newWorld(first?: FirstImport) {
+/** The name of a new world, and its folder. The end of the path follows the name, until the user writes another one. */
+async function whereToMake(called = "") {
   const home = await api<Home>("home");
-  const name = h("input", { required: true, autofocus: true });
-  // The end of the path follows the name, until the user writes another one.
+  const name = h("input", { required: true, autofocus: true, value: called });
   let parent = home.defaultFolder, follows = true;
   const folder = h("input", { required: true });
   const suggest = () => {
@@ -2076,12 +2076,35 @@ async function newWorld(first?: FirstImport) {
     picker.element.hidden = !picker.element.hidden;
     if (!picker.element.hidden) await picker.show(folder.value);
   }) }, "Browse…");
-  await askUntilDone("Create new world", "Create", [
-    first && h("p", {}, first === "notes" ? "Your notes go in a world of their own. You choose them right after." : "Your lorebook goes in a world of its own. You bring its JSON right after."),
+  return { name, folder, fields: [
     field("World name", name),
     h("div", { className: "field" }, h("span", {}, "Target folder"), h("div", { className: "with-button" }, folder, browse)),
     picker.element,
+  ] };
+}
+
+async function newWorld(first?: FirstImport) {
+  const { name, folder, fields } = await whereToMake();
+  await askUntilDone("Create new world", "Create", [
+    first && h("p", {}, first === "notes" ? "Your notes go in a world of their own. You choose them right after." : "Your lorebook goes in a world of its own. You bring its JSON right after."),
+    ...fields,
   ], async () => openInPage((await api<{ root: string }>("world/create", { name: name.value, folder: folder.value })).root, first));
+}
+
+/** A second world to try things in, which nothing ties to this one. */
+async function duplicateWorld() {
+  if (!await settleUnsaved("Duplicate without them", "The copy is made from what is saved. These changes are not:")) return;
+  const { name, folder, fields } = await whereToMake(`${state.name} copy`);
+  await askUntilDone(`Duplicate ${state.name}`, "Duplicate", [
+    h("p", {}, "You get a separate world with the same cards, private notes, bots and page. Change anything there: this one stays as it is."),
+    ...fields,
+    h("p", { className: "hint" }, "The copy starts without a git repo, trash can or backups, and without the ids of JanitorAI: there, it is a new lorebook."),
+  ], async () => {
+    const { root } = await api<{ root: string }>("world/duplicate", { name: name.value, folder: folder.value });
+    drafts.clear(); // those that were not wanted
+    botDrafts.clear();
+    openInPage(root);
+  });
 }
 
 /** From the start screen. The copy is then a world like any other. */
@@ -3218,7 +3241,7 @@ function renderWorldMenu() {
   publish.classList.toggle("dimmed", !state.git.repo || !state.ai.canSetUp);
   const learn = menuItem("Learn from a chat…", () => learnFromChat());
   learn.classList.toggle("dimmed", !state.ai.ready);
-  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", () => worldCheckup()), menuItem("Map of the world…", worldMap), h("hr"),
+  $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", () => worldCheckup()), menuItem("Map of the world…", worldMap), menuItem("Duplicate this world…", duplicateWorld), h("hr"),
     menuItem("Import notes…", () => importNotes()), learn, h("hr"), menuItem("Page of the world…", worldPage), publish, h("hr"),
     ...submenu("Backup", menuItem("Save backup", backUpWorld), menuItem("Load backup…", restoreWorld)));
 }

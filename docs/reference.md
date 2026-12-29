@@ -156,6 +156,7 @@ The first worlds used to have areas (`areas/<name>/_index.md`) with places (`poi
 - In the export to SillyTavern, an option lets the text of a card trigger other cards. A card with a list can then bring everything in it.
 - In the export of a bot, under **More options**, **Leave out this bot's own card** is on by default when the world has a card about the same character: the description of the bot already says who they are. This lorebook is then named after the bot, so that SillyTavern does not replace the whole world with it.
 - With its lorebook, the file of a bot also has the files of the world, in `data.extensions.lore_builder` of the character. SillyTavern keeps them. They are found again by **Import from an image…**, which checks each of them. `share_id`, in `world.yaml`, recognizes the copies of a same world: it is written at the first of these exports. For a world that only has an image because the library was opened, it waits in `library.json`.
+- **A duplicate** of a world has its `world/`, `notes/`, `bots/`, `page/` and `world.yaml`. It has no `share_id`, so the library does not take its bots for new versions of the original ones, and its cards have no `id`, so JanitorAI takes it for a new lorebook. From the command line: `lore duplicate <world> <new folder> --name "New name"`. The original is only read.
 - **An event by chance** is a card of the type `event` with a `probability` under 100. How long it lasts and its pause are `sticky` and `cooldown` under `sillytavern`, in messages. `minMessages` is its first message, and `inclusionGroupRaw` its group. A pause of 100000 stands for "only once". In the export to SillyTavern, it goes at a depth of 4 in the chat, unless the card has a `position` under `sillytavern`.
 - **Tags** are `tags` in the file of a bot, as in a character card. The library shows those of its own list, whatever their capitals, spaces or hyphens. The others are kept and exported. In `library.json`, each image has its `tags`, if there are any.
 - **Language** is `language` in the file of a bot, and on each image in `library.json`: a code such as `fr`. A character file has no place for it, so there it is a tag with its English name, such as `French`. The first tag that names a language, in English or in that language, is taken as such when a file comes in.
@@ -217,6 +218,7 @@ The same tool, without the page. `<world>` is the folder that contains `world.ya
     npx lore build  <world> --for sillytavern     # cards -> dist/sillytavern/
     npx lore sim    <world> "a message"           # which entries trigger, and why
     npx lore import <world> export.json           # JanitorAI JSON -> cards
+    npx lore duplicate <world> <new folder> --name "New name"   # a separate copy, to try things in it
 
 ## Limits
 
