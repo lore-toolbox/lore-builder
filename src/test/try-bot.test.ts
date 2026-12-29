@@ -47,7 +47,7 @@ test("the prompt is built in the order of SillyTavern", async () => {
   const result = await tryBot(universe, settings, { file, messages: said("G", "one", "two", "kelp, tar and rope"), you: "Nell", persona: "{{user}} paints." });
   assert.equal(result.text, "\"No.\"");
   const [messages] = got as [Message[]], start = messages[0]!.content;
-  const order = ["MINE. Write Odile Marsh's next reply in a fictional chat between Odile Marsh and Nell.", "BEFORE", "Nell paints.", "Odile Marsh is Odile Marsh, 61", "Dry-humored, stubborn", "Nell missed the last ferry", "AFTER", "[Example Chat]\nNell: Do you", "[Start a new Chat]"].map((t) => start.indexOf(t));
+  const order = ["MINE. Write Odile Marsh's next reply in a fictional chat between Odile Marsh and Nell.", "BEFORE", "Nell paints.", "Odile Marsh, 61, is the keeper", "Dry-humored, stubborn", "Nell missed the last ferry", "AFTER", "[Example Chat]\nNell: Do you", "[Start a new Chat]"].map((t) => start.indexOf(t));
   assert.ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1]!)), String(order));
   assert.deepEqual(messages.slice(1).map((m) => [m.role, m.content]), [["system", "NOTE"], ["assistant", "G"], ["user", "one"], ["assistant", "two"], ["system", "DEPTH for Nell"], ["user", "kelp, tar and rope"], ["system", "LAST"]]);
   assert.ok(!JSON.stringify(messages).includes("{{"));
