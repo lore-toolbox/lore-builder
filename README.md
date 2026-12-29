@@ -2,7 +2,7 @@
 
 Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [SillyTavern](https://github.com/SillyTavern/SillyTavern), in a page that runs on your own computer. Free and unofficial, not affiliated with either.
 
-**[Try it in your browser](https://lore-toolbox.github.io/lore-builder/demo/)** · **[Read the guide](https://lore-toolbox.github.io/lore-builder/)** · **[See the library](https://github.com/lore-toolbox/lore-builder-library)** · **[Download](https://github.com/lore-toolbox/lore-builder/releases/latest)** for Windows, Mac or Linux
+**[Try it in your browser](https://lore-toolbox.github.io/lore-builder/demo/)** · **[Read the guide](https://lore-toolbox.github.io/lore-builder/)** · **[See the library](https://github.com/lore-toolbox/lore-library)** · **[Download](https://github.com/lore-toolbox/lore-builder/releases/latest)** for Windows, Mac or Linux
 
 ![The editor: the tree of cards on the left, the open card in the middle, the simulator and the checks on the right](docs/images/tree.png)
 
@@ -21,7 +21,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
   - **Try a bot** in a short chat, and see which cards each message brings.
   - **Draft a card** from your idea.
 - **A library of images**: each bot is a PNG that holds its whole world, to keep or to send to a friend. On git, it becomes a gallery that anyone can browse.
-- **The libraries of others**, such as the [official one](https://github.com/lore-toolbox/lore-builder-library): browse them, download what you like to yours, and get the new versions.
+- **The libraries of others**, such as the [official one](https://github.com/lore-toolbox/lore-library): browse them, download what you like to yours, and get the new versions.
 - **A page that presents your world**, with only what you choose, to paste on a site or to put on git.
 - **Duplicate a world**, to try things in the copy.
 - **Get a world from a link**, or publish yours with git.

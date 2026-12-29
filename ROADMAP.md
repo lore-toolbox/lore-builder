@@ -25,7 +25,7 @@
 - A page that presents a world: HTML, Markdown, one file, or the README on git (0.6).
 - The library on git: a folder and a page for each image, and a gallery at the root (0.6).
 - The libraries of other people: browse their small pictures, download what you like, and get the new versions (0.6).
-- An official library, https://github.com/lore-toolbox/lore-builder-library, which can bring a newer demo world without a new version of the tool (0.6).
+- An official library, https://github.com/lore-toolbox/lore-library, which can bring a newer demo world without a new version of the tool (0.6).
 - Private notes on a card, which never go out (0.7).
 - Import of notes from Obsidian, or any folder of Markdown files (0.7).
 - Links between cards, with a few words on what ties them, and a map of the world (0.7).

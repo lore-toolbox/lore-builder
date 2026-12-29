@@ -83,10 +83,12 @@ test("a downloaded image keeps its origin, and its new version is only offered",
   assert.deepEqual(ana.matchLibrary(LINK, next.images).map((h) => h?.isOld), [false, false]);
   // An image that only moved there is not a new version, and the next one is found at its new place, also without the id of a world.
   // So is one that was downloaded when the official library was at another address.
-  const former = new LibraryFolder(join(dir, "former"), join(dir, "former-home"));
-  former.addFromLibrary({ link: "https://github.com/vmorsiani/lore-builder-library", path: next.images[0]!.path }, (await remote.image(next.id, next.images[0]!.path))!);
-  assert.deepEqual(former.matchLibrary(OFFICIAL.link, next.images)[0]?.isOld, false);
-  assert.equal(former.list().images[0]!.origin!.link, OFFICIAL.link);
+  for (const owner of ["vmorsiani", "lore-toolbox"]) {
+    const former = new LibraryFolder(join(dir, `former-${owner}`), join(dir, `former-${owner}-home`));
+    former.addFromLibrary({ link: `https://github.com/${owner}/lore-builder-library`, path: next.images[0]!.path }, (await remote.image(next.id, next.images[0]!.path))!);
+    assert.deepEqual(former.matchLibrary(OFFICIAL.link, next.images)[0]?.isOld, false);
+    assert.equal(former.list().images[0]!.origin!.link, OFFICIAL.link);
+  }
   const moved = next.images.map((i) => ({ ...i, path: `Sea/${i.path}`, key: "~x" }));
   assert.deepEqual(mine.matchLibrary(LINK, moved)[0], { file, isOld: false });
   assert.deepEqual(mine.matchLibrary(LINK, moved.map((i) => ({ ...i, content: `${i.content}1` })))[0], { file, isOld: true });

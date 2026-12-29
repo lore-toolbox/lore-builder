@@ -14,10 +14,10 @@ import { writeAtomic } from "./universe.js";
 export interface KnownLibrary { name: string; link: string; /** The one of Lore Builder, which is always in the list. */ isOfficial?: boolean }
 
 /** The library that every copy of the tool knows, with the demo world. Without a link, there is none. */
-export const OFFICIAL: KnownLibrary = { name: "Lore Builder", link: "https://github.com/lore-toolbox/lore-builder-library", isOfficial: true };
-/** Its address before version 0.8. GitHub leads to the new one, but what was downloaded from there must be known here too. */
-const FORMER = "https://github.com/vmorsiani/lore-builder-library";
-export const currentLink = (link: string) => (link === FORMER ? OFFICIAL.link : link);
+export const OFFICIAL: KnownLibrary = { name: "Lore Builder", link: "https://github.com/lore-toolbox/lore-library", isOfficial: true };
+/** Its addresses before version 0.8. GitHub leads to the new one, but what was downloaded from there must be known here too. */
+const FORMER = ["vmorsiani", "lore-toolbox"].map((owner) => `https://github.com/${owner}/lore-builder-library`);
+export const currentLink = (link: string) => (FORMER.includes(link) ? OFFICIAL.link : link);
 
 /** Where GitHub gives files without an account: one of them, or the whole repo. */
 export interface Sites { files: string; archives: string }
