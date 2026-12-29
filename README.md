@@ -13,6 +13,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
 - **Your notes from Obsidian**, or any folder of Markdown files, become cards. You see them first.
 - **Private notes** in each card, that never leave with an export.
 - **Links between cards**, such as "owes him money", that you see on both cards and on a map of the world.
+- **Events that come up by chance**, such as a storm: you choose how likely they are, how long they last, and their pause. For JanitorAI, you get a script to paste.
 - **A check-up of the whole world**: names that have no card yet, and cards that never come up.
 - **Optional, with AI**, with your own API key or a model on your computer:
   - **Learn from a chat** of SillyTavern: AI proposes what your world should remember, with the passage it comes from. You accept or refuse.
@@ -22,6 +23,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
 - **A library of images**: each bot is a PNG that holds its whole world, to keep or to send to a friend. On git, it becomes a gallery that anyone can browse.
 - **The libraries of others**, such as the [official one](https://github.com/lore-toolbox/lore-builder-library): browse them, download what you like to yours, and get the new versions.
 - **A page that presents your world**, with only what you choose, to paste on a site or to put on git.
+- **Duplicate a world**, to try things in the copy.
 - **Get a world from a link**, or publish yours with git.
 - **No account and no database**: your worlds are folders on your computer.
 

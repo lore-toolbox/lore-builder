@@ -4830,7 +4830,7 @@ function experimentalSettings(settings: ToolSettings): Child[] {
   return [settingsForm([
     h("label", { className: "checkbox" }, box, "Show the experimental features"),
     h("p", { className: "hint" }, "They work, but they may still change. Tell us what you think of them ", h("a", { href: "https://github.com/lore-toolbox/lore-builder/issues", target: "_blank", rel: "noreferrer" }, "on GitHub"), "."),
-    h("p", {}, h("strong", {}, "Levels of a story"), ": a bot goes from stranger to friend, and a card only comes up from the level that you choose. It is for SillyTavern. You find it in the form of a bot, then in its cards. To see one at work: Try a demo…, on the start screen, Brackenhold with levels."),
+    h("p", {}, h("strong", {}, "Levels of a story"), ": a bot goes from stranger to friend, and a card only comes up from the level that you choose. You find it in the form of a bot, then in its cards. To see one at work: Try a demo…, on the start screen, Brackenhold with levels."),
     h("p", { className: "hint" }, "If you turn this off, nothing is lost: a bot that has levels keeps them, and so do its exports. A secret never comes out too early because of it."),
     isForced && h("p", { className: "hint" }, "They are shown now in any case: Lore Builder was started with --experimental."),
   ], async () => {

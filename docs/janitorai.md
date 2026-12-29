@@ -41,6 +41,8 @@ JanitorAI gives each new card a number, its id, to recognize it later. Bring the
 3. Paste the script over what is there, and save.
 4. Assign it to your bot, next to the lorebook.
 
+![The window for the script, after the one for the lorebook](images/script.png)
+
 The cards in the script are off in the lorebook, or they would come twice. That is normal: leave them off there.
 
 When you change one of these cards, export again, and paste both.
