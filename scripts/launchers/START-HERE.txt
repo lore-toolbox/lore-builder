@@ -1,6 +1,6 @@
 LORE BUILDER
 
-The guide, with pictures: https://vmorsiani.github.io/lore-builder/
+The guide, with pictures: https://lore-toolbox.github.io/lore-builder/
 
 1. Extract the whole zip. Do not run it from inside the zip.
 2. Start it:

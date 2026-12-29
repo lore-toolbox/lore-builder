@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { tagIcon } from "./bot-tags.js";
 import type { LibraryImage } from "./library.js";
 import { byWorld } from "./library-index.js";
-import { CREDIT, escapeHtml, plainMarkdown, TOOL } from "./page-format.js";
+import { CREDIT, FORMER_CREDIT, escapeHtml, plainMarkdown, TOOL } from "./page-format.js";
 
 export const README = "README.md";
 /** What a README is made from. One of a kind never takes the place of another. */
@@ -23,7 +23,7 @@ export function isOurReadme(text: string, kind: ReadmeKind): boolean {
 /** What a README made here says, without its seal. */
 const unsealed = (text: string) => text.replace(/\r\n?/g, "\n").replace(/\n<!-- Made by Lore Builder from .+ -->\s*$/, "").trim();
 
-const GUIDE = "https://vmorsiani.github.io/lore-builder/";
+const GUIDE = "https://lore-toolbox.github.io/lore-builder/";
 const addressOf = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 const cardsOf = ({ cards }: LibraryImage) => (cards ? `${cards} card${cards === 1 ? "" : "s"}` : "");
 const PER_ROW = 4, TAGS_IN_CELL = 5;
@@ -52,7 +52,8 @@ export const worldReadme = (name: string, bots: ShownBot[]) => sealed([`# ${plai
 
 /** The places for the bots in the page of version 0.7.0, which had none: under the name of each one. */
 function withPlaces(text: string, bots: ShownBot[]): string {
-  const parts = text.split("\n\n");
+  const parts = text.split("\n\n"), last = parts.length - 1;
+  if (parts[last] === FORMER_CREDIT) parts[last] = CREDIT;
   for (const { image, file } of bots) {
     // A card can have the name of its bot. The bots come last.
     const at = file === undefined ? -1 : parts.lastIndexOf(`### ${plainMarkdown(image.name)}`);

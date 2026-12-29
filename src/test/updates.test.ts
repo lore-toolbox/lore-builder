@@ -33,7 +33,7 @@ test("GitHub is asked at most once a day, says nothing of the user, and a closed
     };
     return { post, stop: () => { server.close(); server.closeAllConnections(); } };
   };
-  const first = await start(), web = "https://github.com/vmorsiani/lore-builder/releases/tag/v99.0.1";
+  const first = await start(), web = "https://github.com/lore-toolbox/lore-builder/releases/tag/v99.0.1";
   try {
     assert.equal((await first.post("tool/updates/today", {}, { "X-Forwarded-For": "203.0.113.7" })).status, 403, "not for another device");
     assert.equal(asked.length, 0);

@@ -14,7 +14,10 @@ import { writeAtomic } from "./universe.js";
 export interface KnownLibrary { name: string; link: string; /** The one of Lore Builder, which is always in the list. */ isOfficial?: boolean }
 
 /** The library that every copy of the tool knows, with the demo world. Without a link, there is none. */
-export const OFFICIAL: KnownLibrary = { name: "Lore Builder", link: "https://github.com/vmorsiani/lore-builder-library", isOfficial: true };
+export const OFFICIAL: KnownLibrary = { name: "Lore Builder", link: "https://github.com/lore-toolbox/lore-builder-library", isOfficial: true };
+/** Its address before version 0.8. GitHub leads to the new one, but what was downloaded from there must be known here too. */
+const FORMER = "https://github.com/vmorsiani/lore-builder-library";
+export const currentLink = (link: string) => (link === FORMER ? OFFICIAL.link : link);
 
 /** Where GitHub gives files without an account: one of them, or the whole repo. */
 export interface Sites { files: string; archives: string }
@@ -32,7 +35,7 @@ export class LibraryList {
   private saved(): KnownLibrary[] {
     let read: unknown;
     try { read = JSON.parse(readFileSync(this.file, "utf8"))?.libraries; } catch { /* missing or damaged: none */ }
-    return (Array.isArray(read) ? read : []).filter((l) => typeof l?.name === "string" && typeof l.link === "string").map(({ name, link }) => ({ name, link }));
+    return (Array.isArray(read) ? read : []).filter((l) => typeof l?.name === "string" && typeof l.link === "string").map(({ name, link }) => ({ name, link: currentLink(link) })).filter((l) => l.link !== this.official.link);
   }
   private write(libraries: KnownLibrary[]) { writeAtomic(this.file, `${JSON.stringify({ libraries }, null, 2)}\n`); }
 
@@ -40,7 +43,7 @@ export class LibraryList {
 
   /** Adds a library, or gives another name to one that is there. */
   add(link: unknown, name: unknown): KnownLibrary {
-    const from = parseLink(link), place = placeOf(from), saved = this.saved(), isIt = (l: KnownLibrary) => placeOf(parseLink(l.link)) === place;
+    const from = parseLink(typeof link === "string" ? currentLink(link.trim()) : link), place = placeOf(from), saved = this.saved(), isIt = (l: KnownLibrary) => placeOf(parseLink(l.link)) === place;
     if (this.official.link && isIt(this.official)) return this.official;
     const added = { name: (typeof name === "string" ? name : "").replace(/\s+/g, " ").trim().slice(0, MAX_NAME) || `${from.owner}/${from.repo}`, link: addressOf(from) }, at = saved.findIndex(isIt);
     if (at < 0 && saved.length >= MAX_LIBRARIES) throw new LoreError("This list is full. Remove a library first.");

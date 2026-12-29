@@ -32,7 +32,7 @@ const source = { name: "Saltmere", cards: [
 test("nothing goes on the page by itself, and the author's order is kept", () => {
   const u = newWorld(), { choices } = readPage(u);
   assert.deepEqual(choices, { picture: true, items: [] });
-  assert.equal(toMarkdown(pageBlocks(choices, sourceOf(u)), TO_ADD), "# Saltmere\n\n[Image: Map of Saltmere]\n\n*Made with [Lore Builder](https://github.com/vmorsiani/lore-builder)*\n");
+  assert.equal(toMarkdown(pageBlocks(choices, sourceOf(u)), TO_ADD), "# Saltmere\n\n[Image: Map of Saltmere]\n\n*Made with [Lore Builder](https://github.com/lore-toolbox/lore-builder)*\n");
 
   const page: PageChoices = { items: [{ card: "c.md" }, { bot: ODILE, picture: true }, { card: "locations/a.md", picture: true }, { card: "gone.md" }, { card: "characters/b.md", text: "Hers." }], headings: { Locations: "Lieux" }, noCredit: true };
   assert.equal(toMarkdown(pageBlocks(page, source), TO_ADD), ["# Saltmere", "## More", "### Fog", "It *hides*", "## Who you chat with", "### Odile", "[Image: Odile]", "Odile waits.",

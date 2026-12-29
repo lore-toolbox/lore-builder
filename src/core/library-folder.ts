@@ -8,6 +8,7 @@ import { contentOf, readCharacter } from "./character-file.js";
 import { contentId, describe, type Identified, type LibraryImage, MAX_IMAGE } from "./library.js";
 import { byWorld } from "./library-index.js";
 import { nameHere } from "./library-layout.js";
+import { currentLink } from "./libraries.js";
 import { botFile, folderName, isFormerBotFile } from "./names.js";
 import type { LibraryFile } from "./publish.js";
 import { settingsFolder } from "./settings-folder.js";
@@ -49,7 +50,8 @@ export class LibraryFolder {
     let read: Partial<Known> | undefined;
     try { read = JSON.parse(readFileSync(this.file, "utf8")); } catch { /* missing or damaged: nothing is known to be ours */ }
     const list = (v: unknown) => (Array.isArray(v) ? v : []), map = (v: any) => (v && typeof v === "object" ? v : {});
-    return { saved: map(read?.saved), fromGit: list(read?.fromGit), origins: map(read?.origins), removed: list(read?.removed), shareIds: map(read?.shareIds), unchanged: map(read?.unchanged) };
+    const origins = Object.fromEntries(Object.entries<any>(map(read?.origins)).map(([id, o]) => [id, typeof o?.link === "string" ? { ...o, link: currentLink(o.link) } : o]));
+    return { saved: map(read?.saved), fromGit: list(read?.fromGit), origins, removed: list(read?.removed), shareIds: map(read?.shareIds), unchanged: map(read?.unchanged) };
   }
   private write(known: Known) { writeAtomic(this.file, JSON.stringify(known, null, 2) + "\n"); }
 

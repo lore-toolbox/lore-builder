@@ -116,7 +116,7 @@ let dismiss = () => {};
 /** With one of these as its only button, a dialog has nothing to cancel. */
 const JUST_CLOSE = ["Close", "Done", "OK", "Not now"];
 
-const GUIDE = "https://vmorsiani.github.io/lore-builder/";
+const GUIDE = "https://lore-toolbox.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
@@ -3151,7 +3151,7 @@ $("about").onclick = () => {
     h("p", {}, `Version ${$("about").dataset.version}`),
     h("p", {}, "A free tool to write lorebooks and bots for JanitorAI and SillyTavern. It is not affiliated with either of them."),
     h("p", {}, "By ", link("https://github.com/vmorsiani", "Vincent Morsiani"), ", under the Beerware license."),
-    h("p", {}, link("https://github.com/vmorsiani/lore-builder", "github.com/vmorsiani/lore-builder")));
+    h("p", {}, link("https://github.com/lore-toolbox/lore-builder", "github.com/lore-toolbox/lore-builder")));
 };
 
 const UPDATES_HINT = "It asks GitHub for the number of the latest version. Nothing about you or your worlds is sent, and nothing is installed by itself.";
@@ -4665,7 +4665,7 @@ function experimentalSettings(settings: ToolSettings): Child[] {
   const { isOn, isForced } = settings.experimental, box = h("input", { type: "checkbox", checked: isOn });
   return [settingsForm([
     h("label", { className: "checkbox" }, box, "Show the experimental features"),
-    h("p", { className: "hint" }, "They work, but they may still change. Tell us what you think of them ", h("a", { href: "https://github.com/vmorsiani/lore-builder/issues", target: "_blank", rel: "noreferrer" }, "on GitHub"), "."),
+    h("p", { className: "hint" }, "They work, but they may still change. Tell us what you think of them ", h("a", { href: "https://github.com/lore-toolbox/lore-builder/issues", target: "_blank", rel: "noreferrer" }, "on GitHub"), "."),
     h("p", {}, h("strong", {}, "Levels of a story"), ": a bot goes from stranger to friend, and a card only comes up from the level that you choose. It is for SillyTavern. You find it in the form of a bot, then in its cards. To see one at work: Try a demo…, on the start screen, Brackenhold with levels."),
     h("p", { className: "hint" }, "If you turn this off, nothing is lost: a bot that has levels keeps them, and so do its exports. A secret never comes out too early because of it."),
     isForced && h("p", { className: "hint" }, "They are shown now in any case: Lore Builder was started with --experimental."),

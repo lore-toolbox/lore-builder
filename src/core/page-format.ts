@@ -40,7 +40,7 @@ export type Block =
 
 export const BOTS_HEADING = "Who you chat with";
 const OTHERS_HEADING = "More";
-export const TOOL = "https://github.com/vmorsiani/lore-builder";
+export const TOOL = "https://github.com/lore-toolbox/lore-builder";
 
 /** A text of the world as readers should see it: without the lists of cards nor the placeholders of the chat. */
 export const forReaders = (text: string, bot = "") => text.replace(new RegExp(LIST, "gi"), "")
@@ -135,6 +135,8 @@ export const plainMarkdown = (text: string) => text.replace(/[\\`*_[\]<>]/g, "\\
 const LEVELS = { title: "#", heading: "##", name: "###" } as const;
 
 export const CREDIT = `*Made with [Lore Builder](${TOOL})*`;
+/** As versions before 0.8 wrote it, when the repo was elsewhere. */
+export const FORMER_CREDIT = "*Made with [Lore Builder](https://github.com/vmorsiani/lore-builder)*";
 export function toMarkdown(blocks: Block[], { address, missing, bots }: Pictures): string {
   return blocks.flatMap((b): string[] => {
     if (b.kind === "credit") return [CREDIT];

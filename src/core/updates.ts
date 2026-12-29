@@ -4,8 +4,8 @@ import { dirname, join } from "node:path";
 import { LoreError } from "./card.js";
 import { settingsFolder } from "./settings-folder.js";
 
-export const LATEST = "https://api.github.com/repos/vmorsiani/lore-builder/releases/latest";
-const PAGE = "https://github.com/vmorsiani/lore-builder/releases/tag/", DAY = 24 * 60 * 60 * 1000;
+export const LATEST = "https://api.github.com/repos/lore-toolbox/lore-builder/releases/latest";
+const PAGE = "https://github.com/lore-toolbox/lore-builder/releases/tag/", DAY = 24 * 60 * 60 * 1000;
 
 export interface Found {
   /** Without the v. */
