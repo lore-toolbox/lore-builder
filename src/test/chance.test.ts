@@ -63,9 +63,9 @@ test("an event by chance goes to SillyTavern with its chance, duration and pause
   assert.equal(positionOf(new Card("events/a.md", { probability: 5, sillytavern: { position: 1 } }, "")), 1, "its own place wins");
 });
 
-test("JanitorAI gets the chance, but no duration", () => {
+test("the lorebook of JanitorAI has the event off, since a script brings it", () => {
   const storm = (JSON.parse(build(world()).json!) as Meta[]).find((e) => e.name === "The storm")!;
-  assert.deepEqual([storm.constant, storm.probability, storm.minMessages, storm.enabled], [true, 5, 4, true]);
+  assert.deepEqual([storm.constant, storm.probability, storm.minMessages, storm.enabled], [true, 5, 4, false]);
   assert.ok(!("sticky" in storm) && !("sillytavern" in storm));
 });
 

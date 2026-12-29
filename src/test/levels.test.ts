@@ -134,7 +134,7 @@ test("a level with another name keeps its cards, and one that is gone closes the
   assert.match(buildSillyTavern(u).notKept[0]!.message, /no longer there/);
 });
 
-test("the simulator and Try it follow the level, and JanitorAI gets the card off", () => {
+test("the simulator and Try it follow the level, and the lorebook of JanitorAI gets the card off", () => {
   setLevels();
   secret({ id: "11111111-1111-4111-8111-111111111111" });
   const cards = u.loadAll(), hit = (i?: number) => simulate("The wreck", cards, i === undefined ? undefined : atLevel(bot(), i)).hits.find((x) => x.name === "The wreck")!;
@@ -143,8 +143,8 @@ test("the simulator and Try it follow the level, and JanitorAI gets the card off
   const look = (line: string) => lookAtTry(u, { provider: "other", url: "http://127.0.0.1:1/v1", key: "", model: "m" }, { file: ODILE, messages: [{ isUser: false, text: `Hm.\n${line}` }, { isUser: true, text: "The wreck?" }] });
   assert.deepEqual([look("[Bond: Strangers]"), look("[Bond: Friends]")].map((v) => [v.cards.find((c) => c.name === "The wreck")!.isBlocked, v.prompt.includes("Odile Marsh laughs more.")]), [[true, false], [false, true]]);
 
-  const { json, withLevel } = build(u, true);
-  assert.deepEqual(withLevel, ["locations/wreck.md"]);
+  const { json, inScript } = build(u, true);
+  assert.ok(inScript.includes("locations/wreck.md"));
   const data = JSON.parse(json!) as Meta[];
   assert.equal(data.find((e) => e.name === "The wreck")!.enabled, false);
   const card = u.read("locations/wreck.md");

@@ -29,6 +29,7 @@ import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
 import { type Level, LEVELS, levelsOf } from "../core/levels.js";
 import { LANGUAGE, LANGUAGE_CODES, languageLabel, languageName, languageOf, withoutLanguage } from "../core/bot-language.js";
+import type { ScriptNeeds, ScriptResult } from "../core/janitor-script.js";
 import { EVENT, expectation, isByChance, isCutShort, namingKeys, ONCE, timingOf, USUAL } from "../core/chance.js";
 import { allTagsIn, BOT_TAGS, FOR_ADULTS, tagIcon, TAGS, tagsIn } from "../core/bot-tags.js";
 import { layOut, type Pull } from "../core/map-layout.js";
@@ -122,7 +123,7 @@ const GUIDE = "https://lore-toolbox.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["One more thing to paste", "janitorai.html#paste-the-script-too"], ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -976,7 +977,7 @@ function chanceField(card: CardView, advanced: HTMLElement): HTMLElement {
       field("Never at the same time as the other events of this group", group), h("datalist", { id: "event-groups" }, ...groups.map((g) => h("option", { value: g }))),
       said, shared,
       h("p", { className: "hint" }, "Write its text as what happens now, and what to do with it: “A storm breaks over the harbor. {{char}} notices it, and it changes the scene.” Your messages count, and so do those of the bot."),
-      h("p", { className: "hint" }, "SillyTavern rolls the dice by itself, at each reply. JanitorAI only knows the chance, the keys and the first message: there, it lasts for one reply, and can come back at any time.")));
+      h("p", { className: "hint" }, "SillyTavern rolls the dice by itself, at each reply. For JanitorAI, the export also gives you a script to paste there, which does the same.")));
   };
   showChance();
   return box;
@@ -1123,7 +1124,7 @@ function levelField(card: CardView): HTMLElement | false {
   select.value = at >= 0 ? String(at) : now ? "lost" : "";
   select.onchange = () => { if (select.value !== "lost") { const c = choices[Number(select.value)]; change(current(card), "level", select.value && c ? { bot: c.bot, from: c.from } : null); } };
   return h("div", { className: "field" }, field("When in the story (experimental)", select),
-    h("p", { className: "hint" }, "SillyTavern then only sends this card once the last reply of the bot says this level, or a later one. It is not in the list of the card that contains it either. On JanitorAI, it is off."));
+    h("p", { className: "hint" }, "The model then only gets this card once the last reply of the bot says this level, or a later one. It is not in the list of the card that contains it either. For JanitorAI, the export also gives you a script to paste there, which does the same."));
 }
 
 /** The levels of a bot: a simple list. */
@@ -1369,8 +1370,8 @@ const COPY = { label: "Copy to clipboard", value: "copy" as Delivery }, DOWNLOAD
 const DONE: Record<Delivery, string> = { copy: "copied", download: "downloaded" };
 
 /** Copies or downloads an export. False if the user had to copy it by hand. */
-async function deliver(how: Delivery, fileName: string, json: string): Promise<boolean> {
-  if (how === "copy") return copyText(json, "the JSON", ", or export again and choose Download");
+async function deliver(how: Delivery, fileName: string, json: string, what = "the JSON"): Promise<boolean> {
+  if (how === "copy") return copyText(json, what, ", or export again and choose Download");
   downloadFile(fileName, json);
   return true;
 }
@@ -1873,7 +1874,7 @@ async function exportToJanitor(): Promise<void> {
 }
 
 async function buildForJanitor(how: Delivery, acceptIds = false): Promise<void> {
-  const result = await api<BuildResult>("build", { acceptIds });
+  const result = await api<BuildResult & { needs?: ScriptNeeds }>("build", { acceptIds });
   if (result.errors.length) {
     notExported(result.errors);
   } else if (result.idErrors.length) {
@@ -1886,8 +1887,28 @@ async function buildForJanitor(how: Delivery, acceptIds = false): Promise<void> 
     const waiting = result.withoutId.length
       ? ` ${result.withoutId.length} without an id: once this is saved on JanitorAI, copy its JSON from there and import it here.` : "";
     toast(`${result.count} entries ${DONE[how]}${result.disabled ? `, ${result.disabled} of them disabled` : ""} (~${result.tokens} tokens).${waiting}`);
-    if (result.withLevel.length) await ask("Exported, with something to know", "OK", h("p", {}, "These cards wait for a level of a bot. We do not know a way for JanitorAI to do that, so they are off there:"), messageList(result.withLevel));
+    if (result.needs) await exportScript(result.needs, how);
   }
+}
+
+/** The second thing to paste there: what a lorebook of JanitorAI cannot do. */
+async function exportScript({ cards, bots }: ScriptNeeds, before: Delivery): Promise<void> {
+  const bot = h("select", {}, ...bots.map((b) => new Option(b.name, b.file)), new Option(bots.length ? "Any other bot, for the events only" : "Any bot", ""));
+  const names = state.cards.filter((c) => cards.includes(c.path)).map((c) => c.name);
+  const how = await choose("One more thing to paste: the script", [COPY, DOWNLOAD],
+    h("p", {}, before === "copy" ? "First paste your lorebook there: copying the script replaces it in your clipboard. " : "Your lorebook is ready. ", "On JanitorAI, events that last or have a pause, and the levels of a story, need a script. Lore Builder wrote it for you."),
+    names.length > 0 && h("p", { className: "hint" }, `In the script, and off in the lorebook: ${names.join(", ")}.`),
+    bots.length > 0 && field("For which bot?", bot),
+    h("ol", {},
+      h("li", {}, "In JanitorAI, open ", h("strong", {}, "Scripts"), " in the menu of your profile, then ", h("strong", {}, "Create New Script"), "."),
+      h("li", {}, "Choose ", h("strong", {}, "Advanced"), ", not Lorebook. Paste the script over what is there, and save."),
+      h("li", {}, "Assign it to your bot, next to the lorebook.")),
+    h("p", { className: "hint" }, bots.length > 1 ? "Each bot with levels has its own script. " : "", "After you change one of these cards, export again and paste both."));
+  if (!how) return;
+  const { script, fileName, notes } = await api<ScriptResult>("build/script", { bot: bot.value || undefined });
+  if (!await deliver(how, fileName, script, "the script")) return;
+  toast(`The script is ${DONE[how]}.`);
+  if (notes.length) await ask("Not quite the same as in SillyTavern", "OK", h("p", {}, "On JanitorAI, a script only sees the last 3 messages. So, for these cards:"), messageList(notes.map((n) => `${n.path}: ${n.message}.`)));
 }
 
 /** Asks which version to keep of each field changed on both sides. Undefined if the user cancels. */

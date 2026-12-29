@@ -8,7 +8,7 @@ since: "0.8"
 
 A storm breaks out. A stranger walks in. The lights go off. With an event by chance, your story can surprise you too.
 
-You choose how likely it is and how long it lasts. SillyTavern then rolls the dice by itself, at each reply.
+You choose how likely it is and how long it lasts. The dice then roll by themselves, at each reply, in SillyTavern and on JanitorAI.
 
 ## Make one
 
@@ -59,4 +59,11 @@ With the [levels](reference.md#experimental-features), which are experimental, a
 
 ## On JanitorAI
 
-JanitorAI knows the chance, the keys and the first message, but not how long an event lasts, nor its pause. There, it lasts for one reply, and it can come back at any time. Choose a smaller chance, or leave these events for SillyTavern.
+A lorebook cannot do this there, but a script can, and Lore Builder writes it for you. [Export as usual](janitorai.md#paste-the-script-too): after the lorebook, you get the script to paste too.
+
+The chance, the duration, the pause and the groups are the same as in SillyTavern. A few things differ:
+
+- If you swipe a reply, the dice stay the same. Each new chat has its own surprises.
+- JanitorAI only shows the last 3 messages to a script. So if an event has a place **and** happens only once, the script chooses one stretch of 10 replies in each chat. If the story goes to that place during these replies, it happens. If not, it does not happen in this chat.
+- For the same reason, an event that waits for a level and happens only once can come back, after 30 replies.
+- An event with a chance but no duration and no pause needs no script: it stays in the lorebook.

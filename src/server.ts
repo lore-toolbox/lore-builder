@@ -15,6 +15,7 @@ import { deleteWorld, eraseWorld, listDeleted, renewDemo, restoreWorld } from ".
 import { addMissingLists, addSection, applyEdit, ConflictError, createCard, createMissingCard, createWorldCard, moveCard, removeCard, removeSection, saveCard, sections } from "./core/edit.js";
 import { type Config, DEFAULTS, deviceFilter, parseConfig, saveConfig } from "./core/config.js";
 import { build, ordered, render, sentenceFor } from "./core/export.js";
+import { janitorScript, scriptNeeds } from "./core/janitor-script.js";
 import { buildSillyTavern, exportBot } from "./core/sillytavern.js";
 import { downloadWorld } from "./core/download.js";
 import { GitError } from "./core/git.js";
@@ -469,7 +470,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/create": (u, { name, to, type }) => ({ path: createCard(u, { name, to, type }) }),
     "/api/create/world": (u, b) => ({ path: createWorldCard(u, b.name) }),
     "/api/create/missing": (u, b) => ({ path: createMissingCard(u, b.path) }),
-    "/api/build": (u, b) => build(u, b.acceptIds === true),
+    "/api/build": (u, b) => ({ ...build(u, b.acceptIds === true), needs: scriptNeeds(u) }),
+    "/api/build/script": (u, b) => janitorScript(u, typeof b.bot === "string" ? b.bot : undefined),
     "/api/build/sillytavern": (u, b) => buildSillyTavern(u, b.chain === true),
     "/api/import": (u, b) => importJson(u, b.data, { acceptIds: b.acceptIds === true, keep: b.keep, skipTrashed: b.skipTrashed === true }),
     "/api/bot/create": (u, b) => { const file = createBot(u, b.name, b.card); folder.forget(u.root, file); return { file }; },

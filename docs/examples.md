@@ -38,4 +38,4 @@ The bot of Sella Quickthorn goes from Customer to Companion, Friend, then Confid
 - **The Nine Days** is her secret. She only tells it to a friend who asks.
 - **The path is gone** is a random event that waits for a level. The path moves behind you in the Old Wood, with 15% of chance, and only once. Sella then admits that she is lost, which she would tell nobody else.
 
-An event can wait for a level as any card does, in **When in the story**. Both only work in SillyTavern. More on levels in the [reference](reference.md#experimental-features).
+An event can wait for a level as any card does, in **When in the story**. Both also work on JanitorAI, with [a script to paste](janitorai.md#paste-the-script-too). More on levels in the [reference](reference.md#experimental-features).

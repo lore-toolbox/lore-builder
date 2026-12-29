@@ -21,5 +21,7 @@ export function isFormerBotFile(title: string, bot: string, world: string): bool
 export const sillyTavernFile = (world: string) => `${folderName(world) || "world"} - SillyTavern.json`;
 export const proposalsFile = (world: string, date: string) => `${folderName(folderName(world).slice(0, 80)) || "world"} - proposals - ${date}.json`;
 export const janitorFile = (world: string) => `${folderName(world) || "world"} - JanitorAI.json`;
+/** The script that goes with it, for a bot, or for all those without levels. */
+export const janitorScriptFile = (world: string, bot?: string) => `${[shortName(world) || "world", bot && (shortName(bot) || "bot"), "JanitorAI script"].filter(Boolean).join(" - ")}.js`;
 /** The page that presents a world, in one file. */
 export const pageFileName = (world: string) => `${folderName(folderName(world).slice(0, 80)) || "world"}.html`;

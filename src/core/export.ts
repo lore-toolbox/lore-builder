@@ -1,4 +1,4 @@
-import { isByChance } from "./chance.js";
+import { isByChance, needsScript } from "./chance.js";
 import { type Card, compare, DEFAULTS, LOGIC, LoreError, type Meta, sameValue, tokens } from "./card.js";
 import { LINKS, linksOf, sentenceOf } from "./links.js";
 import { lint, type Problem } from "./lint.js";
@@ -88,8 +88,8 @@ export function toJson(card: Card, position: number, cards: Card[]): Meta {
   const entry: Meta = {
     ...card.janitor,
     ...Object.fromEntries(Object.entries(DEFAULTS).map(([k, v]) => [k, k in card.meta ? card.meta[k] : v])),
-    // JanitorAI has no known way to wait for a level: better never than too early. SillyTavern has one, see sillytavern.ts.
-    ...((!isOn(card, cards) || card.level) && { enabled: false }),
+    // On JanitorAI, a script brings it, see janitor-script.ts. In the lorebook too, it would come twice, or too early.
+    ...((!isOn(card, cards) || needsScript(card)) && { enabled: false }),
     content: render(card, cards), name: card.name, tags: card.tags,
     key: card.keys, keysRaw: card.keysRaw,
     keysecondary: card.secondary, keysecondaryRaw: card.secondaryRaw,
@@ -108,8 +108,8 @@ export interface BuildResult {
   /** How many of the entries are off: drafts, disabled cards and what is inside them. */
   disabled: number;
   tokens: number;
-  /** The cards that wait for a level of a bot: they are off on JanitorAI. */
-  withLevel: string[];
+  /** The cards that are off there, because a script brings them, see janitor-script.ts. */
+  inScript: string[];
   errors: Problem[];
   /** Changed or missing ids: they block the build unless acceptIds is set. */
   idErrors: Problem[];
@@ -126,7 +126,7 @@ export function build(universe: Universe, acceptIds = false): BuildResult {
   const result: BuildResult = {
     count: entries.length, disabled: cards.filter((c) => c.isEntry && !isOn(c, cards)).length, errors, idErrors,
     tokens: entries.reduce((sum, e) => sum + tokens(e.content as string), 0),
-    withLevel: cards.filter((c) => c.isEntry && c.level && isOn(c, cards)).map((c) => c.rel),
+    inScript: cards.filter((c) => c.isEntry && needsScript(c) && isOn(c, cards)).map((c) => c.rel),
     withoutId: cards.filter((c) => c.isEntry && !c.id).map((c) => c.rel),
   };
   if (errors.length || idErrors.length) return result;

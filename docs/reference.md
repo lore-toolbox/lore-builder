@@ -24,6 +24,7 @@ You do not need this page to use Lore Builder. It describes the files, for those
       bots/*.yaml                           the bots, one file each, and a .png of the same name for their image
       page/page.yaml                        what the page of the world shows, with its pictures next to it
       dist/lorebook.json                    the generated export for JanitorAI
+      dist/janitorai/                       its scripts, written by `lore build`, if the world needs them
       dist/sillytavern/*.json               the one for SillyTavern
       dist/ids.json                         the known ids
       dist/sync.json                        what was exchanged with JanitorAI, to merge online edits
@@ -181,13 +182,13 @@ Until version 0.2, `config.yaml` was next to the start script. If you changed it
 
 *From version 0.7.* They work, but they may still change. To see them, open **File**, **Settings…**, **Experimental**, tick **Show the experimental features**, and save. `--experimental` shows them for one time. `--dev` does not: it is only for the debugging tools. Tell us what you think in [an issue](https://github.com/lore-toolbox/lore-builder/issues).
 
-**Levels of a story**, for SillyTavern. A bot goes from stranger to friend, and tells its secret only then:
+**Levels of a story**. A bot goes from stranger to friend, and tells its secret only then:
 
 1. In the form of the bot, open **Levels of the story**, and add them in order, such as Strangers, Regular, Friends. For each one, say what leads to it.
 2. In the card of the secret, choose from which level it comes up, in **When in the story**.
-3. Use **Export bot…**, and import the image in SillyTavern, with its lorebook.
+3. For SillyTavern, use **Export bot…**, and import the image there, with its lorebook. For JanitorAI, export your world, and [paste the script too](janitorai.md#paste-the-script-too).
 
-The bot then ends each reply with a line such as `[Bond: Friends]`, and SillyTavern reads the last one. It depends on the model: a small one can forget the line, or go too fast. You can correct the line yourself, by editing the reply. On JanitorAI, a card that waits for a level is off.
+The bot then ends each reply with a line such as `[Bond: Friends]`, and SillyTavern, or the script on JanitorAI, reads the last one. It depends on the model: a small one can forget the line, or go too fast. You can correct the line yourself, by editing the reply. On JanitorAI, the script asks the bot for this line, so there is nothing to add to the bot.
 
 **Brackenhold with levels**, in **Try a demo…**, [shows them at work](examples.md#levels-of-a-story).
 

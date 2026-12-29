@@ -372,7 +372,7 @@ test("a card that becomes a draft only changes `enabled`, and is always enabled 
     assert.equal(cardNamed("Odile Marsh").rel, draft);
     assert.equal(move(draft, "characters"), ODILE);
     assert.equal(u.read(ODILE), file);
-    assert.ok(exported().every((e) => e.enabled));
+    assert.ok(exported().every((e) => e.enabled || (e.tags as string[]).includes("event")));
   }
 });
 

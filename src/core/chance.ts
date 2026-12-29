@@ -44,12 +44,23 @@ export interface Timing {
   /** The first message where it can start. */
   from: number;
 }
+/** For how many replies it lasts, and then stays away, in a chat between two. */
+export function repliesOf(meta: Meta): { lasts: number; pause: number } {
+  const st = settingsOf(meta), sticky = positive(st.sticky), cooldown = Math.ceil(positive(st.cooldown) / 2);
+  // Without a duration, the pause starts with the event itself.
+  return { lasts: Math.max(1, Math.ceil(sticky / 2)), pause: Math.max(0, cooldown - (sticky ? 0 : 1)) };
+}
+
+/** Whether JanitorAI needs a script for it, see janitor-script.ts. Its lorebooks have a chance, but no duration, no pause and no level. */
+export function needsScript(card: Something & { level?: unknown }): boolean {
+  const { lasts, pause } = repliesOf(card.meta);
+  return !!card.level || (isByChance(card) && (lasts > 1 || pause > 0));
+}
+
 /** What to expect of an event, in a chat between two: a reply of the bot for each message of the user. `rivals`: the other events of its group. */
 export function timingOf({ meta }: { meta: Meta }, rivals = 0): Timing {
-  const st = settingsOf(meta), cooldown = positive(st.cooldown), lasts = isCutShort(meta) ? 1 : Math.max(1, Math.ceil(positive(st.sticky) / 2));
-  // Without a duration, the pause starts with the event itself.
-  const pause = Math.max(0, Math.ceil(cooldown / 2) - (positive(st.sticky) ? 0 : 1));
-  return { chance: Math.min(100, positive(meta.probability)) / (rivals + 1), lasts, pause, isOnce: cooldown >= ONCE, from: positive(meta.minMessages) };
+  const { lasts: replies, pause } = repliesOf(meta), lasts = isCutShort(meta) ? 1 : replies;
+  return { chance: Math.min(100, positive(meta.probability)) / (rivals + 1), lasts, pause, isOnce: positive(settingsOf(meta).cooldown) >= ONCE, from: positive(meta.minMessages) };
 }
 
 const replies = (n: number) => (n === 1 ? "1 reply" : `${n} replies`);

@@ -7,6 +7,7 @@ import { LoreError } from "./core/card.js";
 import { loadConfig } from "./core/config.js";
 import { duplicateWorld } from "./core/duplicate.js";
 import { build } from "./core/export.js";
+import { writeScripts } from "./core/janitor-script.js";
 import { idProblems } from "./core/ids.js";
 import { importJson } from "./core/import.js";
 import { lint, showProblem } from "./core/lint.js";
@@ -140,7 +141,10 @@ function main(): number {
         return 1;
       }
       console.log(`${r.count} entries -> ${universe.out} (~${r.tokens} tokens in total)`);
-      if (r.withLevel.length) console.log(`off, because JanitorAI cannot wait for the level of a bot: ${r.withLevel.join(", ")}`);
+      for (const { path, notes } of writeScripts(universe)) {
+        console.log(`its script, of the type Advanced -> ${path}`);
+        for (const n of notes) console.log(`not the same as in SillyTavern: ${n.path}: ${n.message}`);
+      }
       if (r.withoutId.length) {
         console.log(`${r.withoutId.length} new card(s) without an id: ${r.withoutId.join(", ")}`);
         console.log(`Upload the JSON to JanitorAI, download it again, then: lore import ${dir} export.json`);

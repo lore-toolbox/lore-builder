@@ -32,6 +32,21 @@ For a first lorebook, create an empty one on JanitorAI and do the same.
 
 JanitorAI gives each new card a number, its id, to recognize it later. Bring these numbers back once: copy the JSON from the `<>` view again, and import it in Lore Builder. If you forget, nothing breaks. Lore Builder reminds you after an export.
 
+### Paste the script too
+
+*From version 0.8.* This is only for a world with [events that last or have a pause](events.md), or with a bot that has [levels](reference.md#experimental-features). A lorebook of JanitorAI cannot do these, so Lore Builder writes a script for them. You do not have to read it.
+
+1. After the lorebook, Lore Builder says **One more thing to paste: the script**. If a bot has levels, choose for which bot it is. Then click **Copy to clipboard**.
+2. On JanitorAI, open **Scripts** in the menu of your profile, then **Create New Script**. Choose **Advanced**, not Lorebook.
+3. Paste the script over what is there, and save.
+4. Assign it to your bot, next to the lorebook.
+
+The cards in the script are off in the lorebook, or they would come twice. That is normal: leave them off there.
+
+When you change one of these cards, export again, and paste both.
+
+To see what the script does, open **Test Chat** with your bot, then **Show Debug Panel**. At each message, a line gives the number of the reply, the level, and the cards that came up.
+
 ## You changed something on both sides
 
 You can also edit your lorebook on JanitorAI. Bring it back with **Import JSON…** as above:
