@@ -157,6 +157,8 @@ function choose<T>(title: string, choices: Choice<T>[], ...content: Child[]): Pr
         ...others.map((c) => h("button", { type: "button", className: c.className ?? "", onclick: () => finish(c.value) }, c.label)),
         !choices.some((c) => JUST_CLOSE.includes(c.label)) && h("button", { type: "button", onclick: () => finish() }, "Cancel"))));
     dialog.showModal();
+    // The browser goes to the first link or field, and Enter would then open the help.
+    if (document.activeElement?.classList.contains("help")) (dialog.querySelector<HTMLElement>("input:not([hidden]), select, textarea") ?? dialog.querySelector<HTMLElement>(".actions .push"))?.focus();
   });
 }
 
