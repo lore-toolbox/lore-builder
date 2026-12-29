@@ -55,6 +55,7 @@ const WEB = join(LIB, "..", "web");
 const STATIC: Record<string, [file: string, type: string]> = {
   "/": [join(WEB, "index.html"), "text/html"],
   "/style.css": [join(WEB, "style.css"), "text/css"],
+  "/icon.svg": [join(WEB, "icon.svg"), "image/svg+xml"],
   "/app.js": [join(LIB, "web", "app.js"), "text/javascript"],
   // imported by app.js
   "/core/diff.js": [join(LIB, "core", "diff.js"), "text/javascript"],

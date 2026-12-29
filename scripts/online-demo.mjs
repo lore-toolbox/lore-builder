@@ -14,6 +14,7 @@ for (const f of program) put(f);
 for (const f of yaml) put(f, f.replace("node_modules/yaml/browser", "yaml"));
 for (const f of shims) put(f, f.replace("online/", ""));
 put("web/style.css", "style.css");
+put("web/icon.svg", "icon.svg");
 put("node_modules/yaml/LICENSE", "yaml/LICENSE");
 
 // Without the demo of the experimental features.
