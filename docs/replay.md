@@ -43,6 +43,6 @@ They are in the World Info window of SillyTavern too. Use the same values as you
 ## It is an approximation
 
 - It uses your world as it is now, not as it was during the chat.
-- Probabilities, groups, delays, scripts, and the cards that stay for some time are not played. The cards with such a setting say so.
+- Probabilities, groups, delays, scripts, and the cards that stay for some time are not played. The cards with such a setting say so. The [events by chance](events.md) are left out.
 - Keys written as regular expressions are searched as plain text.
 - JanitorAI does not say how it searches a chat, so this follows SillyTavern.

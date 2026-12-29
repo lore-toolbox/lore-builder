@@ -38,7 +38,7 @@ The text is put together like SillyTavern does with its default settings. These 
 
 - Your own preset in SillyTavern changes the answers a lot. JanitorAI has its own way, which is not public.
 - The card about the bot itself is left out, as in the usual [export of a bot](sillytavern.md#export-a-bot).
-- Scripts, regular expressions as keys, groups of cards and probabilities are not played.
+- Scripts, regular expressions as keys, groups of cards and probabilities are not played. An [event by chance](events.md) only comes up when you ask for it, under **Make an event happen**.
 - SillyTavern limits how much of the lorebook goes along. Here, all the cards that come up are sent.
 
 ## What it costs

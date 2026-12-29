@@ -1,3 +1,4 @@
+import { isByChance } from "./chance.js";
 import { type Card, compare, DEFAULTS, LOGIC, LoreError, type Meta, sameValue, tokens } from "./card.js";
 import { LINKS, linksOf, sentenceOf } from "./links.js";
 import { lint, type Problem } from "./lint.js";
@@ -24,13 +25,14 @@ export const isOn = (card: Card, cards: Card[]) => card.enabled && parentsOf(car
 export const isGenerated = (card: Card) => LIST.test(card.body);
 
 /** What to tell instead of a link that the model does not get. */
-export type Silent = "off" | "level" | "gone" | "empty";
+export type Silent = "off" | "level" | "chance" | "gone" | "empty";
 /** The sentence of a link. A card that the model must not know, or not yet, is never named: it can be a secret. */
 export function sentenceFor(card: Card, link: { to: string; text: string }, cards: Card[]): { sentence: string } | { silent: Silent } {
   const other = cards.find((c) => c.rel === link.to);
   if (!other) return { silent: "gone" };
   if (!isOn(other, cards)) return { silent: "off" };
   if (other.level && !sameValue(other.level, card.level)) return { silent: "level" };
+  if (isByChance(other)) return { silent: "chance" };
   const sentence = sentenceOf(card, other, link.text);
   return sentence ? { sentence } : { silent: "empty" };
 }
@@ -52,7 +54,8 @@ export function listsOf(card: Card, cards: Card[]): Record<string, string> {
     if (placeholder in lists) continue;
     const groups = new Map<string, { rank: number; lines: string[] }>();
     for (const c of inside) {
-      if (c.level || (type !== undefined && !isOfType(c.tags, type))) continue; // a list would tell what has to wait for a level
+      // A list would tell what has to wait for a level, or for its chance.
+      if (c.level || isByChance(c) || (type !== undefined && !isOfType(c.tags, type))) continue;
       const { label, rank } = typeOf(c.tags), group = groups.get(label) ?? { rank, lines: [] };
       group.lines.push(c.summary ? `- ${c.name}: ${c.summary}` : `- ${c.name}`);
       groups.set(label, group);

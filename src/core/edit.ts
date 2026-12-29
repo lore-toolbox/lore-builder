@@ -19,6 +19,14 @@ export interface Edit { fields: Meta; body?: string; notes?: string; secretLinks
 const isText = (v: unknown) => typeof v === "string";
 const isNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 const isFlag = (v: unknown) => typeof v === "boolean";
+/** Only how long an entry lasts, and its pause: the other settings of SillyTavern are kept as they came. */
+const TIMES = ["sticky", "cooldown"];
+function withTimes(before: Meta, next: unknown): Meta | undefined {
+  const after = (typeof next === "object" && next !== null && !Array.isArray(next) ? next : next === null ? {} : undefined) as Meta | undefined;
+  const rest = (m: Meta) => Object.entries(m).filter(([k]) => !TIMES.includes(k));
+  const isRight = after && sameValue(rest(before), rest(after)) && TIMES.every((k) => !(k in after) || sameValue(after[k], before[k]) || (Number.isSafeInteger(after[k]) && (after[k] as number) > 0));
+  return isRight ? after : undefined;
+}
 const isTextList = (v: unknown) => Array.isArray(v) && v.every(isText);
 
 /** The fields the editor may change. The id is deliberately not one of them. */
@@ -28,6 +36,7 @@ const EDITABLE: Record<string, (v: unknown) => boolean> = {
   logic: (v) => LOGIC.includes(v as never),
   level: isFromLevel, links: isLinks,
   order: isNumber, rank: isNumber, probability: isNumber, minMessages: isNumber,
+  inclusionGroupRaw: isText, sillytavern: () => true, // see withTimes
   enabled: isFlag, constant: isFlag, case_sensitive: isFlag, matchWholeWords: isFlag,
 };
 
@@ -35,6 +44,13 @@ export function applyEdit(card: Card, { fields, body }: Edit): Card {
   const meta = { ...card.meta };
   for (const [k, v] of Object.entries(fields)) {
     if (!Object.hasOwn(EDITABLE, k)) throw new LoreError(`field "${k}" cannot be edited`);
+    if (k === "sillytavern") {
+      const next = withTimes(card.sillytavern, v);
+      if (!next) throw new LoreError(`invalid value for "${k}"`);
+      if (Object.keys(next).length) meta[k] = next;
+      else delete meta[k];
+      continue;
+    }
     if (v === null || (k in DEFAULTS && sameValue(DEFAULTS[k], v))) delete meta[k];
     else if (EDITABLE[k]!(v)) meta[k] = v;
     else throw new LoreError(`invalid value for "${k}"`);

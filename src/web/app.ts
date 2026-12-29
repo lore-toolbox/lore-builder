@@ -29,6 +29,7 @@ import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
 import { type Level, LEVELS, levelsOf } from "../core/levels.js";
 import { LANGUAGE, LANGUAGE_CODES, languageLabel, languageName, languageOf, withoutLanguage } from "../core/bot-language.js";
+import { EVENT, expectation, isByChance, ONCE, timingOf, USUAL } from "../core/chance.js";
 import { allTagsIn, BOT_TAGS, FOR_ADULTS, tagIcon, TAGS, tagsIn } from "../core/bot-tags.js";
 import { layOut, type Pull } from "../core/map-layout.js";
 import type { TryAnswer, TryCard, TryMessage, TryView } from "../core/try-bot.js";
@@ -207,7 +208,7 @@ function change(card: CardView, field: string, next: unknown) {
   const { fields } = draftOf(card);
   if (same(card.meta[field], next)) delete fields[field];
   else fields[field] = next ?? null;
-  if (field === "tags") { showType(); showHeadings(); }
+  if (field === "tags") { showType(); showHeadings(); showChance(); }
   changed(card);
 }
 
@@ -760,12 +761,13 @@ const EDITED_HERE = new Set(["name", "level", "id", "order", "rank", "keys", "se
 
 /** Shows the JanitorAI and SillyTavern fields that the form does not edit, such as scripts, so that users know they are safe. */
 function keptFields(card: CardView): HTMLElement | false {
-  const { janitor, sillytavern, ...own } = card.meta;
+  const { janitor, sillytavern, ...own } = card.meta, isEvent = isChanceEvent(card);
+  const isShown = ([k]: [string, unknown]) => !(isEvent && ["sticky", "cooldown", "inclusionGroupRaw"].includes(k));
   const show = (title: string, kept: [string, unknown][]) => kept.length > 0 && h("div", { className: "field kept" }, h("span", {}, title),
     ...kept.map(([k, v]) => h("pre", {}, `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)));
   const groups = [
-    show("Kept from JanitorAI and exported unchanged", [...Object.entries(own).filter(([k]) => !EDITED_HERE.has(k)), ...Object.entries((janitor ?? {}) as Meta)]),
-    show("Kept from SillyTavern, and only exported there", Object.entries((sillytavern ?? {}) as Meta)),
+    show("Kept from JanitorAI and exported unchanged", [...Object.entries(own).filter(([k]) => !EDITED_HERE.has(k)).filter(isShown), ...Object.entries((janitor ?? {}) as Meta)]),
+    show("Kept from SillyTavern, and only exported there", Object.entries((sillytavern ?? {}) as Meta).filter(isShown)),
   ];
   return groups.some(Boolean) && h("div", {}, ...groups);
 }
@@ -894,6 +896,92 @@ function botButtons(card: CardView): Child[] {
   return [typeOf(tagsOf(card)).label === sectionIn(CHARACTERS)?.label && h("button", { onclick: () => void attempt(() => createBot(current(card))) }, "Make a bot from this card…")];
 }
 
+const isChanceEvent = (card: CardView) => isByChance({ meta: { probability: value(card, "probability") }, tags: tagsOf(card) });
+const timesOf = (card: CardView) => (value(card, "sillytavern") ?? {}) as Meta;
+/** Draws the settings of an event by chance again, and those under Advanced. */
+let showChance = () => {};
+/** What an event had before its box was unticked, to find it again. */
+const chancesBefore = new Map<string, Meta>();
+
+/** Changes how long an entry lasts, or its pause. Its other settings for SillyTavern stay. */
+function changeTimes(card: CardView, times: Record<string, number | undefined>) {
+  const next = Object.fromEntries(Object.entries({ ...timesOf(card), ...times }).filter(([, v]) => v !== undefined));
+  change(card, "sillytavern", Object.keys(next).length ? next : null);
+}
+
+/** For an event: whether it comes up by chance, and when, in plain words. */
+function chanceField(card: CardView, advanced: HTMLElement): HTMLElement {
+  const box = h("div", {}), FIELDS = ["probability", "constant", "minMessages", "inclusionGroupRaw"];
+  const now = () => current(card);
+  const turn = (isOn: boolean) => {
+    const { sticky, cooldown } = timesOf(now()) as Record<string, number | undefined>;
+    if (isOn) {
+      const had = chancesBefore.get(card.path);
+      if (had) for (const f of FIELDS) change(now(), f, had[f] ?? null);
+      else {
+        change(now(), "probability", USUAL.probability);
+        // With keys, it waits for them, as the card did so far.
+        if (!((value(now(), "keys") as unknown[] | undefined) ?? []).length) change(now(), "constant", true);
+      }
+      changeTimes(now(), (had?.times as Record<string, number | undefined> | undefined) ?? { sticky: sticky ?? USUAL.sticky, cooldown: cooldown ?? USUAL.cooldown });
+    } else {
+      chancesBefore.set(card.path, { ...Object.fromEntries(FIELDS.map((f) => [f, value(now(), f)])), times: { sticky, cooldown } });
+      for (const f of FIELDS) change(now(), f, null);
+      changeTimes(now(), { sticky: undefined, cooldown: undefined });
+    }
+    showChance();
+    document.getElementById("by-chance")?.focus();
+  };
+  showChance = () => {
+    const isEvent = isOfType(tagsOf(now()), EVENT), isOn = isChanceEvent(now());
+    advanced.replaceChildren(...(isOn ? [] : [checkbox(now(), "constant", "Always active", false), h("div", { className: "row" }, field("Probability (%)", numberInput(now(), "probability", "100")), field("Minimum messages", numberInput(now(), "minMessages", "0")))]));
+    if (!isEvent) return box.replaceChildren();
+    const tick = h("input", { id: "by-chance", type: "checkbox", checked: isOn, onchange: () => turn(tick.checked) });
+    const top = h("label", { className: "checkbox" }, tick, "🎲 It happens by chance, while the story goes on");
+    if (!isOn) return box.replaceChildren(top);
+    const said = h("p", { className: "said-chance", role: "status" }), shared = h("p", { className: "hint" });
+    const tell = () => {
+      const group = String(value(now(), "inclusionGroupRaw") ?? "").trim(), rivals = !group ? 0 : state.cards.filter((c) => c.path !== card.path && isEnabled(c) && !offBy(c.path) && isChanceEvent(c) && String(value(c, "inclusionGroupRaw") ?? "").trim() === group).length;
+      const meta = { probability: value(now(), "probability"), minMessages: value(now(), "minMessages"), sillytavern: timesOf(now()) };
+      said.textContent = expectation(timingOf({ meta }, rivals));
+      shared.textContent = !rivals ? "" : `It shares its group with ${countOf(rivals, "other event")}. SillyTavern picks one of them before it rolls the dice, so its chance is about ${Math.round(timingOf({ meta }, rivals).chance * 10) / 10}% when they can all come up.`;
+    };
+    /** A whole number. What cannot be one is not kept. */
+    const count = (start: number | undefined, least: number, most: number, keep: (n: number | undefined) => void, placeholder = "") => {
+      const input = h("input", { type: "number", min: String(least), max: String(most), value: start ? String(start) : "", placeholder });
+      input.oninput = () => { if (!input.checkValidity() || (!input.value && !placeholder)) return; keep(input.valueAsNumber || undefined); tell(); };
+      return input;
+    };
+    const { sticky, cooldown } = timesOf(now()) as Record<string, number | undefined>, isOnce = (cooldown ?? 0) >= ONCE;
+    const where = h("select", { onchange: () => { change(now(), "constant", where.value === "any" ? true : null); showWhere(); } }, new Option("Anywhere", "any"), new Option("Only when one of its keys is in the chat", "keys"));
+    where.value = value(now(), "constant") ? "any" : "keys";
+    const whereHint = h("p", { className: "hint" }), showWhere = () => { whereHint.textContent = where.value === "any" ? "" : "The name of a place, for example: a storm that only breaks out at the harbor."; };
+    showWhere();
+    const pause = count(isOnce ? USUAL.cooldown : cooldown, 1, ONCE - 1, (n) => changeTimes(now(), { cooldown: n }), "No pause"), once = h("input", { type: "checkbox", checked: isOnce });
+    pause.disabled = isOnce;
+    once.onchange = () => { pause.disabled = once.checked; changeTimes(now(), { cooldown: once.checked ? ONCE : pause.valueAsNumber || undefined }); tell(); };
+    const groups = [...new Set(state.cards.filter(isChanceEvent).map((c) => String(value(c, "inclusionGroupRaw") ?? "").trim()).filter(Boolean))];
+    const group = h("input", { value: String(value(now(), "inclusionGroupRaw") ?? ""), placeholder: "weather" });
+    group.setAttribute("list", "event-groups");
+    group.oninput = () => { change(now(), "inclusionGroupRaw", group.value.trim() || null); tell(); };
+    tell();
+    box.replaceChildren(top, h("div", { className: "by-chance" },
+      field("Where", where), whereHint,
+      h("div", { className: "row" },
+        field("Chance per reply (%)", count(value(now(), "probability") as number, 1, 99, (n) => change(now(), "probability", n))),
+        field("Lasts (messages)", count(sticky, 1, 1000, (n) => changeTimes(now(), { sticky: n }), "One reply")),
+        field("Pause (messages)", pause),
+        field("Not before message", count(value(now(), "minMessages") as number | undefined, 1, ONCE, (n) => change(now(), "minMessages", n ?? null), "Any time"))),
+      h("label", { className: "checkbox" }, once, "Only once in a chat"),
+      field("Never at the same time as the other events of this group", group), h("datalist", { id: "event-groups" }, ...groups.map((g) => h("option", { value: g }))),
+      said, shared,
+      h("p", { className: "hint" }, "Write its text as what happens now, and what to do with it: “A storm breaks over the harbor. {{char}} notices it, and it changes the scene.” Your messages count, and so do those of the bot."),
+      h("p", { className: "hint" }, "SillyTavern rolls the dice by itself, at each reply. JanitorAI only knows the chance, the keys and the first message: there, it lasts for one reply, and can come back at any time.")));
+  };
+  showChance();
+  return box;
+}
+
 /** What the author keeps for themselves. The server leaves it out of all that goes out, see notes.ts. */
 function notesField(card: CardView): HTMLElement {
   const notes = h("textarea", { className: "notes", value: notesOf(card), ariaLabel: "Private notes", placeholder: "What is still undecided, what this card hides, what the scene is for…" });
@@ -903,6 +991,7 @@ function notesField(card: CardView): HTMLElement {
 }
 
 const SILENT = {
+  chance: "The model does not get it: that event comes up by chance, and this would tell it before. Write this link on the event instead.",
   off: "The model does not get it: that card is off, or a draft.", level: "The model does not get it: that card waits for a level of the story.",
   gone: "That card is not there any more.", empty: "Say in a few words what ties them.",
 };
@@ -968,6 +1057,7 @@ function renderEditor() {
   count = h("span", { className: "count" });
   rendered = h("pre");
   mentions = h("div", { className: "mentions" });
+  const usual = h("div", {});
   $("editor").replaceChildren(h("div", { className: "form" },
     banner,
     h("div", { className: "card-tools" },
@@ -983,13 +1073,14 @@ function renderEditor() {
       !world && field("Type", typeInput(card)),
       !world && field("Place in the tree", placeInput(card), "wide"),
       field("Position in the lorebook", numberInput(card, "order", "last"))),
-    isListed(card) && h("div", { className: "row" },
+    isListed(card) && !isChanceEvent(card) && h("div", { className: "row" },
       field(parent ? `Short description in the list of ${nameAt(parent)}` : "Short description in the world's list",
         textInput(card, "summary", "Without it, only the name is listed"), "wide"),
       field("Rank in the list", numberInput(card, "rank", "last"))),
     tagInput(card, "keys", "Keys that trigger the entry"),
     tagInput(card, "secondary", "Secondary keys"),
     field("With secondary keys, trigger only if", logic),
+    chanceField(card, usual),
     levelField(card),
     textField(card, textLabel),
     linksField(card),
@@ -999,11 +1090,8 @@ function renderEditor() {
     h("details", { open: detailsOpen, ontoggle: (e) => { detailsOpen = (e.target as HTMLDetailsElement).open; } },
       h("summary", {}, "Advanced"),
       h("div", { className: "row" },
-        checkbox(card, "constant", "Always active", false),
         checkbox(card, "matchWholeWords", "Match whole words", true), checkbox(card, "case_sensitive", "Case sensitive", false)),
-      h("div", { className: "row" },
-        field("Probability (%)", numberInput(card, "probability", "100")),
-        field("Minimum messages", numberInput(card, "minMessages", "0"))),
+      usual,
       h("div", { className: "row" }, tagInput(card, "tags", "Tags", card.folderTags)),
       keptFields(card)),
     h("details", { open: LIST.test(bodyOf(card)) }, h("summary", {}, "Text as the model gets it", count), rendered),
@@ -1707,9 +1795,10 @@ function renderPanel() {
   if (!$("sim-level").contains(document.activeElement)) renderSimLevel();
   $("sim").replaceChildren(
     ...preview.hits.map((hit) => h("div", { className: `hit${hit.triggered ? "" : " blocked"}` },
-      h("span", { className: "status" }, hit.triggered ? `~${hit.tokens} tokens` : "blocked"),
+      h("span", { className: "status" }, !hit.triggered ? "blocked" : hit.chance === undefined ? `~${hit.tokens} tokens` : `🎲 ${hit.chance}%`),
       openButton(hit.path, hit.name),
       h("small", {}, hit.keys.length ? `matched ${hit.keys.join(", ")}` : "always active"),
+      hit.chance !== undefined && h("small", {}, `by chance: ~${hit.tokens} tokens, not in the total`),
       hit.scripted && h("small", {}, "its script is not simulated"),
       hit.level !== undefined ? h("small", {}, `only from the level ${hit.level}`) : !hit.triggered && h("small", {}, `secondary keys found: ${hit.secondary.join(", ") || "none"}`))),
     ...(typed ? [h("div", { className: "total" }, preview.hits.length ? `~${preview.total} tokens injected` : "No entry triggers.")] : []));
@@ -4246,7 +4335,7 @@ function proposalForm(p: ProposalView, typed: string | undefined, done: (next: P
 
 /** A message of the trial. `cards` are those that this message of the user brought. `before` are the answers that it replaced. */
 interface Said extends TryMessage { cards?: TryCard[]; before?: string[]; cut?: boolean }
-interface Trial { said: Said[]; you: string; persona: string; depth: number; chain: boolean; greeting: number; used: number; prompt: string }
+interface Trial { said: Said[]; you: string; persona: string; depth: number; chain: boolean; events: string[]; greeting: number; used: number; prompt: string }
 /** The chats with the bots, until the page is closed: one can change a card, and come back to compare. */
 const trials = new Map<string, Trial>();
 
@@ -4258,12 +4347,12 @@ async function tryIt(bot: Bot) {
   if (!await hasAi(title, "Chat with this bot for a moment, and see which cards each message brings.")) return;
   const { file } = bot, greetings = [bot.fields.first_mes, ...((bot.fields[GREETINGS] as unknown[] | null | undefined) ?? [])].map((t) => String(t ?? "").trim()).filter(Boolean);
   const greet = (n: number): Said[] => (greetings[n] ? [{ isUser: false, text: greetings[n] }] : []);
-  const fresh = (old?: Trial): Trial => ({ you: old?.you ?? "User", persona: old?.persona ?? "", depth: old?.depth ?? 2, chain: old?.chain ?? false, greeting: old?.greeting ?? 0, used: 0, prompt: "", said: greet(old?.greeting ?? 0) });
+  const fresh = (old?: Trial): Trial => ({ you: old?.you ?? "User", persona: old?.persona ?? "", depth: old?.depth ?? 2, chain: old?.chain ?? false, events: old?.events ?? [], greeting: old?.greeting ?? 0, used: 0, prompt: "", said: greet(old?.greeting ?? 0) });
   let trial = trials.get(file) ?? fresh(), running: AbortController | undefined;
   // Before the first message, the greeting is the one of now.
   if (!trial.said.some((m) => m.isUser)) trial = fresh(trial);
   trials.set(file, trial);
-  const request = (said: Said[]) => ({ file, messages: said.map(({ isUser, text }) => ({ isUser, text })), you: trial.you, persona: trial.persona, depth: trial.depth, chain: trial.chain });
+  const request = (said: Said[]) => ({ file, messages: said.map(({ isUser, text }) => ({ isUser, text })), you: trial.you, persona: trial.persona, depth: trial.depth, chain: trial.chain, events: trial.events });
   const look = await api<TryView>("try/look", request(trial.said));
 
   const log = h("div", { className: "trial", role: "log" }), error = h("p", { className: "form-error", role: "alert" }), size = h("p", { className: "hint" }), sent = h("pre"), seen = h("details", {}, h("summary", {}, "See what was sent last"), sent);
@@ -4282,7 +4371,7 @@ async function tryIt(bot: Bot) {
       m.before && h("details", {}, h("summary", {}, `Earlier answers: ${m.before.length}`), ...m.before.map((t) => h("div", { className: "words" }, ...withActions(filled(t))))))),
       ...(busy ? [h("p", { className: "hint", role: "status" }, `${botName(bot)} is writing…`)] : []));
     log.scrollTop = log.scrollHeight;
-    for (const el of [box, send, restart, ...settings.querySelectorAll<HTMLInputElement>("input, textarea, select, button")]) el.disabled = busy;
+    for (const el of [box, send, restart, ...[settings, happening].flatMap((part) => (part ? [...part.querySelectorAll<HTMLInputElement>("input, textarea, select, button")] : []))]) el.disabled = busy;
     again.disabled = busy;
     again.hidden = !trial.said.some((m) => m.isUser);
     again.textContent = trial.said.at(-1)?.isUser ? "Ask again" : "Another answer";
@@ -4337,11 +4426,16 @@ async function tryIt(bot: Bot) {
     greetings.length > 1 && field("First message. Another one starts the chat again", greeting),
     field("How many of the last messages are searched for keys. SillyTavern starts with 2", depth),
     h("label", { className: "checkbox" }, chain, "The text of a card can trigger other cards"));
+  // What is saved, like the rest of this chat.
+  const events = state.cards.filter((c) => isByChance({ meta: c.meta, tags: tagsOf(c) }) && isEnabled(c) && c.body.trim());
+  const happening = events.length > 0 && h("details", { open: trial.events.length > 0 }, h("summary", {}, "🎲 Make an event happen"),
+    h("p", { className: "hint" }, "Here, nothing comes up by chance. A ticked event goes along with each message, until you untick it."),
+    ...events.map((c) => { const box = h("input", { type: "checkbox", checked: trial.events.includes(c.path), onchange: () => { trial.events = trial.events.filter((p) => p !== c.path).concat(box.checked ? [c.path] : []); } }); return h("label", { className: "checkbox" }, box, c.name); }));
   const unsaved = botDrafts.has(file) || drafts.size > 0;
   const closed = choose(title, [{ label: "Close", value: true }],
     h("p", { className: "hint" }, "An approximation: the prompt is built like the one of SillyTavern with its default settings. Your preset there, or JanitorAI, gives other answers."),
     unsaved && h("p", { className: "warning" }, "⚠ Some changes are not saved yet: this chat does not use them."),
-    log, box, h("div", { className: "actions" }, send, again, stop, restart), error, settings, seen, size,
+    log, box, h("div", { className: "actions" }, send, again, stop, restart), error, happening, settings, seen, size,
     h("p", { className: "hint" }, "This chat is not saved. You can close this window, change a card, save it, and come back for another answer. It is gone once you close or reload the page."));
   const dialog = $<HTMLDialogElement>("dialog");
   dialog.classList.add("wide");
@@ -4392,7 +4486,7 @@ async function showReplay() {
   const depth = h("input", { type: "number", min: "0", max: "100", value: String(run.depth) }), budget = h("input", { type: "number", min: "0", step: "100", value: run.budget ? String(run.budget) : "", placeholder: "No limit" }), chain = h("input", { type: "checkbox", checked: run.chain });
   let looks = 0;
 
-  const show = ({ turns, cards, bot }: ReplayView) => {
+  const show = ({ turns, cards, bot, events }: ReplayView) => {
     const count = turns.length, by = (c: ReplaySummary) => c.keys.length ? `called by ${c.keys.slice(0, 4).map(([key, n]) => `${key} (${n})`).join(", ")}${c.keys.length > 4 ? "…" : ""}` : "";
     const line = (c: ReplaySummary) => {
       const was = run.before?.get(c.path);
@@ -4421,7 +4515,7 @@ async function showReplay() {
     const goToTurn = (message: number) => { draw(); all.open = true; const el = all.querySelector<HTMLElement>(`[data-message="${message}"]`); el?.scrollIntoView({ block: "center" }); el?.focus({ preventScroll: true }); };
     const heavy = turns.filter((t) => t.tokens > 0).sort((a, b) => b.tokens - a.tokens).slice(0, 3), total = turns.reduce((sum, t) => sum + t.tokens, 0);
     body.replaceChildren(
-      h("p", {}, h("strong", {}, chat.name), `: ${countOf(messages.length, "message")}, ${count === 1 ? "1 reply" : `${count} replies`} of the bot.${count ? ` The cards take ~${Math.round(total / count)} tokens on average.` : ""}${bot !== undefined ? ` The own card of ${bot} is left out, as in the export of a bot.` : ""}`),
+      h("p", {}, h("strong", {}, chat.name), `: ${countOf(messages.length, "message")}, ${count === 1 ? "1 reply" : `${count} replies`} of the bot.${count ? ` The cards take ~${Math.round(total / count)} tokens on average.` : ""}${bot !== undefined ? ` The own card of ${bot} is left out, as in the export of a bot.` : ""}${events.length ? ` The events by chance are left out too: ${events.join(", ")}.` : ""}`),
       ...[
         heavy.length > 0 && h("p", {}, "The heaviest: ", ...heavy.flatMap((t, i) => [i ? ", " : "", h("button", { type: "button", className: "link", onclick: () => goToTurn(t.message) }, `message ${t.message + 1}`), ` (~${t.tokens} tokens)`]), "."),
         group("Come up with at least half of the replies", often, "A common key is often the cause. Give the card more specific keys, or secondary keys, then replay the same chat."),

@@ -12,6 +12,8 @@ export interface SimHit {
   keys: string[];
   secondary: string[];
   constant: boolean;
+  /** In %, when it is not sure to come up: it is not in the total. */
+  chance?: number;
   /** The entry also has a script or a special mode, which is not simulated. */
   scripted: boolean;
   /** The level that the card waits for, when it is what blocks it. */
@@ -55,12 +57,14 @@ export function callsOf(card: Card, comesUp: (key: string) => boolean): Pick<Sim
   return { keys, secondary, triggered };
 }
 
+const chanceOf = (c: Card) => (typeof c.meta.probability === "number" ? c.meta.probability : 100);
+
 /** Which entries a message triggers, and why. */
 export function simulate(text: string, cards: Card[], reached = noLevel): { hits: SimHit[]; total: number } {
   const hits: SimHit[] = [];
   for (const c of ordered(cards)) {
     const calls = isOn(c, cards) && callsOf(c, (k) => matches(k, text, c));
-    if (calls) hits.push({ path: c.rel, name: c.name, tokens: tokens(render(c, cards)), ...calls, ...(!reached(c) && { triggered: false, level: c.level!.from }), constant: c.constant, scripted: c.isScripted });
+    if (calls) hits.push({ path: c.rel, name: c.name, tokens: tokens(render(c, cards)), ...calls, ...(!reached(c) && { triggered: false, level: c.level!.from }), constant: c.constant, ...(chanceOf(c) < 100 && { chance: chanceOf(c) }), scripted: c.isScripted });
   }
-  return { hits, total: hits.reduce((sum, h) => sum + (h.triggered ? h.tokens : 0), 0) };
+  return { hits, total: hits.reduce((sum, h) => sum + (h.triggered && h.chance === undefined ? h.tokens : 0), 0) };
 }

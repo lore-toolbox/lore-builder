@@ -6,15 +6,16 @@
 import { type AiSettings, complete, isReady, type Message } from "./ai.js";
 import { NOTE } from "./bot-fields.js";
 import { listBots, ownCardOf } from "./bots.js";
+import { isByChance, positionOf } from "./chance.js";
 import { type Card, LoreError, tokens } from "./card.js";
-import { ordered, render } from "./export.js";
+import { isOn, ordered, render } from "./export.js";
 import { greetingWithLevel, levelIn, levelsOf, noteWithLevels } from "./levels.js";
 import { levelSaid, type Reached, simulate } from "./sim.js";
 import type { Universe } from "./universe.js";
 
 export interface TryMessage { isUser: boolean; text: string }
 /** `you` is the name of the user, and `persona` what is said of them. `depth` is how many of the last messages are searched for keys. */
-export interface TryRequest { file: string; messages: TryMessage[]; you?: string; persona?: string; depth?: number; chain?: boolean }
+export interface TryRequest { file: string; messages: TryMessage[]; you?: string; persona?: string; depth?: number; chain?: boolean; /** The events by chance that are going on. The others do not come up. */ events?: string[] }
 /** `by`: the keys that called it, or what else did. `isBlocked`: its secondary keys kept it out. */
 export interface TryCard { path: string; name: string; tokens: number; by: string; isBlocked: boolean }
 export interface TryView { cards: TryCard[]; /** What is sent. */ prompt: string; tokens: number; host: string; model: string }
@@ -29,20 +30,22 @@ const MAX_ROUNDS = 10;
 interface Found { card: Card; by: string }
 
 /** The cards that these messages trigger, in the order of the export, and those that are blocked. */
-function triggered(cards: Card[], own: string | undefined, lines: string[], count: number, depth: number, chain: boolean, reached: Reached): { found: Found[]; blocked: Found[] } {
+function triggered(cards: Card[], own: string | undefined, lines: string[], count: number, depth: number, chain: boolean, reached: Reached, events: string[]): { found: Found[]; blocked: Found[] } {
   const all = new Map<string, Found>(), blocked = new Map<string, Found>();
   const look = (text: string, from?: string) => {
     const fresh: Card[] = [];
     for (const hit of simulate(text, cards, reached).hits) {
       const card = cards.find((c) => c.rel === hit.path)!, by = from ? `${hit.keys.join(", ")}, in the text of ${from}` : hit.constant ? "always there" : hit.keys.join(", ");
-      if (card.rel === own || all.has(card.rel) || card.meta.probability === 0 || Number(card.meta.minMessages ?? 0) > count) continue;
+      if (isByChance(card) || card.rel === own || all.has(card.rel) || card.meta.probability === 0 || Number(card.meta.minMessages ?? 0) > count) continue;
       if (!hit.triggered) { blocked.set(card.rel, blocked.get(card.rel) ?? { card, by }); continue; }
       all.set(card.rel, { card, by });
       fresh.push(card);
     }
     return fresh;
   };
-  let fresh = look(depth > 0 ? lines.slice(-depth).join("\n") : "");
+  const going = cards.filter((c) => c.isEntry && isByChance(c) && events.includes(c.rel) && isOn(c, cards));
+  for (const card of going) all.set(card.rel, { card, by: "you made it happen" });
+  let fresh = [...going, ...look(depth > 0 ? lines.slice(-depth).join("\n") : "")];
   for (let round = 0; chain && fresh.length && round < MAX_ROUNDS; round++) fresh = fresh.flatMap((c) => look(render(c, cards), c.name));
   for (const path of all.keys()) blocked.delete(path);
   const order = ordered(cards).map((c) => c.rel), sorted = (m: Map<string, Found>) => [...m.values()].sort((a, b) => order.indexOf(a.card.rel) - order.indexOf(b.card.rel));
@@ -64,8 +67,8 @@ function prepare(universe: Universe, settings: AiSettings, request: TryRequest):
   const lines = chat.map((m) => `${m.role === "user" ? you : char}: ${m.text}`), depth = Number.isInteger(request.depth) ? Math.max(0, request.depth!) : 2;
   const texts = chat.slice(depth ? -depth : chat.length).map((m) => m.text), now = levels && levels.list[levelIn(levels, chat.slice(-10).map((m) => m.text))]?.behavior;
   const note = levels ? fill(noteWithLevels(String(bot.fields[NOTE] ?? "").replace(/\r\n?/g, "\n"), levels)) : field(NOTE);
-  const { found, blocked } = triggered(cards, ownCardOf(universe, request.file), lines, chat.length, depth, request.chain === true, levelSaid(bot, texts));
-  const placeOf = (c: Card) => Number(c.sillytavern.position ?? 0), textOf = (c: Card) => fill(render(c, cards));
+  const { found, blocked } = triggered(cards, ownCardOf(universe, request.file), lines, chat.length, depth, request.chain === true, levelSaid(bot, texts), Array.isArray(request.events) ? request.events : []);
+  const placeOf = positionOf, textOf = (c: Card) => fill(render(c, cards));
   const world = (isHere: (place: number) => boolean) => found.filter((f) => isHere(placeOf(f.card))).map((f) => textOf(f.card)).join("\n");
   const examples = field("mes_example").split(/<START>/i).map((e) => e.trim()).filter(Boolean).map((e) => `[Example Chat]\n${e}`);
   // SillyTavern sends each of these apart. Together, they also suit the models that only take one message of the system.

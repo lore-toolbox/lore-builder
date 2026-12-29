@@ -137,8 +137,8 @@ function main(): number {
       const { hits, total } = simulate(text, open(dir).loadAll());
       for (const h of hits) {
         const blocked = h.triggered ? "" : h.level ? `  (only from the level ${h.level})` : `  (secondary keys found: ${h.secondary.join(", ") || "none"})`;
-        console.log(`${h.triggered ? "OK     " : "BLOCKED"} ${h.name.padEnd(22)} ~${String(h.tokens).padStart(4)} tokens  `
-          + `via ${h.keys.join(", ") || "constant"}${blocked}${h.scripted ? "  (its script is not simulated)" : ""}`);
+        console.log(`${!h.triggered ? "BLOCKED" : h.chance === undefined ? "OK     " : "MAYBE  "} ${h.name.padEnd(22)} ~${String(h.tokens).padStart(4)} tokens  `
+          + `via ${h.keys.join(", ") || "constant"}${blocked}${h.chance === undefined ? "" : `  (${h.chance}% of chance, not in the total)`}${h.scripted ? "  (its script is not simulated)" : ""}`);
       }
       console.log(`\nTotal injected: ~${total} tokens`);
       return 0;

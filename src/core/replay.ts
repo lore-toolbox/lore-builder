@@ -3,6 +3,7 @@
  * It follows SillyTavern (world-info.js, version 1.20.1), and leaves out what depends on chance or time.
  */
 import { listBots, ownCardOf } from "./bots.js";
+import { isByChance } from "./chance.js";
 import { type Card, LoreError, tokens } from "./card.js";
 import { isOn, ordered, render } from "./export.js";
 import { callsOf, levelSaid, noLevel, patternOf } from "./sim.js";
@@ -33,7 +34,7 @@ export interface ReplaySummary {
   /** Whether something of it is not played: a script, a chance, a group, or a delay. */
   isPartial: boolean;
 }
-export interface ReplayView { turns: ReplayTurn[]; cards: ReplaySummary[]; bot?: string }
+export interface ReplayView { turns: ReplayTurn[]; cards: ReplaySummary[]; bot?: string; /** The names of the events by chance, which are left out: nobody knows when they would have come up. */ events: string[] }
 
 const MAX_ROUNDS = 10, MAX_MESSAGES = 20_000;
 const numberIn = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : undefined);
@@ -56,7 +57,7 @@ export function replay(universe: Universe, request: ReplayRequest): ReplayView {
   const bot = bots.find((b) => b.file === (request.bot === undefined ? main?.file : request.bot)), own = bot && ownCardOf(universe, bot.file);
   const positions = new Map(ordered(cards).map((c, i) => [c, Number(c.meta.insertion_order ?? (i + 1) * 100)]));
   // The end of the prompt is served first when there is a budget.
-  const entries = [...positions.keys()].filter((c) => c.rel !== own && isOn(c, cards) && c.meta.probability !== 0).sort((a, b) => positions.get(b)! - positions.get(a)!);
+  const entries = [...positions.keys()].filter((c) => c.rel !== own && isOn(c, cards) && !isByChance(c) && c.meta.probability !== 0).sort((a, b) => positions.get(b)! - positions.get(a)!);
   const texts = new Map(entries.map((c) => [c, render(c, cards)])), sizes = new Map(entries.map((c) => [c, tokens(texts.get(c)!)]));
 
   // Each key is searched once in each message, so that a long chat stays fast.
@@ -130,7 +131,7 @@ export function replay(universe: Universe, request: ReplayRequest): ReplayView {
     return { message, cards: [...here.values(), ...[...blocked].filter(([c]) => !here.has(c)).map(([, r]) => r)], tokens: sum };
   });
   return {
-    turns, ...(bot && { bot: bot.name }),
+    turns, events: cards.filter((c) => c.isEntry && isByChance(c) && isOn(c, cards)).map((c) => c.name), ...(bot && { bot: bot.name }),
     cards: [...summary.values()].map(({ counts, ...of }) => ({ ...of, keys: [...counts].sort((a, b) => b[1] - a[1]) })).sort((a, b) => b.used - a.used || a.name.localeCompare(b.name)),
   };
 }

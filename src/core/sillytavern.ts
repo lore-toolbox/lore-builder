@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { tagsWithLanguage } from "./bot-language.js";
 import { BOT_FIELDS, filledPersona, GREETINGS, NOTE, PERSONA } from "./bot-fields.js";
 import { imagePath, listBots } from "./bots.js";
+import { isByChance, positionOf } from "./chance.js";
 import { type Card, DEFAULTS, LoreError, type Meta, sameValue, tokens } from "./card.js";
 import { isOn, ordered, toJson } from "./export.js";
 import { greetingWithLevel, indexOfLevel, keyFromLevel, levelKey, type Levels, levelsOf, noteWithLevels } from "./levels.js";
@@ -47,7 +48,7 @@ function toWorldInfo(entry: Meta, card: Card, uid: number, order: number, chain:
   const { selective: _, keysecondary, ...kept } = card.sillytavern, isUnused = !card.secondary.length && Array.isArray(keysecondary);
   return {
     // Whether its text can trigger other entries, as SillyTavern does by default.
-    ...ONLY_THERE, preventRecursion: !chain, ...kept,
+    ...ONLY_THERE, preventRecursion: !chain, ...(isByChance(card) && { position: positionOf(card) }), ...kept,
     uid, displayIndex: uid,
     comment: entry.name, addMemo: true,
     content: entry.content,
