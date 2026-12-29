@@ -58,7 +58,7 @@ Write the name of another card in a text, and Lore Builder links them. Under the
 
 - **Drafts** are cards that are not ready. The AI never gets them. Drag a card there, or use its **+**.
 - The **Enabled** switch turns a card off without moving it, and everything inside it too.
-- Removed cards go to the **Trash can**, at the bottom left, where you can restore them. A deleted world goes there too. **Empty trash can** erases all of it for good.
+- Removed cards go to the **Trash can**, at the bottom left, where you can restore them. A deleted world goes there too: **Delete this world…**, in the menu under its name, or at the bottom of **World settings…** before version 0.8. **Empty trash can** erases all of it for good.
 - **Duplicate this world…**, in the menu under the name of the world, makes a second world with the same cards, private notes, bots and page. Change anything there, the first one stays as it is. If you like the result, make the same changes in the first one: the two are never put together. This is there since version 0.8.
 - **Backup**, in the menu under the name of the world, at the top left, has **Save backup**, which copies everything, and **Load backup…**, which goes back to a copy. In version 0.3 and earlier, they are **Back up world** and **Restore backup…**. Do it before a big change.
 

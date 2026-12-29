@@ -191,8 +191,8 @@ test("a deleted world is moved whole, other files stay, and it can be restored",
   backUp(u);
   recent.add(root);
   const before = allFiles(root), text = readFileSync(u.settings, "utf8");
-  assert.throws(() => deleteWorld(u, "isle", recent), /Type the name/);
-  assert.throws(() => deleteWorld(u, undefined, recent), /Type the name/);
+  assert.throws(() => deleteWorld(u, "isle", recent), /now called Isle/);
+  assert.throws(() => deleteWorld(u, undefined, recent), /now called Isle/);
   assert.deepEqual(allFiles(root), before);
 
   const { folder, leftovers } = deleteWorld(u, " Isle ", recent);

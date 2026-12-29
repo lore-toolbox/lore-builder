@@ -46,9 +46,9 @@ function freeFolder(path: string, isFree = (p: string) => !existsSync(p)): strin
 
 const sameName = (a: unknown, b: string) => typeof a === "string" && a.trim().normalize() === b.trim().normalize();
 
-/** Deletes a world, whose name must be given. `leftovers` tells that its folder is still there, with other files. */
+/** Deletes a world. The name is the one that was shown. `leftovers` tells that its folder is still there, with other files. */
 export function deleteWorld(universe: Universe, name: unknown, recent: RecentWorlds): { folder: string; leftovers: boolean } {
-  if (!sameName(name, universe.name)) throw new LoreError(`Type the name of the world, ${universe.name}, to delete it.`);
+  if (!sameName(name, universe.name)) throw new LoreError(`This world is now called ${universe.name}. Reload the page before you delete it.`);
   const { root } = universe, above = dirname(root);
   const folder = freeFolder(join(above, FOLDER, `${basename(root) || "world"} ${stamp()}`));
   recent.addDeleted({ folder, from: root }); // first: an entry without its folder is ignored

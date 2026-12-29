@@ -360,7 +360,10 @@ test("what is only on git is shown, copied here, and taken off", async () => {
   assert.deepEqual([...others].reverse().map(([path, file]) => folder.addFromGit(path, file).file), [PATH, "Saltmere - Wren Ashby.png", "Saltmere - Odile Marsh 2.png"]);
   assert.deepEqual(await stateOf(p, folder), { images: { [PATH]: `same ${all[2]}`, "Saltmere - Odile Marsh 2.png": `same ${all[0]}`, "Saltmere - Wren Ashby.png": `same ${all[1]}` }, others: [] });
   await assert.rejects(p.removeImage(repo, inRepo(PATH), "0".repeat(40)), /changed on git/);
-  await p.removeImage(repo, inRepo(PATH), ids[inRepo(PATH)]!);
+  // The library is still being read when someone clicks: one waits for the other, even if the first one fails.
+  const [failed, read, , after] = await Promise.allSettled([p.removeImage(repo, inRepo(PATH), "0".repeat(40)), p.libraryState(repo, []), p.removeImage(repo, inRepo(PATH), ids[inRepo(PATH)]!), p.libraryState(repo, [])]);
+  assert.equal(failed!.status, "rejected");
+  assert.deepEqual([read, after].map((r) => (r!.status === "fulfilled" ? (r as PromiseFulfilledResult<Awaited<ReturnType<Publisher["libraryState"]>>>).value.others.length : r)), [3, 2]);
   assert.deepEqual(filesIn(), all.slice(0, 2));
   assert.equal(folder.count(), 3); // still here
   await p.removeImage(repo, inRepo(PATH), ids[inRepo(PATH)]!); // already done

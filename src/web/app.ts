@@ -2734,20 +2734,39 @@ async function signed<T>(title: string, signer: Signer | undefined, run: () => P
   }
 }
 
-async function takeOffGit(image: LibraryImage, { path, id }: { path: string; id: string }) {
-  if (shelfGit!.moves.length) return void await putInOrder(shelfGit); // its path changes: the library then shows it at its new one
+/** The image that a repo has under this id, after its files moved. */
+const onGitNow = (id: string) => [...Object.values(shelfGit?.images ?? {}), ...(shelfGit?.others.images ?? [])].find((i) => i.id === id);
+
+/** It is no longer shown there, before git is read again. */
+function forgetOnGit(path: string) {
+  if (!shelfGit) return;
+  shelfGit.others.images = shelfGit.others.images.filter((i) => i.path !== path);
+  for (const [file, there] of Object.entries(shelfGit.images)) if (there.path === path) delete shelfGit.images[file];
+}
+
+async function takeOffGit(image: LibraryImage, { path, id }: { path: string; id: string }): Promise<void> {
+  if (shelfGit!.moves.length) {
+    const file = shelf!.images.find((i) => i === image)?.path;
+    if (!await putInOrder(shelfGit)) return;
+    const there = onGitNow(id), now = file === undefined ? there as LibraryImage | undefined : shelf!.images.find((i) => i.path === file);
+    return there && now ? takeOffGit(now, there) : undefined;
+  }
   const { visibility, signer } = shelfGit!, title = `Take off git: ${fileTitle(path)}`, isHere = shelf!.images.some((i) => i === image);
   if (!await choose(title, [{ label: "Take off git", value: true, className: "remove" }],
     h("p", {}, isHere ? "The image leaves the repo. It stays in your library, on this computer." : "The image leaves the repo. It is not on this computer: copy it here first if you want to keep it."),
     historyNote(visibility))) return;
   const done = await signed(title, signer, async () => { toast("Taking it off git…"); await api("library/take-off", { path, id }); return true; });
   if (!done) return;
+  forgetOnGit(path);
   await loadLibrary();
   toast(`${fileTitle(path)} is no longer on git`);
 }
 
-async function takePageOff({ folder, name, id }: LibraryGit["pages"][number]) {
-  if (shelfGit!.moves.length) return void await putInOrder(shelfGit);
+async function takePageOff({ folder, name, id, root }: LibraryGit["pages"][number]): Promise<void> {
+  if (shelfGit!.moves.length) {
+    const page = await putInOrder(shelfGit) && shelfGit?.pages.find((p) => p.name === name && p.root === root);
+    return page ? takePageOff(page) : undefined;
+  }
   const { visibility, signer } = shelfGit!, title = `Take off git: the page of ${name}`;
   if (!await choose(title, [{ label: "Take off git", value: true, className: "remove" }],
     h("p", {}, "The page leaves the repo, with its pictures. The world and its choices for the page stay as they are."), historyNote(visibility))) return;
@@ -2788,16 +2807,20 @@ async function publishPage(root: string, name: string) {
   }
 }
 
-async function removeImage(image: Stored) {
+async function removeImage(image: Stored): Promise<void> {
   const there = shelfGit?.images[image.path], name = fileTitle(image.path), title = `Remove image: ${name}`, alsoGit = h("input", { type: "checkbox" });
   if (!await choose(title, [{ label: "Remove", value: true, className: "remove" }],
     h("p", {}, "It goes to the trash can, where you can restore it. Your worlds do not change."),
     there && h("label", { className: "checkbox" }, alsoGit, "Also take it off git"), there && historyNote(shelfGit!.visibility),
     Boolean(shelf!.repo) && !shelfGit && h("p", { className: "hint" }, "What is on git is not known now, so it does not change there."))) return;
   if (there && alsoGit.checked) {
-    if (shelfGit!.moves.length) return void await putInOrder(shelfGit); // then asked again, with its new place
+    if (shelfGit!.moves.length) {
+      const now = await putInOrder(shelfGit) && shelf!.images.find((i) => i.path === image.path);
+      return now ? removeImage(now) : undefined; // asked again, now that it is at its place
+    }
     const done = await signed(title, shelfGit!.signer, async () => { toast("Taking it off git…"); await api("library/take-off", there); return true; });
     if (!done) return;
+    forgetOnGit(there.path);
   }
   await api("library/remove", { file: image.path });
   await loadLibrary();
@@ -3128,7 +3151,6 @@ async function worldSettings() {
     field("Words too common to be a key, separated by commas", generic),
     h("div", { className: "field" }, language.element, h("p", { className: "hint" }, "Choose the one you chat in: the keys only work in that language. Auto follows the text of the card, or else what you ask, then the world.")),
     state.ai.canSetUp && field("Its own git repo, to publish it alone. Empty: the one of Settings", repo),
-    h("div", { className: "delete-world" }, h("button", { type: "button", className: "remove", onclick: () => void attempt(deleteWorld) }, "Delete world…")),
   ], async () => {
     const genericKeys = [...new Set(generic.value.split(",").map((k) => k.trim()).filter(Boolean))];
     if (state.ai.canSetUp) await api("publish/repo", { repo: repo.value });
@@ -3186,19 +3208,21 @@ async function restoreWorld() {
 let stopWatching = () => {};
 
 async function deleteWorld() {
-  const name = h("input", { required: true, autocomplete: "off", autofocus: true }), unsaved = drafts.size + botDrafts.size;
-  await askUntilDone(`Delete ${state.name}?`, "Delete", [
-    h("p", {}, `This removes the world from Lore Builder, with its ${countOf(state.cards.length, "card")}, its bots, its trash can and its backups. JanitorAI and SillyTavern do not change.`),
-    h("p", {}, "It goes to the trash can, where you can restore it."),
-    unsaved > 0 && h("p", {}, "The changes you have not saved are lost."),
-    field(`To confirm, type its name: ${state.name}`, name),
+  const { name, root, git } = state, unsaved = drafts.size + botDrafts.size, images = (await api<LibraryPage>("library")).images.filter((i) => i.bot?.root === root), alsoImages = h("input", { type: "checkbox" });
+  await askUntilDone(`Delete world: ${name}`, "Delete", [
+    h("p", {}, h("strong", {}, name), `, with ${countOf(state.cards.length, "card")} and ${countOf(state.bots.length, "bot")}, goes to the trash can. You can restore it from there.`),
+    unsaved > 0 && h("p", { className: "banner" }, "The changes you have not saved are lost."),
+    images.length > 0 && h("label", { className: "checkbox" }, alsoImages, `Also remove ${images.length === 1 ? "its image" : `its ${images.length} images`} from my library`),
+    images.length > 0 && h("p", { className: "hint" }, `Otherwise, ${images.length > 3 ? "they" : images.map((i) => i.name).join(", ")} ${images.length === 1 ? "stays" : "stay"} there. An image can hold the cards of the world too.`),
+    h("p", { className: "hint" }, `What is on JanitorAI${git.repo || git.ownRepo || git.library ? ", in SillyTavern or on git" : " or in SillyTavern"} does not change.`),
   ], async () => {
-    const { leftovers } = await api<{ leftovers: boolean }>("world/delete", { name: name.value });
+    const { leftovers } = await api<{ leftovers: boolean }>("world/delete", { name });
+    if (alsoImages.checked) for (const { path } of images) await api("library/remove", { file: path });
     stopWatching();
     drafts.clear();
     botDrafts.clear();
     await ask("World deleted", "OK",
-      h("p", {}, `${state.name} is in the trash can. You can restore it from there: it is in the File menu when no world is open, or at the bottom left of any world.`),
+      h("p", {}, `${name} is in the trash can${alsoImages.checked ? `, and so ${images.length === 1 ? "is its image" : "are its images"}` : ""}. You can restore ${alsoImages.checked ? "them" : "it"} from there: it is in the File menu when no world is open, or at the bottom left of any world.`),
       leftovers && h("p", {}, "The former folder had other files, which were not touched:"), leftovers && h("div", { className: "path" }, state.root));
     location.assign("./");
   }, "remove");
@@ -3264,7 +3288,7 @@ function renderWorldMenu() {
   learn.classList.toggle("dimmed", !state.ai.ready);
   $("world-menu").replaceChildren(menuItem("World settings…", worldSettings), menuItem("World check-up…", () => worldCheckup()), menuItem("Map of the world…", worldMap), menuItem("Duplicate this world…", duplicateWorld), h("hr"),
     menuItem("Import notes…", () => importNotes()), learn, h("hr"), menuItem("Page of the world…", worldPage), publish, h("hr"),
-    ...submenu("Backup", menuItem("Save backup", backUpWorld), menuItem("Load backup…", restoreWorld)));
+    ...submenu("Backup", menuItem("Save backup", backUpWorld), menuItem("Load backup…", restoreWorld)), h("hr"), menuItem("Delete this world…", deleteWorld));
 }
 
 /** What the menus show, as of the last time one was opened. */

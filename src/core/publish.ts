@@ -160,7 +160,8 @@ export async function visibilityOf(repo: string): Promise<Visibility> {
 export class Publisher {
   /** Chosen in the settings of the tool. */
   signer: Signer = { name: "", email: "" };
-  private readonly busy = new Set<string>();
+  /** The last thing asked of each repo. The next one waits for it: two at once would mix up the copy. */
+  private readonly turns = new Map<string, Promise<unknown>>();
   constructor(private readonly home = settingsFolder(), private readonly look = visibilityOf) {}
 
   private get file() { return join(this.home, "git.json"); }
@@ -562,16 +563,18 @@ export class Publisher {
   private async open<T>(address: string, action: (copy: Copy) => Promise<T>): Promise<T> {
     const repo = checkRepo(address);
     if (!repo) throw new LoreError("Choose a git repo first, in Settings, Git.");
-    if (this.busy.has(repo)) throw new LoreError("This repo is already in use. Try again in a moment.");
-    this.busy.add(repo);
-    try {
+    const before = this.turns.get(repo), turn = (async () => {
+      await before;
       const dir = join(this.home, "repos", `${createHash("sha256").update(repo).digest("hex").slice(0, 16)}.git`);
       if (!existsSync(join(dir, "HEAD"))) {
         mkdirSync(dir, { recursive: true, mode: 0o700 });
         await git(["init", "--quiet", "--bare", dir], { env: { GIT_DEFAULT_HASH: "sha1" } }); // as contentId
       }
       return await action(new Copy(dir, repo, this.look, this.signer));
-    } finally { this.busy.delete(repo); }
+    })();
+    const done = turn.catch(() => {}).then(() => { if (this.turns.get(repo) === done) this.turns.delete(repo); });
+    this.turns.set(repo, done);
+    return turn;
   }
 }
 
