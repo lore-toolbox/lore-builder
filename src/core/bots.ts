@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs
 import { join } from "node:path";
 import { Document, isMap, parseDocument } from "yaml";
 import { BOT_FIELDS, GREETINGS } from "./bot-fields.js";
-import { isLanguage, LANGUAGE } from "./bot-language.js";
+import { isLanguage, LANGUAGE, languageOf, languageOfTag } from "./bot-language.js";
 import { TAGS } from "./bot-tags.js";
 import { Card, compare, LoreError, type Meta, sameValue, slug } from "./card.js";
 import { botsOf, ConflictError, linkToBot, moveFile, trashStamp } from "./edit.js";
@@ -82,14 +82,21 @@ function checkName(name: unknown): string {
   return (name as string).trim();
 }
 
+/** What a new bot starts with: the language that most bots of its world have, or else the one that AI writes in there. */
+function usualLanguage(universe: Universe): string | undefined {
+  const used = listBots(universe).bots.map((b) => languageOf(b.fields)).filter((code) => code !== undefined), times = (code: string) => used.filter((c) => c === code).length;
+  return used.length ? used.reduce((a, b) => (times(b) > times(a) ? b : a)) : languageOfTag(universe.config().language ?? "");
+}
+
 /** Creates a bot. With `card`, its description starts as the text of that card, which stays in the lorebook and remembers the bot. Returns its file. */
 export function createBot(universe: Universe, name: string, card?: string): string {
-  const fields: Meta = { name: checkName(name) };
+  const fields: Meta = { name: checkName(name) }, language = usualLanguage(universe);
   if (card !== undefined) {
     const cards = universe.loadAll(), source = cards.find((c) => c.rel === card);
     if (!source) throw new LoreError(`${card} is no longer there.`);
     fields.description = render(source, cards);
   }
+  if (language !== undefined) fields[LANGUAGE] = language;
   const file = freeFile(universe, slug(fields.name as string));
   write(universe, file, new Document(fields) as unknown as Document, fields);
   if (card !== undefined) linkToBot(universe, card, file);

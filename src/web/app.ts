@@ -1587,7 +1587,7 @@ function botLanguageField(file: string, changed: () => void): HTMLElement {
     if (left.length < tags.length) { changeBot(file, TAGS, left); changed(); }
   } }, new Option("Not specified", ""), ...LANGUAGE_CODES.map((code) => new Option(languageLabel(code), code)));
   pick.value = languageOf(fields()) ?? "";
-  return h("div", { className: "bot-tags" }, field("Language", pick), h("p", { className: "hint" }, "The one it is written in, to find it in a library. The model does not get it: to have replies in this language, say so in the bot."));
+  return h("div", { className: "bot-tags" }, field("Language", pick), h("p", { className: "hint" }, "The one of its first message, which the chat then follows. It is there to find the bot in a library. The model does not get it: to have replies in this language, say so in the bot."));
 }
 
 /** The tags of a bot, chosen in a list that is the same for everybody. Those that came with its file stay, apart. */

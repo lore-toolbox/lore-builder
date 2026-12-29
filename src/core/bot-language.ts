@@ -19,8 +19,8 @@ export const languageLabel = (code: string) => { const [name, own] = LANGUAGES[c
 
 const keyOf = (tag: string) => tag.normalize("NFC").trim().toLowerCase();
 const NAMED = new Map(Object.entries(LANGUAGES).flatMap(([code, names]) => names.map((name) => [keyOf(name), code] as const)));
-/** The code of the language that a tag names. */
-const languageOfTag = (tag: string) => NAMED.get(keyOf(tag));
+/** The code of the language with this name, such as the one of a tag. */
+export const languageOfTag = (tag: string) => NAMED.get(keyOf(tag));
 
 /** The language of a bot, from its fields, or else from its first tag that names one: a character file has no other place for it. */
 export function languageOf(fields: Record<string, unknown>): string | undefined {

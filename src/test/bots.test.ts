@@ -32,11 +32,11 @@ test("a bot keeps any text exactly, and the fields and comments added by hand", 
   writeFileSync(path, `# mine\n${readFileSync(path, "utf8")}custom: [1, 2]\n`);
   const texts = { description: "  Two spaces\n\n\ttab: \"quotes\" # not a comment\n- {{char}}\n\n", first_mes: "*waves*\n---\n<START> é 🙂", mes_example: "yes", alternate_greetings: ["", "one\ntwo "] };
   saveBot(u, file, bot(file).hash, texts);
-  assert.deepEqual(bot(file).fields, { name: "Wren Ashby", custom: [1, 2], ...texts });
+  assert.deepEqual(bot(file).fields, { name: "Wren Ashby", language: "en", custom: [1, 2], ...texts });
   assert.match(readFileSync(path, "utf8"), /^# mine\n/);
   const stale = bot(file).hash;
   saveBot(u, file, stale, { description: "", alternate_greetings: [] });
-  assert.deepEqual(Object.keys(bot(file).fields), ["name", "custom", "first_mes", "mes_example"]);
+  assert.deepEqual(Object.keys(bot(file).fields), ["name", "language", "custom", "first_mes", "mes_example"]);
   assert.throws(() => saveBot(u, file, stale, { scenario: "x" }), ConflictError);
   assert.throws(() => saveBot(u, "../world.yaml", "", {}), /invalid bot file/);
 });

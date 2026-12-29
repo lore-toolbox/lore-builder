@@ -6,13 +6,14 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { LANGUAGE_CODES, languageLabel, languageName, languageOf, tagsWithLanguage, withoutLanguage } from "../core/bot-language.js";
 import { BOT_TAGS, tagsIn } from "../core/bot-tags.js";
-import { listBots, saveBot } from "../core/bots.js";
+import { createBot, listBots, removeBot, saveBot } from "../core/bots.js";
 import { readCharacter } from "../core/character-file.js";
 import { describe } from "../core/library.js";
 import { formatIndex, readIndex } from "../core/library-index.js";
 import { galleryReadme, worldReadme } from "../core/readme.js";
 import { exportBot } from "../core/sillytavern.js";
 import { Universe } from "../core/universe.js";
+import { createWorld, saveSettings } from "../core/worlds.js";
 
 const cardWith = (tags: unknown) => readCharacter(Buffer.from(JSON.stringify({ spec: "chara_card_v2", data: { name: "Tamsin", tags } }))).fields;
 
@@ -66,5 +67,27 @@ test("the language of a bot goes to its file, back from it, and to the library",
 
     saveBot(u, file, bot().hash, { language: "" });
     assert.ok(!("language" in bot().fields));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a new bot starts with the language of the others, or else the one that AI writes in", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lore-language-"));
+  try {
+    const u = createWorld("Fernmoor", join(dir, "world")), bot = (file: string) => listBots(u).bots.find((b) => b.file === file)!;
+    const make = (name: string) => { const file = createBot(u, name); return [file, bot(file).fields.language] as const; };
+    const speaks = (file: string, language: string) => saveBot(u, file, bot(file).hash, { language });
+    const settings = (language: string) => saveSettings(u, { name: "Fernmoor", maxTokens: null, genericKeys: [], language });
+    const [first, none] = make("One");
+    assert.equal(none, undefined);
+    settings("French");
+    assert.equal(make("Two")[1], "fr");
+    speaks(first, "de");
+    const [third] = make("Three");
+    speaks(third, "de");
+    assert.equal(make("Four")[1], "de", "most of them, whatever the world says");
+    assert.equal(bot("two.yaml").fields.language, "fr", "a bot that is there does not change");
+    for (const { file } of listBots(u).bots) removeBot(u, file, bot(file).hash);
+    settings("Catalan");
+    assert.equal(make("Five")[1], undefined, "not in the list of the library");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

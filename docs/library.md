@@ -70,7 +70,7 @@ SillyTavern shows the same tags. The model does not get them. If a bot that you 
 
 ### Language
 
-*From version 0.8.* In the **Bots** tab, choose the **Language** that the bot is written in. In the library, a small mark such as **FR** on its image says it. When there are at least two languages, a list lets you see only the bots of one. **Not specified** has those that do not say it.
+*From version 0.8.* In the **Bots** tab, choose the **Language** that the bot speaks, which is mostly the one of its **First message**. A new bot starts with the one of the other bots of its world. If it is the first one, it takes the language that AI writes in there, if you chose one. In the library, a small mark such as **FR** on its image says it. When there are at least two languages, a list lets you see only the bots of one. **Not specified** has those that do not say it.
 
 It is only there to find the bot: the model does not get it. If the bot should always reply in this language, write so in the bot itself.
 
