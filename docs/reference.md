@@ -29,7 +29,7 @@ You do not need this page to use Lore Builder. It describes the files, for those
       dist/sync.json                        what was exchanged with JanitorAI, to merge online edits
       .backup/<date and time>/              the backups
 
-See [demo](https://github.com/vmorsiani/lore-builder/tree/main/demo) for a complete example.
+See [demo](https://github.com/lore-toolbox/lore-builder/tree/main/demo) for a complete example.
 
 ## Cards
 
@@ -176,7 +176,7 @@ Until version 0.2, `config.yaml` was next to the start script. If you changed it
 
 ### Experimental features
 
-*From version 0.7.* They work, but they may still change. To see them, open **File**, **Settings…**, **Experimental**, tick **Show the experimental features**, and save. `--experimental` shows them for one time. `--dev` does not: it is only for the debugging tools. Tell us what you think in [an issue](https://github.com/vmorsiani/lore-builder/issues).
+*From version 0.7.* They work, but they may still change. To see them, open **File**, **Settings…**, **Experimental**, tick **Show the experimental features**, and save. `--experimental` shows them for one time. `--dev` does not: it is only for the debugging tools. Tell us what you think in [an issue](https://github.com/lore-toolbox/lore-builder/issues).
 
 **Levels of a story**, for SillyTavern. A bot goes from stranger to friend, and tells its secret only then:
 

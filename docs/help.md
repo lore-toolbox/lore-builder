@@ -65,7 +65,7 @@ If it stays bad, help us to improve it:
 
 1. In **File**, **Settings…**, **Debugging**, tick **Show debugging tools**, and save.
 2. In the menu under the name of the world, choose **Learn from a chat…**, then **Export as JSON…** at the top. There is no need to read the chat again.
-3. Attach the file to [an issue](https://github.com/vmorsiani/lore-builder/issues), and say what you expected.
+3. Attach the file to [an issue](https://github.com/lore-toolbox/lore-builder/issues), and say what you expected.
 
 - **It has** the proposals, the answers of the AI, the model, and the version of Lore Builder.
 - **It does not have** your key, the folders of your computer, or the whole chat. The name of your persona is replaced by `{{user}}`.
@@ -79,7 +79,7 @@ In a folder of your computer, normally `world-builder` in your home folder. The 
 
 ## It is something else
 
-[Open an issue](https://github.com/vmorsiani/lore-builder/issues) on GitHub, which needs a free account. Say:
+[Open an issue](https://github.com/lore-toolbox/lore-builder/issues) on GitHub, which needs a free account. Say:
 
 - your version, in **Help**, **About…** (at the top right of the page in version 0.3 and earlier),
 - your system: Windows, Mac or Linux,

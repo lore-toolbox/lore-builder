@@ -9,7 +9,7 @@ There is nothing to install: you download a zip, open it, and double-click a fil
 
 ## 1. Download the zip for your computer
 
-Open the [latest version](https://github.com/vmorsiani/lore-builder/releases/latest). Under **Assets**, click the zip whose name ends with your system:
+Open the [latest version](https://github.com/lore-toolbox/lore-builder/releases/latest). Under **Assets**, click the zip whose name ends with your system:
 
 | Your computer | The zip |
 |---|---|
@@ -20,7 +20,7 @@ Open the [latest version](https://github.com/vmorsiani/lore-builder/releases/lat
 
 On a Mac, the Apple menu > **About This Mac** says which one you have.
 
-> **How well is it tested?** Each version is started automatically on Windows, Linux and a Mac with an Apple chip before it is published. When no Mac was available for that, the notes of the version say so. Mac is much less used by hand, and nobody has tested the Intel Mac zip yet. If it does not start on yours, please [tell us](https://github.com/vmorsiani/lore-builder/issues).
+> **How well is it tested?** Each version is started automatically on Windows, Linux and a Mac with an Apple chip before it is published. When no Mac was available for that, the notes of the version say so. Mac is much less used by hand, and nobody has tested the Intel Mac zip yet. If it does not start on yours, please [tell us](https://github.com/lore-toolbox/lore-builder/issues).
 
 ## 2. Extract the zip
 
