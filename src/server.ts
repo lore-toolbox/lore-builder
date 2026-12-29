@@ -60,6 +60,7 @@ const STATIC: Record<string, [file: string, type: string]> = {
   "/core/tree.js": [join(LIB, "core", "tree.js"), "text/javascript"],
   "/core/bot-fields.js": [join(LIB, "core", "bot-fields.js"), "text/javascript"],
   "/core/levels.js": [join(LIB, "core", "levels.js"), "text/javascript"],
+  "/core/bot-language.js": [join(LIB, "core", "bot-language.js"), "text/javascript"],
   "/core/bot-tags.js": [join(LIB, "core", "bot-tags.js"), "text/javascript"],
   "/core/map-layout.js": [join(LIB, "core", "map-layout.js"), "text/javascript"],
   "/core/links.js": [join(LIB, "core", "links.js"), "text/javascript"],

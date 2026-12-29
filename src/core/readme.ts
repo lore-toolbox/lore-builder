@@ -1,5 +1,6 @@
 /** The README files that this tool makes in a repo. A seal at the end tells them from the ones that someone wrote or changed. */
 import { createHash } from "node:crypto";
+import { languageName } from "./bot-language.js";
 import { tagIcon } from "./bot-tags.js";
 import type { LibraryImage } from "./library.js";
 import { byWorld } from "./library-index.js";
@@ -41,8 +42,8 @@ export const placeFor = (part: Part, bot: string) => between(part, bot, "");
 
 /** `raw` gives the file itself, on GitHub: its page would come first. */
 const getLine = ({ image, path }: ShownBot) => [`[**Download this bot**](${addressOf(path)}?raw=true)`, cardsOf(image)].filter(Boolean).join(" · ");
-const aboutText = ({ creator, tags, scenario }: LibraryImage) => [
-  ...(creator ? [`By ${plainMarkdown(creator)}`] : []), ...(tags?.length ? [`Tags: ${tags.map((t) => plainMarkdown(withIcon(t))).join(", ")}`] : []), ...(scenario ? [`**Scenario:** ${plainMarkdown(scenario)}`] : []),
+const aboutText = ({ creator, tags, language, scenario }: LibraryImage) => [
+  ...(creator ? [`By ${plainMarkdown(creator)}`] : []), ...(tags?.length ? [`Tags: ${tags.map((t) => plainMarkdown(withIcon(t))).join(", ")}`] : []), ...(language !== undefined ? [`Language: ${languageName(language)}`] : []), ...(scenario ? [`**Scenario:** ${plainMarkdown(scenario)}`] : []),
 ].join("\n\n");
 const HOW = `Each bot is one PNG, which holds the character and its cards. Take it with **Download this bot**, not from a picture of this page. If your browser shows the image, save it as it is. Then import it in SillyTavern or in [Lore Builder](${TOOL}).`;
 const wholeBot = (bot: ShownBot, level: string) => [`${level} ${plainMarkdown(bot.image.name)}`, `![${plainMarkdown(bot.image.name)}](${addressOf(bot.path)})`, getLine(bot), aboutText(bot.image)].filter(Boolean);
@@ -84,9 +85,11 @@ const anchorOf = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}\p{
 
 /** The README at the root of a library: all its bots, by world. `smallOf` gives the small picture of an image. */
 export function galleryReadme(worlds: ShownWorld[], smallOf: (path: string) => string | undefined = () => undefined): string {
+  // As in the page: with only one, there is nothing to tell apart.
+  const hasLanguages = new Set(worlds.flatMap((w) => w.bots.flatMap((b) => b.language ?? []))).size > 1;
   const cell = (image: LibraryImage, folder: string | undefined) => {
     const to = folder === undefined ? addressOf(image.path) : `${addressOf(folder)}#${encodeURIComponent(anchorOf(image.name))}`, about = cardsOf(image);
-    return `<td align="center" valign="top" width="180"><a href="${escapeHtml(to)}"><img src="${escapeHtml(addressOf(smallOf(image.path) ?? image.path))}" alt="${escapeHtml(image.name)}" width="160"></a><br><strong>${escapeHtml(image.name)}</strong>${about ? `<br>${escapeHtml(about)}` : ""}${image.tags?.length ? `<br><sub>${escapeHtml(image.tags.slice(0, TAGS_IN_CELL).map(withIcon).join(", "))}${image.tags.length > TAGS_IN_CELL ? "…" : ""}</sub>` : ""}</td>`;
+    return `<td align="center" valign="top" width="180"><a href="${escapeHtml(to)}"><img src="${escapeHtml(addressOf(smallOf(image.path) ?? image.path))}" alt="${escapeHtml(image.name)}" width="160"></a><br><strong>${escapeHtml(image.name)}</strong>${about ? `<br>${escapeHtml(about)}` : ""}${image.tags?.length ? `<br><sub>${escapeHtml(image.tags.slice(0, TAGS_IN_CELL).map(withIcon).join(", "))}${image.tags.length > TAGS_IN_CELL ? "…" : ""}</sub>` : ""}${hasLanguages && image.language !== undefined ? `<br><sub>${escapeHtml(languageName(image.language))}</sub>` : ""}</td>`;
   };
   const tables = [...worlds].sort((a, b) => Number(!a.name) - Number(!b.name) || a.name.localeCompare(b.name, "en") || (a.folder ?? "").localeCompare(b.folder ?? "", "en")).flatMap(({ name, folder, bots }) => {
     const shown = [...bots].sort(byWorld), rows = Array.from({ length: Math.ceil(shown.length / PER_ROW) }, (_, i) => `<tr>\n${shown.slice(i * PER_ROW, (i + 1) * PER_ROW).map((b) => cell(b, folder)).join("\n")}\n</tr>`);

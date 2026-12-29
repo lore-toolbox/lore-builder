@@ -28,6 +28,7 @@ import { followed, type Link, linksOf } from "../core/links.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
 import { type Level, LEVELS, levelsOf } from "../core/levels.js";
+import { LANGUAGE, LANGUAGE_CODES, languageLabel, languageName, languageOf, withoutLanguage } from "../core/bot-language.js";
 import { allTagsIn, BOT_TAGS, FOR_ADULTS, tagIcon, TAGS, tagsIn } from "../core/bot-tags.js";
 import { layOut, type Pull } from "../core/map-layout.js";
 import type { TryAnswer, TryCard, TryMessage, TryView } from "../core/try-bot.js";
@@ -1488,6 +1489,19 @@ function greetingFields(file: string): HTMLElement {
 /** A tag with its emoji, which a screen reader leaves out. */
 const tagText = (tag: string): Child[] => [h("span", { className: "tag-icon", ariaHidden: "true" }, tagIcon(tag)), tag];
 
+/** The language of a bot. Without one of its own, a tag that names one counts, as in a character file. */
+function botLanguageField(file: string, changed: () => void): HTMLElement {
+  const fields = () => ({ ...botAt(file)?.fields, ...botDrafts.get(file)?.fields });
+  const pick = h("select", { onchange: () => {
+    const tags = allTagsIn(fields()[TAGS]), left = withoutLanguage(tags, pick.value ? languageOf(fields()) : "any");
+    changeBot(file, LANGUAGE, pick.value);
+    // Its tag would bring the former one back.
+    if (left.length < tags.length) { changeBot(file, TAGS, left); changed(); }
+  } }, new Option("Not specified", ""), ...LANGUAGE_CODES.map((code) => new Option(languageLabel(code), code)));
+  pick.value = languageOf(fields()) ?? "";
+  return h("div", { className: "bot-tags" }, field("Language", pick), h("p", { className: "hint" }, "The one it is written in, to find it in a library. The model does not get it: to have replies in this language, say so in the bot."));
+}
+
 /** The tags of a bot, chosen in a list that is the same for everybody. Those that came with its file stay, apart. */
 function botTagsField(file: string): HTMLElement {
   const now = () => tagsIn(botDrafts.get(file)?.fields[TAGS] ?? botAt(file)?.fields[TAGS]), { others } = now();
@@ -1532,6 +1546,7 @@ function renderBotEditor() {
   actions = h("div", { className: "actions" });
   const name = h("input", { value: botText(bot, "name"), oninput: () => changeBot(file, "name", name.value) });
   const total = h("p", { className: "hint" });
+  let tags = botTagsField(file);
   const fields = (group: BotField["group"]) => BOT_FIELDS.filter((f) => f.group === group).map((f) => botField(file, f));
   $("editor").replaceChildren(h("div", { className: "form" },
     banner,
@@ -1542,7 +1557,7 @@ function renderBotEditor() {
       h("button", { onclick: () => void attempt(() => exportBot(file)) }, "Export bot…"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
     h("div", { className: "title" }, field("Name", name)),
-    imageField(file), botTagsField(file),
+    imageField(file), tags, botLanguageField(file, () => { const now = botTagsField(file); tags.replaceWith(now); tags = now; }),
     total, ...fields("main"), greetingFields(file), levelsField(file), actions,
     h("details", { open: BOT_FIELDS.some((f) => f.group === "more" && botText(bot, f.key)) }, h("summary", {}, "More fields"), h("div", { className: "form" }, ...fields("more"))),
     h("div", { className: "path" }, `bots/${file}`)));
@@ -2055,7 +2070,7 @@ async function showLibrary({ id, images, hasList }: LibraryView, worlds: { folde
     let chosen: LibraryImage | undefined, folder: string | undefined, next: "keep" | "whole" | undefined;
     const none = h("p", { className: "hint", hidden: true }, "Nothing matches.");
     const buttons = images.map((image) => ({
-      words: `${image.name} ${image.world} ${image.creator} ${image.path} ${(image.tags ?? []).join(" ")}`.toLowerCase(),
+      words: `${image.name} ${image.world} ${image.creator} ${image.path} ${(image.tags ?? []).join(" ")} ${image.language === undefined ? "" : languageLabel(image.language)}`.toLowerCase(),
       element: h("button", { type: "button", className: "library-image", title: image.path, onclick: () => { chosen = image; dismiss(); } },
         smallPicture(id, image), h("strong", {}, image.name),
         h("small", {}, image.world ? `${image.world}, ${countOf(image.cards, "card")}${image.hasTree ? "" : ", no tree"}` : "No lorebook"),
@@ -2112,6 +2127,8 @@ let shelfGit: LibraryGit | undefined;
 let shelfError = "", shelfSearch = "", shelfLoads = 0;
 /** The tags that the images shown must have. */
 let shelfTags = new Set<string>();
+/** A code, "none" for the bots that do not say it, or nothing for all of them. */
+let shelfLanguage = "";
 /** The new versions of the images that come from other libraries, by file. */
 let shelfNews: Record<string, Origin & { id: string }> = {};
 /** The library of someone else that is shown instead. */
@@ -2223,6 +2240,7 @@ async function addLibrary(address = "") {
     try { guest = { known: await api<KnownLibrary>("libraries/add", { link: link.value, name: name.value }) }; } finally { toast(""); }
     shelfSearch = "";
     shelfTags = new Set();
+    shelfLanguage = "";
     await openLibrary();
   });
 }
@@ -2253,6 +2271,7 @@ function libraryPicker() {
     const known = libraries.find((l) => l.link === pick.value);
     shelfSearch = "";
     shelfTags = new Set();
+    shelfLanguage = "";
     if (known) return void attempt(() => loadGuest(known));
     guest = undefined;
     void attempt(loadLibrary);
@@ -2274,9 +2293,9 @@ function renderLibrary() {
 function imageTile(image: LibraryImage, { picture, status = "", note = "", isAway = false, look }: { picture: HTMLImageElement; status?: string; note?: string; isAway?: boolean; look: () => Promise<void> }, ...tools: Child[]) {
   const about = h("div", { className: "about", id: `about-${++abouts}` },
     h("strong", {}, image.world || "No lorebook"), h("span", {}, countOf(image.cards, "card")),
-    image.tags && h("span", {}, image.tags.join(", ")), h("p", {}, image.scenario || "No scenario."), status !== "" && h("span", {}, status), h("small", {}, image.path));
+    image.tags && h("span", {}, image.tags.join(", ")), image.language !== undefined && h("span", {}, languageName(image.language)), h("p", {}, image.scenario || "No scenario."), status !== "" && h("span", {}, status), h("small", {}, image.path));
   const open = h("button", { className: "library-image", ariaLabel: `${image.name}: see what is inside`, onclick: () => void attempt(look) },
-    picture, h("strong", {}, image.name),
+    picture, image.language !== undefined && h("span", { className: "language", title: languageName(image.language), ariaHidden: "true" }, image.language.toUpperCase()), h("strong", {}, image.name),
     h("small", {}, image.world ? `${countOf(image.cards, "card")}${image.hasTree ? "" : ", no tree"}` : "No lorebook"), // its world is above
     image.creator && h("small", {}, `By ${image.creator}`), note !== "" && h("small", {}, note));
   open.setAttribute("aria-describedby", about.id);
@@ -2284,14 +2303,14 @@ function imageTile(image: LibraryImage, { picture, status = "", note = "", isAwa
   const more = h("button", { className: "more", ariaLabel: `Details of ${image.name}`, ariaExpanded: "false", onclick: () => { more.ariaExpanded = String(about.classList.toggle("open")); } }, "i");
   return {
     isEmpty: false, world: image.world, key: "key" in image ? String(image.key) : "",
-    words: `${image.name} ${image.world} ${image.creator} ${image.path} ${(image.tags ?? []).join(" ")}`.toLowerCase(),
-    tags: image.tags ?? [],
+    words: `${image.name} ${image.world} ${image.creator} ${image.path} ${(image.tags ?? []).join(" ")} ${image.language === undefined ? "" : languageLabel(image.language)}`.toLowerCase(),
+    tags: image.tags ?? [], language: image.language ?? "none",
     element: h("div", { className: `stored${isAway ? " elsewhere" : ""}` }, open, about, more, h("div", { className: "stored-tools" }, ...tools)),
   };
 }
 /** In the place of an image, under the name of its world. */
 const emptyTile = (world: string, title: string, text: string, ...tools: Child[]) => ({
-  world, key: "", words: `${title} ${world}`.toLowerCase(), tags: [] as string[], isEmpty: true,
+  world, key: "", words: `${title} ${world}`.toLowerCase(), tags: [] as string[], language: "none", isEmpty: true,
   element: h("div", { className: "stored absent" }, h("p", {}, h("strong", {}, title), h("small", {}, text)), tools.length > 0 && h("div", { className: "stored-tools" }, ...tools)),
 });
 /** The page of a world in the repo of the library. */
@@ -2318,8 +2337,8 @@ function byWorld(tiles: { world: string; key: string; element: HTMLElement }[], 
 }
 const imageTool = (label: Child, title: string, action: () => Promise<void>, className = "") => h("button", { title, ariaLabel: title, className, onclick: () => void attempt(action) }, label);
 
-/** A field that hides the images without its text, and buttons that only leave the images with a tag. */
-function searchOf(tiles: { words: string; tags: string[]; element: HTMLElement }[]) {
+/** A field that hides the images without its text, a list of their languages, and buttons that only leave the images with a tag. */
+function searchOf(tiles: { words: string; tags: string[]; language: string; isEmpty: boolean; element: HTMLElement }[]) {
   const all = BOT_TAGS.filter((tag) => tiles.some((t) => t.tags.includes(tag)));
   shelfTags = new Set(all.filter((tag) => shelfTags.has(tag)));
   const chips = all.map((tag) => {
@@ -2331,17 +2350,24 @@ function searchOf(tiles: { words: string; tags: string[]; element: HTMLElement }
       button.disabled = !left && !shelfTags.has(tag); // it would leave nothing
     } };
   });
+  const bots = tiles.filter((t) => !t.isEmpty), spoken = LANGUAGE_CODES.filter((code) => bots.some((t) => t.language === code));
+  // Only one language: nothing to choose.
+  const languages = spoken.length < 2 ? [] : [...spoken, ...(bots.some((t) => t.language === "none") ? ["none"] : [])];
+  if (!languages.includes(shelfLanguage)) shelfLanguage = "";
+  const pick = h("select", { id: "library-language", ariaLabel: "Language", onchange: () => { shelfLanguage = pick.value; filter(); } }, new Option("All languages", ""),
+    ...languages.map((code) => new Option(`${code === "none" ? "Not specified" : languageLabel(code)}: ${bots.filter((t) => t.language === code).length}`, code)));
+  pick.value = shelfLanguage;
   const none = h("p", { className: "hint", hidden: true }, "Nothing matches.");
   const search = h("input", { id: "library-search", type: "search", value: shelfSearch, placeholder: "Find a character, a world, an author or a tag", ariaLabel: "Find a character, a world, an author or a tag" });
   const filter = () => {
     shelfSearch = search.value;
-    for (const { words, tags, element } of tiles) element.hidden = !words.includes(shelfSearch.trim().toLowerCase()) || [...shelfTags].some((t) => !tags.includes(t));
+    for (const { words, tags, language, isEmpty, element } of tiles) element.hidden = (shelfLanguage !== "" && (isEmpty || language !== shelfLanguage)) || !words.includes(shelfSearch.trim().toLowerCase()) || [...shelfTags].some((t) => !tags.includes(t));
     none.hidden = !tiles.length || tiles.some((b) => !b.element.hidden);
     for (const { draw } of chips) draw();
   };
   search.oninput = filter;
   filter();
-  return { chips: chips.length > 0 && h("div", { className: "chips", role: "group", ariaLabel: "Only with these tags" }, ...chips.map((c) => c.button)), search: tiles.length > 8 || shelfSearch ? search : undefined, none };
+  return { chips: chips.length + languages.length > 0 && h("div", { className: "chips", role: "group", ariaLabel: "Which bots to show" }, languages.length > 0 && pick, ...chips.map((c) => c.button)), search: tiles.length > 8 || shelfSearch ? search : undefined, none };
 }
 
 /** Puts the page in place of the one before, where the reader was. */
@@ -2365,7 +2391,7 @@ function renderGuest({ known, view, error }: NonNullable<typeof guest>) {
       if (await choose(image.name, [{ label: here ? "Get the new version" : "Download to my library", value: true }],
         h("div", { className: "found" }, smallPicture(view!.id, image), h("div", {},
           h("p", {}, h("strong", {}, image.world || "No lorebook"), image.world && `, ${countOf(image.cards, "card")}`), image.creator && h("p", {}, `By ${image.creator}`),
-          h("p", {}, image.scenario || "No scenario."), image.tags && h("p", { className: "hint" }, `Tags: ${image.tags.join(", ")}`), h("p", { className: "hint" }, `${Math.max(1, Math.round(image.size / 1000))} kB`))),
+          h("p", {}, image.scenario || "No scenario."), image.tags && h("p", { className: "hint" }, `Tags: ${image.tags.join(", ")}`), image.language !== undefined && h("p", { className: "hint" }, `Language: ${languageName(image.language)}`), h("p", { className: "hint" }, `${Math.max(1, Math.round(image.size / 1000))} kB`))),
         h("p", { className: "hint" }, "From your library, you can then import it into a world."))) await get();
     };
     return imageTile(image, { picture: smallPicture(view!.id, image), look },
@@ -2526,7 +2552,7 @@ async function lookAtImage(image: Stored) {
   const how = await choose<"open" | "export" | "import">(image.name, [{ label: "Open the bot", value: "open" }, { label: "Export bot…", value: "export" }],
     h("div", { className: "found" }, pictureAt(storedUrl(image)), h("div", {},
       h("p", {}, h("strong", {}, image.world || "No lorebook"), image.world && `, ${countOf(image.cards, "card")}`),
-      h("p", {}, image.scenario || "No scenario."), image.tags && h("p", { className: "hint" }, `Tags: ${image.tags.join(", ")}`),
+      h("p", {}, image.scenario || "No scenario."), image.tags && h("p", { className: "hint" }, `Tags: ${image.tags.join(", ")}`), image.language !== undefined && h("p", { className: "hint" }, `Language: ${languageName(image.language)}`),
       h("p", { className: "hint" }, `Your bot. This image follows it. Last updated on ${dateAndTime(image.updatedAt)}.`))),
     h("details", { open: isWithOff }, h("summary", {}, "More options"),
       (off > 0 || isWithOff) && h("label", { className: "checkbox" }, withOff, `Keep the drafts and the cards that are off in this image (${off})`),

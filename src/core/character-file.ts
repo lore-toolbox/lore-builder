@@ -1,6 +1,7 @@
 /** Brings in a character file, from this tool, SillyTavern or anywhere else: the bot, and the world or the flat lorebook inside. */
 import { stringify } from "yaml";
 import { BOT_FIELDS, GREETINGS, NOTE, PERSONA } from "./bot-fields.js";
+import { LANGUAGE, languageOf, withoutLanguage } from "./bot-language.js";
 import { addBot, listBots } from "./bots.js";
 import { Card, CHILDREN, LoreError, type Meta, sameValue } from "./card.js";
 import { addCards, botsOf, createWorldCard, linkToBot } from "./edit.js";
@@ -77,7 +78,11 @@ export function readCharacter(file: Buffer, picture?: Buffer): Character {
   const greetings = list(data.alternate_greetings).filter((g) => typeof g === "string").map(text);
   if (greetings.length) fields[GREETINGS] = greetings;
   for (const key of ["creator", "character_version"]) if (line(data[key])) fields[key] = line(data[key]);
-  if (words(data.tags).length && Array.isArray(data.tags)) fields.tags = words(data.tags);
+  if (Array.isArray(data.tags)) {
+    const tags = words(data.tags), language = languageOf({ tags }), others = withoutLanguage(tags, language);
+    if (language !== undefined) fields[LANGUAGE] = language;
+    if (others.length) fields.tags = others;
+  }
   // The notes have the persona at the end: they are put apart again, unless someone changed them.
   const own = world?.shared.bot.fields;
   if (own && text(own[PERSONA]).trim() && creatorNotes(own) === text(fields.creator_notes)) {

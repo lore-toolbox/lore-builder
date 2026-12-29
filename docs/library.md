@@ -68,6 +68,14 @@ In the library, yours or the one of someone else, click a tag to only see the bo
 
 SillyTavern shows the same tags. The model does not get them. If a bot that you import has other tags, they stay in its file, and SillyTavern still shows them, but the library does not.
 
+### Language
+
+*From version 0.8.* In the **Bots** tab, choose the **Language** that the bot is written in. In the library, a small mark such as **FR** on its image says it. When there are at least two languages, a list lets you see only the bots of one. **Not specified** has those that do not say it.
+
+It is only there to find the bot: the model does not get it. If the bot should always reply in this language, write so in the bot itself.
+
+In the exported file, the language is one more tag, such as `French`. When you import a bot that has such a tag, it becomes its language. In a bot made with another tool, the tag may say where the character comes from: choose the right language then.
+
 A bot without an image gets a drawing with a question mark. It is only there to hold the bot: it does not become its image, here or when someone imports the file.
 
 An image that someone sent you is never replaced, even if it has the same bot.

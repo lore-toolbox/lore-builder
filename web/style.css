@@ -463,6 +463,8 @@ dialog.with-map { width: min(1300px, 96vw); max-height: 94vh; }
 /* The tags of a library, to only see the images that have them */
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .chips button { padding: 3px 10px; border-radius: 14px; font-size: 13px; }
+.chips select { padding: 3px 8px; font-size: 13px; }
+.library-image .language { position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; background: var(--panel); color: var(--text); border: 1px solid var(--line); }
 .chips button small { margin-left: 6px; color: var(--muted); }
 .chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); font-weight: 600; }
 .links { display: grid; gap: 8px; }

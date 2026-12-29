@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs
 import { join } from "node:path";
 import { Document, isMap, parseDocument } from "yaml";
 import { BOT_FIELDS, GREETINGS } from "./bot-fields.js";
+import { isLanguage, LANGUAGE } from "./bot-language.js";
 import { TAGS } from "./bot-tags.js";
 import { Card, compare, LoreError, type Meta, sameValue, slug } from "./card.js";
 import { botsOf, ConflictError, linkToBot, moveFile, trashStamp } from "./edit.js";
@@ -114,7 +115,7 @@ function readUnchanged(universe: Universe, file: string, expected: string): stri
 /** Changes some fields: an empty one is removed. Comments, and the fields that the page does not know, are kept. Returns the new hash. */
 export function saveBot(universe: Universe, file: string, expected: string, changes: Meta): string {
   const doc = parseDoc(readUnchanged(universe, file, expected));
-  const known = [...BOT_FIELDS.map((f) => f.key), "name", GREETINGS, TAGS, LEVELS], before = levelsOf(doc.toJS() as Meta);
+  const known = [...BOT_FIELDS.map((f) => f.key), "name", GREETINGS, TAGS, LANGUAGE, LEVELS], before = levelsOf(doc.toJS() as Meta);
   for (const [key, value] of Object.entries(changes ?? {})) {
     if (!known.includes(key)) throw new LoreError(`unknown field: ${key}`);
     if (key === "name") { doc.set(key, checkName(value)); continue; }
@@ -127,6 +128,7 @@ export function saveBot(universe: Universe, file: string, expected: string, chan
     if (key === GREETINGS || key === TAGS) {
       if (!Array.isArray(value) || !value.every(isText)) throw new LoreError(`${key} must be a list of texts`);
     } else if (!isText(value)) throw new LoreError(`${key} must be a text`);
+    if (key === LANGUAGE && value && !isLanguage(value)) throw new LoreError(`${String(value)} is not a language of the list`);
     const empty = Array.isArray(value) ? !value.length : !(value as string).trim();
     if (empty) doc.delete(key);
     else doc.set(key, doc.createNode(value));

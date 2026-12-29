@@ -32,6 +32,7 @@
 - The page of a world in the library on git, and tags on the bots (0.7).
 - One folder for each world in the library on git, with its bots, its pictures and its page (0.7.1).
 - Open the `.charx` file of a character, with its world (0.8).
+- The language of a bot, and a list in the library to only see one (0.8).
 - A second demo world, Brackenhold, and an online demo with both (0.7).
 - Levels in a story, as an experiment that is off at first (0.7).
 - A settings page, with everything in `~/.lore-builder`.
