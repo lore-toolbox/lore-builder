@@ -54,7 +54,7 @@ test("a library is looked at through its list, and an image is only downloaded w
   await publish(createBot(world, "Wren Ashby"));
   asked.length = 0;
   const remote = new RemoteLibraries(sites), view = (await remote.view(LINK))!, [odile] = view.images;
-  assert.deepEqual([view.hasList, view.images.map((i) => i.name), odile!.path, odile!.cards, odile!.hasSmall], [true, ["Odile Marsh", "Wren Ashby"], PATH, 13, true]);
+  assert.deepEqual([view.hasList, view.images.map((i) => i.name), odile!.path, odile!.cards, odile!.hasSmall], [true, ["Odile Marsh", "Wren Ashby"], PATH, 15, true]);
   const small = (await remote.small(view.id, PATH))!;
   assert.ok(isJpeg(small) && small.length < 60_000);
   assert.equal(asked.filter((p) => /\.png$|tar\.gz/.test(p)).length, 0);

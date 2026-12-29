@@ -14,6 +14,7 @@ menu:
   - { url: /sillytavern.html, title: Use it in SillyTavern }
   - { url: /obsidian.html, title: Bring notes from Obsidian }
   - { url: /events.html, title: Let things happen by chance }
+  - { url: /examples.html, title: Learn from the demo worlds }
   - { url: /ai.html, title: Write with AI }
   - { url: /chats.html, title: Learn from a chat }
   - { url: /checkup.html, title: Check a whole world }

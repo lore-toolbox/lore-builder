@@ -1,4 +1,5 @@
 /** Writing with AI for a bot: how its chat starts. It is only a suggestion, nothing is written here. */
+import { namingKeys } from "./chance.js";
 import { type AiContext, type AiSettings, complete, excerpt } from "./ai.js";
 import { NOTE } from "./bot-fields.js";
 import { listBots } from "./bots.js";
@@ -52,7 +53,7 @@ export function botAiContext(universe: Universe, request: BotAiRequest): AiConte
   const cards = universe.load().cards.filter((c) => !c.isDraft), world = cards.find((c) => c.isWorld);
   const others = [["Description", "description"], ["Personality", "personality"], ["Scenario", "scenario"], ["First message", "first_mes"], ["Examples of dialogue", "mes_example"], ["Note", NOTE]]
     .filter(([, key]) => key !== field && text(now[key!])).map(([label, key]) => `${label}:\n${text(now[key!])}`);
-  const find = mentionFinder(cards.filter((c) => !c.isWorld).map((c) => ({ path: c.rel, name: c.name, keys: c.keys })), universe.config().genericKeys);
+  const find = mentionFinder(cards.filter((c) => !c.isWorld).map((c) => ({ path: c.rel, name: c.name, keys: namingKeys(c) })), universe.config().genericKeys);
   // What the bot is about is in its own fields: its card would say it twice.
   const isOwn = (card: { name: string; tags: string[] }) => card.name.trim().toLowerCase() === name.toLowerCase() && isOfType(card.tags, "character");
   const mentioned = find([text(request.idea), current, text(now.scenario), text(now.description), text(now.first_mes)].join("\n\n")).map((p) => cards.find((c) => c.rel === p)!).filter((c) => !isOwn(c)).slice(0, MENTIONED);

@@ -189,7 +189,7 @@ Until version 0.2, `config.yaml` was next to the start script. If you changed it
 
 The bot then ends each reply with a line such as `[Bond: Friends]`, and SillyTavern reads the last one. It depends on the model: a small one can forget the line, or go too fast. You can correct the line yourself, by editing the reply. On JanitorAI, a card that waits for a level is off.
 
-**Brackenhold with levels**, in **Try a demo…**, shows one at work.
+**Brackenhold with levels**, in **Try a demo…**, [shows them at work](examples.md#levels-of-a-story).
 
 If you turn the experimental features off, nothing is lost. The bot keeps its levels, its card still waits, and the exports stay the same: only the fields are hidden, and the page says so.
 

@@ -25,7 +25,9 @@ You choose how likely it is and how long it lasts. SillyTavern then rolls the di
 - **Pause**: once it is over, how many messages before it can come back.
 - **Not before message**: leaves the start of the story alone.
 - **Only once in a chat**: it never comes back.
-- **Group**: give several events the same word, such as `weather`, and only one of them goes on at a time. SillyTavern first picks one of the group, then rolls the dice for it. So three events with 30% each give about 30% together, not 90%.
+- **Group**: give several events the same word, such as `weather`, and only one of them goes on at a time. SillyTavern first picks one of the group, then rolls the dice for it. So three events with 30% each give about 30% together, not 90%. SillyTavern cannot do a group, a duration and a pause at once: such an event stops after one reply. Leave one of the three empty.
+
+The demo worlds have [some that you can open](examples.md#random-events).
 
 ## Write its text
 
@@ -50,6 +52,10 @@ Until it happens, nothing tells the bot about it: the event is not in the automa
 - If you swipe a reply, the dice may be rolled again.
 - A new chat starts from nothing.
 - If you change your world and import it again during a chat, SillyTavern may forget what is going on. An event can then come up again, even one that happens only once.
+
+## Wait for a level of the story
+
+With the [levels](reference.md#experimental-features), which are experimental, an event can also wait: a friend may see things that a stranger does not. Choose the level in **When in the story**. Once it started, the event goes on to its end.
 
 ## On JanitorAI
 

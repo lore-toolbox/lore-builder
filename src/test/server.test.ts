@@ -40,7 +40,7 @@ test("preview takes the unsaved draft into account without writing it", async ()
   const path = "characters/odile-marsh.md", before = universe.read(path);
   const res = await post("/api/preview", { text: "zeppelin", path, edit: { fields: { keys: ["zeppelin"] }, body: "Short." } });
   const preview = (await res.json()) as Preview;
-  assert.deepEqual(preview.hits.map((h) => h.path), [path]);
+  assert.deepEqual(preview.hits.filter((h) => h.chance === undefined).map((h) => h.path), [path]);
   assert.equal(preview.open?.rendered, "Short.");
   assert.equal(universe.read(path), before);
 });

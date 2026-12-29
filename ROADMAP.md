@@ -32,6 +32,7 @@
 - The page of a world in the library on git, and tags on the bots (0.7).
 - One folder for each world in the library on git, with its bots, its pictures and its page (0.7.1).
 - Open the `.charx` file of a character, with its world (0.8).
+- Random events in Saltmere and in Brackenhold with levels, and a page of the guide on the demo worlds (0.8).
 - Duplicate a world, to try things in the copy (0.8).
 - Events that come up by chance in SillyTavern, with a duration and a pause (0.8).
 - The language of a bot, and a list in the library to only see one (0.8).

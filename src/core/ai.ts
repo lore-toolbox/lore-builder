@@ -1,4 +1,5 @@
 /** Writing with AI: the settings of the provider, kept outside the worlds, and the requests to it. */
+import { namingKeys } from "./chance.js";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Card, LoreError, tokens } from "./card.js";
@@ -200,7 +201,7 @@ export function aiContext(universe: Universe, { path, edit, idea, sections = tru
   const around = [...cards.filter((c) => c.isWorld && c !== card), ...parentsOf(card, cards).reverse()];
   const { [LINKS]: links, ...others } = listsOf(card, cards), lists = Object.entries(others);
   const headings = headingsOf(card, sections);
-  const find = mentionFinder(cards.filter((c) => !c.isWorld).map((c) => ({ path: c.rel, name: c.name, keys: c.keys })), universe.config().genericKeys);
+  const find = mentionFinder(cards.filter((c) => !c.isWorld).map((c) => ({ path: c.rel, name: c.name, keys: namingKeys(c) })), universe.config().genericKeys);
   const paths = find([idea, card.summary, card.body].filter((t) => typeof t === "string").join("\n\n"));
   const mentioned = paths.map((p) => cards.find((c) => c.rel === p)!).filter((c) => c !== card && !around.includes(c)).slice(0, MENTIONED);
   const parts = [

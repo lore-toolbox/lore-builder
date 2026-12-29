@@ -5,14 +5,17 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { expectation, isByChance, ONCE, positionOf, timingOf } from "../core/chance.js";
 import { Card, type Meta, parseCard } from "../core/card.js";
+import { aiContext } from "../core/ai.js";
 import { applyEdit } from "../core/edit.js";
 import { build, listsOf, sentenceFor } from "../core/export.js";
 import { replay } from "../core/replay.js";
 import { buildSillyTavern } from "../core/sillytavern.js";
 import { simulate } from "../core/sim.js";
 import { lookAtTry } from "../core/try-bot.js";
+import { lint } from "../core/lint.js";
 import { Universe } from "../core/universe.js";
 import { toCards } from "../core/world-info.js";
+import { demoNamed, openDemo, openLevelsDemo } from "../core/worlds.js";
 
 const dir = mkdtempSync(join(tmpdir(), "lore-chance-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -45,6 +48,8 @@ test("messages are told as replies, in a chat between two", () => {
   assert.equal(of({ probability: 5, sillytavern: { cooldown: 30 } }).pause, 14, "the pause then starts with the event");
   assert.equal(expectation(of({ probability: 5, sillytavern: { sticky: 6, cooldown: 30 } })), "On average, it starts after about 20 replies, and lasts for 3 replies. Then it cannot come back for 15 replies.");
   assert.match(expectation(of({ probability: 50, sillytavern: { cooldown: ONCE } })), /lasts for one reply\. Then it never comes back/);
+  assert.equal(of({ probability: 5, inclusionGroupRaw: "sea", sillytavern: { sticky: 6 } }).lasts, 3);
+  assert.equal(of({ probability: 5, inclusionGroupRaw: "sea", sillytavern: { sticky: 6, cooldown: 30 } }).lasts, 1, "SillyTavern cuts it short");
   assert.match(expectation(of({ probability: 0 })), /never happens/);
 });
 
@@ -99,4 +104,24 @@ test("the page changes the duration and the pause of a card, and none of its oth
   for (const wrong of [{ sticky: 6 }, { depth: 3 }, { depth: 2, position: 1 }, { depth: 2, sticky: 0 }, { depth: 2, sticky: "6" }, null, "x", []]) assert.throws(() => edit(wrong), /invalid value/);
   const bare = parseCard("events/a.md", "---\nname: A\nsillytavern:\n  sticky: 6\n---\nText.");
   assert.ok(!("sillytavern" in applyEdit(bare, { fields: { sillytavern: null } } as never).meta));
+});
+
+test("an event can take the keys of a place, which still belong to that place", () => {
+  const shared = (storm: string) => { const u = world(storm); return [lint(u.loadAll(), u.config()).some((p) => p.message.includes('key "pier" is shared')), aiContext(u, { path: "events/feast.md", edit: { fields: {}, body: "It was held near Pier Street." } }).mentioned]; };
+  assert.deepEqual(shared("keys: [pier]\nprobability: 5"), [false, ["The pier"]]);
+  assert.deepEqual(shared("keys: [pier]"), [true, ["The storm", "The pier"]]);
+});
+
+test("the demo worlds have events by chance, and one that waits for a level", () => {
+  const entriesOf = (root: string) => Object.values(JSON.parse(buildSillyTavern(new Universe(root)).json!).entries) as Meta[];
+  const events = (root: string) => entriesOf(root).filter((e) => Number(e.probability) < 100), folder = join(dir, "demos");
+  const saltmere = openDemo(folder).root;
+  assert.deepEqual(events(saltmere).map((e) => [e.comment, e.constant, e.probability, e.sticky, e.cooldown, e.group]), [["The storm", true, 5, 8, 40, ""], ["The unknown boat", false, 15, 6, ONCE, ""]]);
+  assert.deepEqual(events(openDemo(folder, demoNamed("brackenhold").root, "Brackenhold").root), []);
+  const [lost] = events(openLevelsDemo(folder).root);
+  assert.deepEqual([lost!.comment, lost!.cooldown], ["The path is gone", ONCE]);
+  assert.match(JSON.stringify([lost!.key, lost!.keysecondary]), /Old Wood.*Trust.*Friend\|Confidant/);
+  // JanitorAI has no levels, and must not tell it to everybody.
+  const janitor = (JSON.parse(build(new Universe(openLevelsDemo(folder).root)).json!) as Meta[]).find((e) => e.name === "The path is gone")!;
+  assert.equal(janitor.enabled, false);
 });

@@ -21,8 +21,20 @@ const settingsOf = (meta: Meta) => (meta.sillytavern ?? {}) as Meta;
 /** An event with less than 100% of chance. The other types can have a chance too, but the story does not wait for them. */
 export const isByChance = ({ meta, tags }: Something) => typeof meta.probability === "number" && meta.probability < 100 && isOfType(tags, EVENT);
 
+/** The keys that also name the card. Those of an event by chance are the places where it happens: a text about the harbor is not about it. */
+export const namingKeys = (card: Something & { keys: string[] }) => (isByChance(card) ? [] : card.keys);
+
 /** Its place in the prompt of SillyTavern. */
 export const positionOf = (card: Something) => Number(settingsOf(card.meta).position ?? (isByChance(card) ? POSITION : 0));
+
+/**
+ * In a group, SillyTavern (1.20) drops an entry that has a pause as soon as it has started, even if it should last:
+ * it counts the pause from the start, and its groups leave out all that is in a pause. So the three do not go together.
+ */
+export function isCutShort(meta: Meta): boolean {
+  const st = settingsOf(meta);
+  return String(meta.inclusionGroupRaw ?? "").trim() !== "" && positive(st.sticky) > 2 && positive(st.cooldown) > 0;
+}
 
 export interface Timing {
   /** In % for each reply. With a group, it is shared. */
@@ -34,7 +46,7 @@ export interface Timing {
 }
 /** What to expect of an event, in a chat between two: a reply of the bot for each message of the user. `rivals`: the other events of its group. */
 export function timingOf({ meta }: { meta: Meta }, rivals = 0): Timing {
-  const st = settingsOf(meta), cooldown = positive(st.cooldown), lasts = Math.max(1, Math.ceil(positive(st.sticky) / 2));
+  const st = settingsOf(meta), cooldown = positive(st.cooldown), lasts = isCutShort(meta) ? 1 : Math.max(1, Math.ceil(positive(st.sticky) / 2));
   // Without a duration, the pause starts with the event itself.
   const pause = Math.max(0, Math.ceil(cooldown / 2) - (positive(st.sticky) ? 0 : 1));
   return { chance: Math.min(100, positive(meta.probability)) / (rivals + 1), lasts, pause, isOnce: cooldown >= ONCE, from: positive(meta.minMessages) };

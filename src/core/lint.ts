@@ -1,3 +1,4 @@
+import { isByChance, isCutShort } from "./chance.js";
 import { type Card, CHILDREN, DEFAULTS, FRIENDLY, tokens } from "./card.js";
 import { childrenOf, render } from "./export.js";
 import { isOfType, LIST, listOf, LOCATIONS, SECTIONS, sectionNamed } from "./sections.js";
@@ -46,11 +47,14 @@ export function lint(cards: Card[], config: Config): Problem[] {
     const t = tokens(render(c, cards));
     if (t > config.maxTokens) warn(`~${t} tokens (limit ${config.maxTokens})`);
 
+    if (isCutShort(c.meta)) warn("in a group, SillyTavern makes it last for one reply only, because it also has a pause. Remove its group, its pause or its duration");
+
     const words = new Set(c.body.toLowerCase().match(/\p{L}{4,}/gu));
     for (const k of c.keys) {
       const low = k.toLowerCase();
       const owners = keyOwners.get(low) ?? [];
-      keyOwners.set(low, [...owners, c.rel]);
+      // An event by chance takes the keys of the place where it happens, on purpose.
+      if (!isByChance(c)) keyOwners.set(low, [...owners, c.rel]);
       if (config.genericKeys.has(low)) warn(`very generic key "${k}"`);
       if (!low.includes(" ") && low.length > 3 && !words.has(low)) {
         const near = closest(low, words, 0.88);

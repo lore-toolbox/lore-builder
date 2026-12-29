@@ -29,7 +29,7 @@ import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
 import { type Level, LEVELS, levelsOf } from "../core/levels.js";
 import { LANGUAGE, LANGUAGE_CODES, languageLabel, languageName, languageOf, withoutLanguage } from "../core/bot-language.js";
-import { EVENT, expectation, isByChance, ONCE, timingOf, USUAL } from "../core/chance.js";
+import { EVENT, expectation, isByChance, isCutShort, namingKeys, ONCE, timingOf, USUAL } from "../core/chance.js";
 import { allTagsIn, BOT_TAGS, FOR_ADULTS, tagIcon, TAGS, tagsIn } from "../core/bot-tags.js";
 import { layOut, type Pull } from "../core/map-layout.js";
 import type { TryAnswer, TryCard, TryMessage, TryView } from "../core/try-bot.js";
@@ -942,9 +942,9 @@ function chanceField(card: CardView, advanced: HTMLElement): HTMLElement {
     const said = h("p", { className: "said-chance", role: "status" }), shared = h("p", { className: "hint" });
     const tell = () => {
       const group = String(value(now(), "inclusionGroupRaw") ?? "").trim(), rivals = !group ? 0 : state.cards.filter((c) => c.path !== card.path && isEnabled(c) && !offBy(c.path) && isChanceEvent(c) && String(value(c, "inclusionGroupRaw") ?? "").trim() === group).length;
-      const meta = { probability: value(now(), "probability"), minMessages: value(now(), "minMessages"), sillytavern: timesOf(now()) };
+      const meta = { probability: value(now(), "probability"), minMessages: value(now(), "minMessages"), inclusionGroupRaw: group, sillytavern: timesOf(now()) };
       said.textContent = expectation(timingOf({ meta }, rivals));
-      shared.textContent = !rivals ? "" : `It shares its group with ${countOf(rivals, "other event")}. SillyTavern picks one of them before it rolls the dice, so its chance is about ${Math.round(timingOf({ meta }, rivals).chance * 10) / 10}% when they can all come up.`;
+      shared.textContent = isCutShort(meta) ? "⚠ SillyTavern cannot do all three: in a group, an event with a pause only lasts for one reply. Remove the group, the pause or the duration." : !rivals ? "" : `It shares its group with ${countOf(rivals, "other event")}. SillyTavern picks one of them before it rolls the dice, so its chance is about ${Math.round(timingOf({ meta }, rivals).chance * 10) / 10}% when they can all come up.`;
     };
     /** A whole number. What cannot be one is not kept. */
     const count = (start: number | undefined, least: number, most: number, keep: (n: number | undefined) => void, placeholder = "") => {
@@ -1170,7 +1170,7 @@ let mentions = h("div");
 
 /** Finds the cards that a text names. The card of the world is everywhere, so it does not count. */
 const nameFinder = () => mentionFinder(state.cards.filter((c) => c.path !== WORLD_CARD)
-  .map((c) => ({ path: c.path, name: nameOf(c), keys: ((value(c, "keys") as unknown[] | null) ?? []).map(String) })), state.genericKeys);
+  .map((c) => ({ path: c.path, name: nameOf(c), keys: namingKeys({ meta: { probability: value(c, "probability") }, tags: tagsOf(c), keys: ((value(c, "keys") as unknown[] | null) ?? []).map(String) }) })), state.genericKeys);
 
 /** The cards that the open card names, and those that name it. The card of the world is everywhere, so it only counts as one that names. */
 function renderMentions() {

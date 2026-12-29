@@ -63,7 +63,7 @@ test("the page of a world goes to its own folder, and the gallery leads there", 
   assert.ok(!files().includes("Saltmere/page.json")); // a plan sends nothing
   await p.publishPage(repo, world, plan.id);
   assert.deepEqual(files(), ["README.md", "Saltmere/README.md", "Saltmere/bots/Odile Marsh.png", "Saltmere/images/map.jpg", "Saltmere/images/portrait-odile-marsh.png", "Saltmere/page.json", "library.json"]);
-  assert.match(read("Saltmere/README.md"), /^# Saltmere\n\nA harbor in the fog\.\n\n!\[Map of Saltmere\]\(images\/map\.jpg\)[\s\S]*!\[Odile Marsh\]\(images\/portrait-odile-marsh\.png\)\n\n<!-- get odile-marsh\.yaml -->\n\n\[\*\*Download this bot\*\*\]\(bots\/Odile%20Marsh\.png\?raw=true\) · 13 cards\n\n<!-- \/get -->[\s\S]*\*\*Scenario:\*\*/);
+  assert.match(read("Saltmere/README.md"), /^# Saltmere\n\nA harbor in the fog\.\n\n!\[Map of Saltmere\]\(images\/map\.jpg\)[\s\S]*!\[Odile Marsh\]\(images\/portrait-odile-marsh\.png\)\n\n<!-- get odile-marsh\.yaml -->\n\n\[\*\*Download this bot\*\*\]\(bots\/Odile%20Marsh\.png\?raw=true\) · 15 cards\n\n<!-- \/get -->[\s\S]*\*\*Scenario:\*\*/);
   assert.match(read("README.md"), /\n## \[Saltmere\]\(Saltmere\)\n\n<table>/);
   assert.deepEqual(readListedPages(read("library.json")), [{ world: world.id, name: "Saltmere", path: "Saltmere" }]);
   assert.equal(readIndex(read("library.json"))!.length, 1);

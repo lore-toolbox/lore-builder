@@ -73,7 +73,7 @@ test("a bot is saved to the library, then its new version takes its place", () =
   assert.deepEqual(folder.saveBot(u, imageOf(u)), { file: PATH, kind: "added" });
   assert.equal(folder.saveBot(u, imageOf(u)).kind, "same");
   const { id, updatedAt: _, ...image } = folder.list().images[0]!;
-  assert.deepEqual(image, { path: PATH, name: "Odile Marsh", creator: "", world: "Saltmere", cards: 13, hasTree: true, isOurs: true, scenario, demo: 1, tags: ["Mystery", "Slow burn", "Slice of life"], language: "en", worldFolder: basename(u.root), bot: { root: u.root, file: ODILE } });
+  assert.deepEqual(image, { path: PATH, name: "Odile Marsh", creator: "", world: "Saltmere", cards: 15, hasTree: true, isOurs: true, scenario, demo: 1, tags: ["Mystery", "Slow burn", "Slice of life"], language: "en", worldFolder: basename(u.root), bot: { root: u.root, file: ODILE } });
   edit(u, "It smells of tar.");
   assert.equal(folder.saveBot(u, imageOf(u)).kind, "changed");
   assert.notEqual(folder.list().images[0]!.id, id);
@@ -230,7 +230,7 @@ test("the repo presents its images, and what someone wrote there stays", async (
   assert.equal((await publish(p, folder, PATH, own)).gallery, "ours");
   const home = "Saltmere/README.md";
   assert.deepEqual(files(), ["README.md", home, inRepo(PATH)]);
-  assert.match(read(home), /^# Saltmere\n\n[^\n]+\n\n## Odile Marsh\n\n!\[Odile Marsh\]\(bots\/Odile%20Marsh\.png\)\n\n\[\*\*Download this bot\*\*\]\(bots\/Odile%20Marsh\.png\?raw=true\) · 13 cards\n\nTags: [^\n]+\n\nLanguage: English\n\n\*\*Scenario:\*\* /);
+  assert.match(read(home), /^# Saltmere\n\n[^\n]+\n\n## Odile Marsh\n\n!\[Odile Marsh\]\(bots\/Odile%20Marsh\.png\)\n\n\[\*\*Download this bot\*\*\]\(bots\/Odile%20Marsh\.png\?raw=true\) · 15 cards\n\nTags: [^\n]+\n\nLanguage: English\n\n\*\*Scenario:\*\* /);
   folder.saveBot(u, imageOf(u, wren));
   const other = folder.list().images.find((i) => i.name.startsWith("Wren"))!.path;
   await publish(p, folder, other, own);
@@ -388,7 +388,7 @@ test("a library is opened from a link, without the other files", async () => {
 
   const library = new Library(), view = library.open((await computer().libraryState(repo, [])).others);
   assert.deepEqual(view.images.map((i) => i.path), ["Saltmere 2/bots/Odile Marsh.png", inRepo(PATH), "Saltmere 2/bots/Wren Ashby.png"]);
-  assert.deepEqual(view.images[1], { path: inRepo(PATH), name: "Odile Marsh", creator: "", world: "Saltmere", cards: 13, hasTree: true, scenario, demo: 1, tags: ["Mystery", "Slow burn", "Slice of life"], language: "en", content: git("rev-parse", `main:${inRepo(PATH)}`), key: view.images[1]!.key, size: library.image(view.id, inRepo(PATH))!.length });
+  assert.deepEqual(view.images[1], { path: inRepo(PATH), name: "Odile Marsh", creator: "", world: "Saltmere", cards: 15, hasTree: true, scenario, demo: 1, tags: ["Mystery", "Slow burn", "Slice of life"], language: "en", content: git("rev-parse", `main:${inRepo(PATH)}`), key: view.images[1]!.key, size: library.image(view.id, inRepo(PATH))!.length });
   assert.equal(readCharacter(library.image(view.id, inRepo(PATH))!).world!.name, "Saltmere");
   assert.deepEqual([library.image("x", inRepo(PATH)), library.image(view.id, "README.md"), library.image("", inRepo(PATH))], [undefined, undefined, undefined]);
 

@@ -57,11 +57,11 @@ test("import of an export into an empty universe, then build, gives the same JSO
 
 test("build lists what is inside a card, by type then rank, and skips cards without a text", () => {
   const entries = exported(), textOf = (name: string) => entries.find((e) => e.name === name)!.content as string;
-  assert.equal(entries.length, 8);
+  assert.equal(entries.length, 10);
   assert.match(textOf("Harbor"), /\n\nLocations:\n- The Drowned Bell: .*\n- Net loft: .*$/);
   assert.match(textOf("Ferry Guild"), /\n\nCharacters:\n- Ines Corran: .*\nLocations:\n- Ticket booth: .*$/);
   assert.match(textOf("Ines Corran"), /\n\nItems:\n- Cargo ledger: .*$/);
-  assert.deepEqual(entries.map((e) => e.tags[0]), ["character", "character", "location", "location", "location", "world", "faction", "character"]);
+  assert.deepEqual(entries.map((e) => e.tags[0]), ["character", "character", "location", "location", "location", "world", "faction", "character", "event", "event"]);
 });
 
 test("with a single type, the line above the list is its heading", () => {
@@ -140,11 +140,11 @@ test("restoring a backup, after a copy of the current world", () => {
   assert.ok(Math.abs(first!.madeAt - Date.now()) < 60_000);
   assert.equal(first!.cards, u.paths().length);
   removeCard(u, ODILE, hash(u.read(ODILE)));
-  createCard(u, { name: "Gulls", to: "events" });
+  createCard(u, { name: "Gulls", to: "items" });
   build(u, true);
   const recent = files(), before = restoreBackup(u, first!.name);
   assert.deepEqual(files(), old);
-  assert.ok(!existsSync(u.file("events")) && !existsSync(join(dir, ".restoring")));
+  assert.ok(!existsSync(u.file("items")) && !existsSync(join(dir, ".restoring")));
   assert.deepEqual(listBackups(u).map((b) => b.name), [basename(before), first!.name]);
   restoreBackup(u, basename(before)); // and back
   assert.deepEqual(files(), recent);
@@ -352,7 +352,7 @@ test("drafts are exported as disabled, and are not checked", () => {
   saveCard(u, rel, hash(u.read(rel)), { fields: { keys: [] }, body: "Unfinished." });
   const after = exported(), r = build(u);
   assert.deepEqual(after.slice(0, -1), before);
-  assert.deepEqual([after.at(-1)!.name, after.at(-1)!.enabled, r.count, r.disabled], ["Tide clock", false, 9, 1]);
+  assert.deepEqual([after.at(-1)!.name, after.at(-1)!.enabled, r.count, r.disabled], ["Tide clock", false, 11, 1]);
   assert.deepEqual(lint(u.loadAll(), u.config()), []);
   saveCard(u, rel, hash(u.read(rel)), { fields: { keys: ["tide clock"] } });
   assert.equal(simulate("the tide clock", u.loadAll()).total, 0);
@@ -576,13 +576,13 @@ test("a card that waited in the inbox is sorted by the next import", () => {
 });
 
 test("sections: add, remove when empty", () => {
-  addSection(u, "events");
-  assert.ok(sections(u).includes("events"));
-  const rel = createCard(u, { name: "Gulls", to: "events" });
-  assert.throws(() => removeSection(u, "events"), /still has files/);
+  addSection(u, "items");
+  assert.ok(sections(u).includes("items"));
+  const rel = createCard(u, { name: "Gulls", to: "items" });
+  assert.throws(() => removeSection(u, "items"), /still has files/);
   remove(rel);
-  removeSection(u, "events");
-  assert.ok(!sections(u).includes("events"));
+  removeSection(u, "items");
+  assert.ok(!sections(u).includes("items"));
   assert.equal(restoreCard(u, listTrash(u)[0]!.file), rel);
   for (const dir of ["../x", "nope"]) assert.throws(() => addSection(u, dir), /unknown/);
   for (const dir of ["characters", "locations", "_drafts", "..", "."]) assert.throws(() => removeSection(u, dir), /cannot be removed/);
@@ -641,7 +641,7 @@ test("the first import after an upload links the ids and brings the online edits
   online(data, "Harbor", (e) => { e.content = e.content.replace("dusk", "midnight"); });
   online(data, "Saltmere", (e) => { e.name = "Saltmere Isle"; e.content = "New. " + e.content; });
   const r = importJson(u, data);
-  assert.deepEqual([r.errors, r.conflicts, r.updated, r.created], [[], [], 8, 0]);
+  assert.deepEqual([r.errors, r.conflicts, r.updated, r.created], [[], [], 10, 0]);
   const odile = cardNamed("Odile Marsh");
   assert.deepEqual([odile.id, odile.meta.activationScript, odile.janitor], ["id-1", "return 1", { future: { a: 1 } }]);
   assert.match(odile.body, / More\.$/);
@@ -796,7 +796,7 @@ test("diff marks the words that are only on one side", () => {
 
 test("simulator: secondary keys, whole words, constant", () => {
   const cards = u.loadAll();
-  const names = (text: string) => simulate(text, cards).hits.map((h) => [h.name, h.triggered]);
+  const names = (text: string) => simulate(text, cards).hits.filter((h) => h.name !== "The storm").map((h) => [h.name, h.triggered]); // that one can always happen
   assert.deepEqual(names("I ask BRAM about the trip"), [["Bram Tillery", true]]);
   assert.deepEqual(names("Bram tells a ghost story"), [["Bram Tillery", false]]);
   assert.deepEqual(names("dinner"), []); // "inn" is only part of the word
@@ -834,7 +834,7 @@ test("create, move and trash stay inside the universe", () => {
 test("an unreadable card is reported and the others still load", () => {
   writeFileSync(u.file("characters/broken.md"), "no header");
   const { cards, invalid } = u.load();
-  assert.equal(cards.length, 13);
+  assert.equal(cards.length, 15);
   assert.equal(invalid[0]!.path, "characters/broken.md");
   assert.throws(() => build(u), /broken\.md/);
 });

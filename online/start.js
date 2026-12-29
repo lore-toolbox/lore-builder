@@ -60,15 +60,15 @@ Object.defineProperty(HTMLImageElement.prototype, "src", { get, set(address) {
   shown.get(address).then((url) => set.call(this, url));
 } });
 
-// A demo world opens by itself, with something to see: ./?demo=brackenhold for another one than the first.
+// A demo world opens by itself, with something to see: ./?demo=brackenhold for another one than the first, and &card=events/storm.md for a card of it.
 const START = {
   saltmere: { card: "characters/odile-marsh.md", says: "I walk to the harbor to look for Odile." },
   brackenhold: { card: "characters/sella-quickthorn.md", says: "I ask Sella to take me to the Glass Pool, far from the dragon." },
 };
-const asked = new URLSearchParams(location.search).get("demo"), demo = DEMOS.find((d) => d.id === asked) ?? (kept ? undefined : DEMOS[0]);
+const query = new URLSearchParams(location.search), asked = query.get("demo"), demo = DEMOS.find((d) => d.id === asked) ?? (kept ? undefined : DEMOS[0]);
 if (demo && (asked !== null || !location.search)) {
   const { root } = openDemo(undefined, demoNamed(demo.id).root, demo.name), { card, says } = START[demo.id];
-  history.replaceState(null, "", `./?${new URLSearchParams({ world: root, card })}`);
+  history.replaceState(null, "", `./?${new URLSearchParams({ world: root, card: query.get("card") || card })}`);
   document.getElementById("sim-text").value = says;
 } else if (demo) openDemo();
 const here = new URLSearchParams(location.search).get("world") ?? "";

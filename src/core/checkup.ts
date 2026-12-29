@@ -1,4 +1,5 @@
 /** Checks a whole world, when asked. It only reports: nothing in the cards changes. */
+import { namingKeys } from "./chance.js";
 import { readFileSync } from "node:fs";
 import { parseDocument } from "yaml";
 import { type AiSettings, complete, isReady, type Message } from "./ai.js";
@@ -195,7 +196,7 @@ function batchesOf(universe: Universe, texts: Text[]): Text[][] {
     room -= size(t);
   }
   if (batches.length < 2) return batches;
-  const find = mentionFinder(cards.map((c) => ({ path: c.rel, name: c.name, keys: c.keys })), universe.config().genericKeys);
+  const find = mentionFinder(cards.map((c) => ({ path: c.rel, name: c.name, keys: namingKeys(c) })), universe.config().genericKeys);
   const named = new Map(texts.map((t) => [t, new Set(find(t.text))]));
   return batches.map((batch) => {
     let left = LINKED;

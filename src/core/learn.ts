@@ -2,6 +2,7 @@
  * Learns the lasting facts of a chat with AI: each one is a proposal, and only what the user accepts is written.
  * What was read, proposed and refused stays out of the worlds, in the folder of the settings: it quotes private chats.
  */
+import { namingKeys } from "./chance.js";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { type AiCall, type AiSettings, complete, excerpt, isReady, type Message, suggestedKeys } from "./ai.js";
@@ -172,7 +173,7 @@ function requestFor(scene: Scene, known: Known, chat: Chat, part: { from: number
   const { you, bots, cards, config } = scene, all = chat.messages.slice(part.from - 1, part.to);
   const line = (m: ChatMessage, n: number) => `[${n}] ${m.isUser ? "{{user}}" : m.name}: ${m.text}`;
   const start = Math.max(0, part.from - 1 - BEFORE), before = chat.messages.slice(start, part.from - 1);
-  const others = cards.filter((c) => !c.isWorld), find = mentionFinder(others.map((c) => ({ path: c.rel, name: c.name, keys: c.keys })), config.genericKeys);
+  const others = cards.filter((c) => !c.isWorld), find = mentionFinder(others.map((c) => ({ path: c.rel, name: c.name, keys: namingKeys(c) })), config.genericKeys);
   const named = find(all.map((m) => m.text).join("\n\n")).slice(0, MENTIONED).map((p) => others.find((c) => c.rel === p)!);
   const whole = [...cards.filter((c) => c.isWorld), ...named], rest = others.filter((c) => !named.includes(c));
   const story = textOf(known.stories.find((s) => s.key === keyOf(chat)), part.from);
