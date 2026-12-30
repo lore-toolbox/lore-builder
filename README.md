@@ -2,7 +2,7 @@
 
 Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [SillyTavern](https://github.com/SillyTavern/SillyTavern), in a page that runs on your own computer. Free and unofficial, not affiliated with either.
 
-**[Try it in your browser](https://lore-toolbox.github.io/lore-builder/demo/)** · **[Read the guide](https://lore-toolbox.github.io/lore-builder/)** · **[See the library](https://github.com/lore-toolbox/lore-library)** · **[Download](https://github.com/lore-toolbox/lore-builder/releases/latest)** for Windows, Mac or Linux
+**[Try it in your browser](https://lore-toolbox.github.io/lore-builder/demo/)** · **[Read the guide](https://lore-toolbox.github.io/lore-builder/)** · **[See the library](https://github.com/lore-toolbox/lore-library)** · **[Download](https://lore-toolbox.github.io/lore-builder/download.html)** for Windows, Mac or Linux
 
 ![The editor: the tree of cards on the left, the open card in the middle, the simulator and the earlier versions on the right](docs/images/tree.png)
 
@@ -31,7 +31,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
 
 ## Start
 
-Get the zip for your system from the [latest release](https://github.com/lore-toolbox/lore-builder/releases/latest), extract it, and double-click `start.bat` (Windows), `start.command` (Mac) or `start.sh` (Linux). The [guide](https://lore-toolbox.github.io/lore-builder/install.html) explains each step, and the warnings of Windows and macOS.
+Get the zip for your system from the [download page](https://lore-toolbox.github.io/lore-builder/download.html), extract it, and double-click `start.bat` (Windows), `start.command` (Mac) or `start.sh` (Linux). The [guide](https://lore-toolbox.github.io/lore-builder/install.html) explains each step, and the warnings of Windows and macOS.
 
 Then click **Try a demo…** to look around, or drop your own lorebook on the page: here is how, [from SillyTavern](https://lore-toolbox.github.io/lore-builder/sillytavern.html#bring-a-lorebook-here) or [from JanitorAI](https://lore-toolbox.github.io/lore-builder/janitorai.html#bring-your-lorebook-in).
 

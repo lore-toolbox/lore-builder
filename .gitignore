@@ -6,6 +6,8 @@ __pycache__/
 .trash/
 .backup/
 demo/dist/
+# Made when the site is built
+/docs/_data/
 /config.yaml
 
 # A private universe kept next to the tool, and personal notes

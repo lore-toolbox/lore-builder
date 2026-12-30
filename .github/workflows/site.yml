@@ -1,10 +1,14 @@
-# Publishes the guide, and the online demo in its folder demo, at every push to main.
+# Publishes the guide, and the online demo in its folder demo, at every push to main,
+# and after each release, so that the download page has its zips.
 # If something fails, the site stays as it was.
 name: Site
 
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +29,13 @@ jobs:
           node-version: 26
       - run: npm ci
       - run: npm test
+      - name: Find the zips of the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p docs/_data
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > latest.json
+          node scripts/release-data.mjs < latest.json > docs/_data/release.json
       - uses: actions/configure-pages@v6
       - uses: actions/jekyll-build-pages@v1
         with:
@@ -40,6 +51,11 @@ jobs:
           google-chrome --headless --no-sandbox --virtual-time-budget=20000 --dump-dom http://localhost:4795/lore-builder/demo/ > page.html
           grep -q "tokens injected" page.html
           grep -q "The Drowned Bell" page.html
+      - name: Check that each zip of the download page is there
+        run: |
+          grep -o 'https://[^"]*\.zip' _site/download.html | sort -u > zips.txt
+          test "$(wc -l < zips.txt)" = 4
+          while read -r url; do curl -sfIL -o /dev/null "$url"; done < zips.txt
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

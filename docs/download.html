@@ -1,0 +1,92 @@
+---
+title: Download
+description: Get Lore Builder for Windows, Mac or Linux. It is free, with no account and nothing to install
+---
+{% assign zip = site.data.release %}{% capture latest %}https://github.com/lore-toolbox/lore-builder/releases/latest{% endcapture %}
+<h1>Download Lore Builder</h1>
+<p>It is free. There is no account to create, and nothing to install: it is a folder that you put where you like.{% if zip %}<br><span class="version">Version {{ zip.version }}, {{ zip.date | date: "%B %-d, %Y" }}</span>{% endif %}</p>
+
+<div id="phone" class="system" hidden>
+  <p>Lore Builder runs on a <strong>computer</strong>, with Windows, macOS or Linux. Open this page there to get it.</p>
+  <p class="zips"><a class="zip" href="{{ '/demo/' | relative_url }}">Try it here first<small>A demo in your browser</small></a></p>
+</div>
+
+<section id="windows" class="system">
+  <h2>Windows</h2>
+  <p class="zips"><a class="zip" href="{{ zip.windows.url | default: latest }}">Download for Windows{% if zip %}<small>{{ zip.windows.mb }} MB</small>{% endif %}</a></p>
+  <h3>Then, on your computer</h3>
+  <ol>
+    <li>Open your <strong>Downloads</strong> folder. Right-click the zip, then choose <strong>Extract All</strong>. It does not work from inside the zip.</li>
+    <li>In the new folder, open <strong>lore-builder</strong> and double-click <code>start.bat</code>.</li>
+    <li>If you see <strong>Windows protected your PC</strong>, click <strong>More info</strong>, then <strong>Run anyway</strong>. It only comes the first time.</li>
+    <li>A small black window opens, then the page of Lore Builder in your browser. Keep the small window open while you work.</li>
+  </ol>
+</section>
+
+<section id="mac" class="system">
+  <h2>Mac</h2>
+  <p class="zips">
+    <a class="zip" href="{{ zip.mac-apple-silicon.url | default: latest }}">Download for Mac, Apple chip<small>M1 or later{% if zip %}, {{ zip.mac-apple-silicon.mb }} MB{% endif %}</small></a>
+    <a class="zip second" href="{{ zip.mac-intel.url | default: latest }}">Download for Mac, Intel<small>Older Macs{% if zip %}, {{ zip.mac-intel.mb }} MB{% endif %}</small></a>
+  </p>
+  <p>Not sure which Mac? Open the Apple menu, then <strong>About This Mac</strong>: it says which chip you have. Nobody has tried the Intel one yet, so <a href="https://github.com/lore-toolbox/lore-builder/issues">tell us</a> if it does not start.</p>
+  <h3>Then, on your computer</h3>
+  <ol>
+    <li>Open your <strong>Downloads</strong> folder, and double-click the zip if it is not a folder yet.</li>
+    <li>In the folder <strong>lore-builder</strong>, double-click <code>start.command</code>. The first time, macOS blocks it.</li>
+    <li>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>. Scroll down and click <strong>Open Anyway</strong>. If macOS then blocks <code>node</code> too, do the same for it.</li>
+    <li>A small window opens, then the page of Lore Builder in your browser. Keep the small window open while you work.</li>
+  </ol>
+</section>
+
+<section id="linux" class="system">
+  <h2>Linux</h2>
+  <p class="zips"><a class="zip" href="{{ zip.linux.url | default: latest }}">Download for Linux{% if zip %}<small>{{ zip.linux.mb }} MB</small>{% endif %}</a></p>
+  <h3>Then, on your computer</h3>
+  <ol>
+    <li>Extract the zip where you like.</li>
+    <li>In the folder <strong>lore-builder</strong>, right-click <code>start.sh</code>, then choose <strong>Run as a program</strong>. In a terminal, <code>./start.sh</code> does the same.</li>
+    <li>The page of Lore Builder opens in your browser. Keep the small window, or the terminal, open while you work.</li>
+  </ol>
+</section>
+
+<p id="others" class="others" hidden><span>Another computer?</span>
+  <a data-system="windows" href="{{ zip.windows.url | default: latest }}">Windows</a>
+  <a data-system="mac" href="{{ zip.mac-apple-silicon.url | default: latest }}">Mac, Apple chip</a>
+  <a data-system="mac" href="{{ zip.mac-intel.url | default: latest }}">Mac, Intel</a>
+  <a data-system="linux" href="{{ zip.linux.url | default: latest }}">Linux</a>
+</p>
+
+<h2>Good to know</h2>
+<ul>
+  <li><strong>Why a warning?</strong> Windows and macOS show one for any program whose author has not paid for a certificate. The code of Lore Builder is public, so anyone can check it.</li>
+  <li><strong>You already have it?</strong> Close it, delete its old folder, and extract the new zip. Your worlds are in another folder, so they stay.</li>
+  <li><strong>It does not start?</strong> See <a href="{{ '/help.html' | relative_url }}">Something doesn't work?</a></li>
+</ul>
+<p class="next">Next: <a href="{{ '/first-world.html' | relative_url }}">Make your first world</a></p>
+<p class="version">On GitHub: <a href="{{ latest }}">what is new in this version</a>, <a href="https://github.com/lore-toolbox/lore-builder/releases">the older versions</a> and <a href="https://github.com/lore-toolbox/lore-builder">the code</a>.</p>
+
+<script>
+  // Shows only what is for this computer. Without this script, or on a system that it does not know, everything is there.
+  (() => {
+    const agent = navigator.userAgent, systems = [...document.querySelectorAll(".system")], others = document.getElementById("others");
+    // An iPad says that it is a Mac, but no Mac has a touch screen.
+    const phone = /Android|iPhone|iPad|iPod|Mobile/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+    const mine = phone ? "phone" : /Windows/.test(agent) ? "windows" : /Macintosh/.test(agent) ? "mac" : /Linux/.test(agent) && !/CrOS/.test(agent) ? "linux" : "";
+    const show = (id) => {
+      const section = document.getElementById(id);
+      for (const system of systems) system.hidden = system !== section;
+      // Its button says the name already.
+      for (const title of document.querySelectorAll(".system h2")) title.hidden = true;
+      for (const link of others.querySelectorAll("a")) link.hidden = link.dataset.system === id;
+      others.hidden = false;
+      others.firstElementChild.textContent = id === "phone" ? "For a computer:" : "Another computer?";
+      section.querySelector(".zips").after(others);
+    };
+    const asked = () => systems.find((system) => "#" + system.id === location.hash)?.id;
+    if (asked() || mine) show(asked() || mine);
+    addEventListener("hashchange", () => { if (asked()) show(asked()); });
+    // The zip starts, and the steps become those of its system.
+    others.addEventListener("click", (event) => { const id = event.target.dataset.system; if (id) show(id); });
+  })();
+</script>
