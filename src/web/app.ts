@@ -5,6 +5,7 @@ import type { Meta } from "../core/card.js";
 import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA } from "../core/bot-fields.js";
 import type { Bot } from "../core/bots.js";
 import type { Check } from "../core/hidden-checks.js";
+import type { History, Row } from "../core/history.js";
 import type { Backup } from "../core/backup.js";
 import type { Checkup, ConflictPlan, Source } from "../core/checkup.js";
 import { type Chat, type Fact, placeFact, readChat } from "../core/chat.js";
@@ -128,7 +129,7 @@ const GUIDE = "https://lore-toolbox.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title, or by its end after a space. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["One more thing to paste", "janitorai.html#paste-the-script-too"], ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export the lorebook", "first-world.html#all-your-worlds"], ["Open another folder", "first-world.html#all-your-worlds"], ["Delete world", "first-world.html#all-your-worlds"], ["Export ", "sillytavern.html#export-a-bot"], ["Download ", "library.html#play-one"], [" for SillyTavern", "sillytavern.html#export-a-bot"], [" for JanitorAI", "janitorai.html#bring-your-bot-there"],
+  ["One more thing to paste", "janitorai.html#paste-the-script-too"], ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["History of", "first-world.html#go-back-to-an-earlier-version"], ["Export the lorebook", "first-world.html#all-your-worlds"], ["Open another folder", "first-world.html#all-your-worlds"], ["Delete world", "first-world.html#all-your-worlds"], ["Export ", "sillytavern.html#export-a-bot"], ["Download ", "library.html#play-one"], [" for SillyTavern", "sillytavern.html#export-a-bot"], [" for JanitorAI", "janitorai.html#bring-your-bot-there"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -1072,6 +1073,7 @@ function renderEditor() {
       h("button", { id: "write-ai", className: state.ai.ready ? "" : "dimmed", onclick: () => void attempt(() => writeWithAi(current(card))) }, "Write with AI…"),
       ...botButtons(card),
       enabledSwitch(card),
+      h("button", { onclick: () => void attempt(() => showHistory("world", card.path, nameOf(card))) }, "History…"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => remove(card)) }, trashIcon())),
     isDraft(card.path) && h("p", { className: "hint" }, "Draft: exported as disabled, so it never triggers. Turn it on or change its place to publish it."),
     by && h("p", { className: "hint" }, `Off because ${nameOf(by)}, which contains it, is off. ${isEnabled(card)
@@ -1754,6 +1756,7 @@ function renderBotEditor() {
         : h("button", { onclick: () => void attempt(() => makeCharacter(botAt(file) ?? bot)) }, "Make a character from this bot…"),
       h("button", { className: state.ai.ready ? "" : "dimmed", onclick: () => void attempt(() => tryIt(botAt(file) ?? bot)) }, "Try it…"),
       h("button", { onclick: () => void attempt(() => exportBot(file)) }, "Export bot…"),
+      h("button", { onclick: () => void attempt(() => showHistory("bots", file, botText(botAt(file) ?? bot, "name"))) }, "History…"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
     h("div", { className: "title" }, field("Name", name)),
     imageField(file), tags, botLanguageField(file, () => { const now = botTagsField(file); tags.replaceWith(now); tags = now; }),
@@ -1789,6 +1792,48 @@ function renderBotActions() {
   actions.replaceChildren(
     h("button", { className: "primary", disabled: !draft || Boolean(conflict), title: "Ctrl+S", onclick: () => void attempt(() => saveBot()) }, "Save"),
     h("button", { disabled: !draft, onclick: discard }, "Revert"));
+}
+
+// --- History ---
+
+/** The earlier versions of a card or of a bot, next to what it is now. */
+async function showHistory(kind: "world" | "bots", path: string, name: string): Promise<void> {
+  const { now, hash, versions } = await api<History>("history", { kind, path });
+  if (!versions.length) {
+    await choose(`History of ${name}`, [{ label: "Close", value: undefined }], h("p", {}, "No earlier version yet. From now on, each time you save a change, the version before it is kept here."));
+    return;
+  }
+  const isUnsaved = kind === "world" ? drafts.has(path) : botDrafts.has(path);
+  const labelsIn = (rows: Row[]) => rows.map((r) => r.label), textIn = (rows: Row[], label: string) => rows.find((r) => r.label === label)?.text ?? "";
+  const pick = h("select", {}, ...versions.map((v) => h("option", { value: v.id }, dateAndTime(v.at)))), changes = h("div", { className: "report" });
+  const marked = (pieces: Piece[]) => (pieces.some((p) => p.changed) ? aroundChanges(pieces) : pieces).map((p) => (p.changed ? h("mark", {}, p.text) : p.text));
+  const render = () => {
+    const { rows } = versions.find((v) => v.id === pick.value)!, labels = [...new Set([...labelsIn(now), ...labelsIn(rows)])].filter((l) => textIn(now, l) !== textIn(rows, l));
+    changes.replaceChildren(...(labels.length ? labels.map((label) => {
+      const [before, after] = diffWords(textIn(rows, label), textIn(now, label));
+      const side = (title: string, pieces: Piece[]) => h("div", { className: "version" }, h("span", { className: "name" }, title), h("pre", {}, ...(pieces.length ? marked(pieces) : ["(empty)"])));
+      return h("section", { className: "proposal" }, h("h3", {}, label), h("div", { className: "versions" }, side("Then", before), side("Now", after)));
+    }) : [h("p", { className: "empty" }, "The same as now.")]));
+  };
+  pick.onchange = render;
+  render();
+  const title = `History of ${name}`, content = [field("Version of", pick), changes,
+    h("p", { className: "hint" }, `Going back changes only this ${kind === "world" ? "card. It keeps its place, its type and its private notes" : "bot. It keeps its image"}. The version of now goes in the history too.`)];
+  if (isUnsaved) {
+    const closed = choose(title, [{ label: "Close", value: undefined }], ...content, h("p", { className: "warning" }, "There are changes that are not saved. Save or revert them first, to go back to a version."));
+    $("dialog").classList.add("wide");
+    await closed;
+    $("dialog").classList.remove("wide");
+    return;
+  }
+  const answer = ask(title, "Go back to this version", ...content);
+  $("dialog").classList.add("wide");
+  const isWanted = await answer;
+  $("dialog").classList.remove("wide");
+  if (!isWanted) return;
+  await api("history/restore", { kind, path, id: pick.value, hash });
+  await refresh();
+  toast(`${name} is as it was on ${dateAndTime(versions.find((v) => v.id === pick.value)!.at)}`);
 }
 
 // --- Trash can ---

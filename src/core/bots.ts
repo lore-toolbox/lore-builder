@@ -13,6 +13,7 @@ import { cleanPng } from "./png.js";
 import { isOfType, withoutEmptyHeadings } from "./sections.js";
 import { WORLD_CARD } from "./tree.js";
 import { hash, type Universe, writeAtomic } from "./universe.js";
+import { keepVersion, restoreHistory, trashHistory } from "./versions.js";
 
 /** `fields` has the name, those of BOT_FIELDS, the other greetings, and any field added by hand. */
 export interface Bot {
@@ -74,6 +75,7 @@ function write(universe: Universe, file: string, doc: Document, fields: Meta) {
   const { fields: now } = parseBot(file, text);
   const lost = Object.keys(fields).find((k) => !sameValue(now[k], fields[k]));
   if (lost) throw new LoreError(`${file}: "${lost}" cannot be saved without changing it`);
+  keepVersion(universe.root, "bots", file, text);
   writeAtomic(pathOf(universe, file), text);
 }
 
@@ -152,6 +154,13 @@ export function saveBot(universe: Universe, file: string, expected: string, chan
   return hash(readFileSync(pathOf(universe, file), "utf8"));
 }
 
+/** Puts back the text that a bot had before, see history.ts. Its image stays. */
+export function putBotBack(universe: Universe, file: string, text: string) {
+  parseBot(file, text); // refuses one that cannot be read
+  keepVersion(universe.root, "bots", file, text);
+  writeAtomic(pathOf(universe, file), text);
+}
+
 /** Sets the image of a bot, a PNG in base64, or removes it. Anything hidden in the image is left out. */
 export function setBotImage(universe: Universe, file: string, png: string | null) {
   if (!existsSync(pathOf(universe, file))) throw new ConflictError(`${file} no longer exists`);
@@ -165,6 +174,7 @@ export function removeBot(universe: Universe, file: string, expected: string) {
   readUnchanged(universe, file, expected);
   const removal = join(universe.trash, trashStamp()), image = imagePath(universe, file);
   moveFile(pathOf(universe, file), join(removal, file));
+  trashHistory(universe.root, "bots", file, join(removal, file));
   if (existsSync(image)) moveFile(image, join(removal, file.replace(/\.yaml$/, ".png")));
 }
 
@@ -175,6 +185,7 @@ export function restoreBot(universe: Universe, file: string): string {
   const target = freeFile(universe, m[1]!);
   const image = from.replace(/\.yaml$/, ".png");
   moveFile(from, pathOf(universe, target));
+  restoreHistory(universe.root, "bots", from, target);
   if (existsSync(image)) moveFile(image, imagePath(universe, target));
   return target;
 }

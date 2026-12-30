@@ -8,6 +8,7 @@ import { followLinks } from "./follow-links.js";
 import { hasNotesInTrash, restoreNotes } from "./notes.js";
 import { DRAFTS, INBOX, insideOf, isInside, parentOf, topOf, WORLD_CARD } from "./tree.js";
 import type { Universe } from "./universe.js";
+import { restoreHistory } from "./versions.js";
 
 export interface Trashed {
   /** Path inside .trash/, which identifies the item. */
@@ -91,6 +92,7 @@ export function restoreCard(universe: Universe, file: string, withInside = false
 function putBack(universe: Universe, item: Trashed, target: string) {
   moveFile(join(universe.trash, item.file), universe.file(target));
   restoreNotes(universe, join(universe.trash, item.file), target);
+  restoreHistory(universe.root, "world", join(universe.trash, item.file), target);
   const { tags } = parseCard(item.path, universe.read(target)), { meta, body } = parseCard(target, universe.read(target));
   const kept = withTags(meta, tags, target);
   if (!sameValue(kept, meta)) universe.save(new Card(target, kept, body));

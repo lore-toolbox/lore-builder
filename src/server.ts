@@ -31,6 +31,7 @@ import { cardFromBot } from "./core/bot-cards.js";
 import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "./core/world-info.js";
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
 import { acceptGone, idProblems } from "./core/ids.js";
+import { goBackTo, historyOf } from "./core/history.js";
 import { hideCheck, sortChecks } from "./core/hidden-checks.js";
 import { checkUp, conflictsNow, findConflicts, hideFinding, planConflicts, settleConflict } from "./core/checkup.js";
 import { keepShareId, type NewShareId, shareId } from "./core/shared-world.js";
@@ -475,6 +476,12 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/remove": (u, b) => removeCard(u, b.path, b.hash, b.insideTo),
     "/api/restore": (u, b) => ({ path: restoreCard(u, b.file, b.withInside === true) }),
     "/api/gone/accept": (u, b) => { acceptGone(u, b.id); return {}; },
+    "/api/history": (u, b) => historyOf(u, b.kind === "bots" ? "bots" : "world", String(b.path)),
+    "/api/history/restore": (u, b): { library?: BotSaved["library"] } => {
+      const isBot = b.kind === "bots", path = String(b.path);
+      goBackTo(u, isBot ? "bots" : "world", path, String(b.id), b.hash);
+      return isBot ? { library: keepInLibrary(u, path) } : {};
+    },
     "/api/empty-trash": (u) => { emptyTrash(u); return {}; },
     "/api/section/add": (u, b) => { addSection(u, b.dir); return {}; },
     "/api/section/remove": (u, b) => { removeSection(u, b.dir); return {}; },

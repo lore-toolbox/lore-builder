@@ -9,6 +9,7 @@ import { followOnPage } from "./page.js";
 import { addList, CHARACTERS, LIST, listOf, LOCATIONS, mainTag, sectionIn, sectionOf, withMainTag } from "./sections.js";
 import { ancestorsOf, DRAFTS, folderOf, INBOX, insideOf, isCardPath, isInside, placeOf, topOf, WORLD_CARD } from "./tree.js";
 import type { Universe } from "./universe.js";
+import { followHistory, trashHistory } from "./versions.js";
 
 /** The card changed on disk since the editor read it. */
 export class ConflictError extends LoreError {}
@@ -138,6 +139,7 @@ export function moveTree(universe: Universe, rel: string, target: string, change
   moveFile(universe.file(rel), universe.file(target));
   if (existsSync(universe.file(insideOf(rel)))) moveFile(universe.file(insideOf(rel)), universe.file(insideOf(target)));
   followNotes(universe, moved);
+  followHistory(universe.root, moved);
   for (const c of cards) {
     const to = moved[c.rel];
     if (!to) continue;
@@ -230,7 +232,10 @@ export function removeCard(universe: Universe, rel: string, expected: string, in
     if (isEmptyFolder(universe.file(folder))) rmSync(universe.file(folder), { recursive: true });
     else moveFile(universe.file(folder), join(trash, folder));
   }
-  for (const p of removed) trashNotes(universe, p, join(trash, p));
+  for (const p of removed) {
+    trashNotes(universe, p, join(trash, p));
+    trashHistory(universe.root, "world", p, join(trash, p));
+  }
   tidy(universe, folderOf(rel));
   return { moved };
 }

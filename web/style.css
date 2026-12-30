@@ -504,3 +504,4 @@ dialog.with-map { width: min(1300px, 96vw); max-height: 94vh; }
 #tag-list { margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
 .bot-tags .hint { padding: 6px 0 0; }
 .bot-tags .link { color: var(--accent); font-size: inherit; }
+.report > .proposal + .proposal { margin-top: 12px; }

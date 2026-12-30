@@ -29,6 +29,7 @@ You do not need this page to use Lore Builder. It describes the files, for those
       dist/ids.json                         the known ids
       dist/sync.json                        what was exchanged with JanitorAI, to merge online edits
       .backup/<date and time>/              the backups
+      .history/                             the earlier versions of the cards and the bots
 
 See [demo](https://github.com/lore-toolbox/lore-builder/tree/main/demo) for a complete example.
 

@@ -72,10 +72,28 @@ The picture is the one of [its page](page.md), or else the image of its first bo
 
 - **Drafts** are cards that are not ready. The AI never gets them. Drag a card there, or use its **+**.
 - The **Enabled** switch turns a card off without moving it, and everything inside it too.
+- **History…**, above a card or a bot, shows how it was before, next to what it is now (from version 0.9). See [below](#go-back-to-an-earlier-version).
 - Removed cards go to the **Trash can**, at the bottom left, where you can restore them. A deleted world goes there too: **Delete this world…**, in the menu under its name, or at the bottom of **World settings…** before version 0.8. **Empty trash can** erases all of it for good.
 - **Duplicate this world…**, in the menu under the name of the world, makes a second world with the same cards, private notes, bots and page. Change anything there, the first one stays as it is. If you like the result, make the same changes in the first one: the two are never put together. This is there since version 0.8.
 - **Backup**, in the menu under the name of the world, at the top left, has **Save backup**, which copies everything, and **Load backup…**, which goes back to a copy. In version 0.3 and earlier, they are **Back up world** and **Restore backup…**. Do it before a big change.
 
 ![The menu of the world, at the top left](images/menu.png)
+
+### Go back to an earlier version
+
+*From version 0.9.* Each time you save a card or a bot, Lore Builder keeps the version before it. You do not need git for that, and there is nothing to turn on.
+
+1. Open the card or the bot, and click **History…**
+2. Choose a date. Only what is different from now is shown, and the differences are underlined.
+3. Click **Go back to this version**. Only this card changes, and the version of now goes in the history too: you can change your mind.
+
+![The history of a card: the text as it was, next to the text of now](images/history.png)
+
+- It also has what an AI, an import or another card changed.
+- It starts with version 0.9: what you changed before that is not in it.
+- Up to 50 versions are kept for each card. Then, the ones that lasted the least go first.
+- The place, the type and the private notes of a card stay as they are now, and so does the image of a bot.
+- It follows a card that you rename, move, delete or restore. **Empty trash can** also erases the history of what was in it.
+- It stays on your computer: it is not in an export, in an image, in what you publish, in a duplicate, nor in a backup.
 
 Backups are on the same disk as your world. To be safe, copy the folder of the world elsewhere from time to time.

@@ -42,6 +42,7 @@
 - My worlds: a page with every world, to open, duplicate, export or delete it (0.9).
 - Levels that need nothing from the player: a reminder at each reply, and a forgotten line changes nothing (0.9, experimental).
 - Hide a warning of the checks that is fine, until what causes it changes (0.9).
+- The history of a card or a bot, without git: compare a version with now, and go back to it (0.9).
 - A settings page, with everything in `~/.lore-builder`.
 - A user guide, at https://lore-toolbox.github.io/lore-builder/.
 

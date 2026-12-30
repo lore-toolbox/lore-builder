@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { languageIn } from "./languages.js";
 import { Card, compare, formatCard, LoreError, parseCard } from "./card.js";
+import { keepVersion } from "./versions.js";
 
 /** `maxTokens` is the limit of the world or, without one, the one of the tool. `ownMaxTokens` is only the one of the world. */
 export interface Config { name: string; genericKeys: Set<string>; maxTokens: number; ownMaxTokens?: number; /** The one AI writes in. Without it, AI follows the card. */ language?: string }
@@ -95,7 +96,9 @@ export class Universe {
 
   save(card: Card) {
     const path = this.file(card.rel);
-    writeAtomic(path, formatCard(card, existsSync(path) ? readFileSync(path, "utf8") : undefined));
+    const text = formatCard(card, existsSync(path) ? readFileSync(path, "utf8") : undefined);
+    keepVersion(this.root, "world", card.rel, text);
+    writeAtomic(path, text);
   }
 
   config(): Config {
