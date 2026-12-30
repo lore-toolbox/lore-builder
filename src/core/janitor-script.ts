@@ -19,7 +19,7 @@ const STRETCH = 10, LONG_PAUSE = 30;
 
 /** What has to be in the script: the cards that are off in the lorebook, and the bots that need one of their own, for their levels. */
 export interface ScriptNeeds { cards: string[]; bots: { file: string; name: string }[] }
-export interface ScriptResult { fileName: string; script: string; /** What does not go as in SillyTavern. */ notes: { path: string; message: string }[] }
+export interface ScriptResult { fileName: string; script: string; /** Without anything in it, there is nothing to paste. */ isEmpty: boolean; /** What does not go as in SillyTavern. */ notes: { path: string; message: string }[] }
 
 /** Undefined when the lorebook does it all. */
 export function scriptNeeds(universe: Universe, cards = universe.loadAll()): ScriptNeeds | undefined {
@@ -42,7 +42,7 @@ export function janitorScript(universe: Universe, file?: string): ScriptResult {
     if (note) notes.push({ path: c.rel, message: note });
     return [entry];
   });
-  return { fileName: janitorScriptFile(universe.config().name, bot?.name), script: codeOf(entries, levels), notes };
+  return { fileName: janitorScriptFile(universe.config().name, bot?.name), script: codeOf(entries, levels), isEmpty: !entries.length && !levels, notes };
 }
 
 function entryOf(card: Card, from: number, text: string) {

@@ -38,6 +38,7 @@
 - The language of a bot, and a list in the library to only see one (0.8).
 - A second demo world, Brackenhold, and an online demo with both (0.7).
 - Levels in a story, as an experiment that is off at first (0.7).
+- A download window for a bot, for SillyTavern or for JanitorAI, also in the library (0.9).
 - A settings page, with everything in `~/.lore-builder`.
 - A user guide, at https://lore-toolbox.github.io/lore-builder/.
 
@@ -46,6 +47,7 @@
 - Publish to npm, so that `npx` works without cloning.
 
 ## Assumptions about JanitorAI
+- Verified: a PNG in the format of SillyTavern fills in all the fields of a bot, but its lorebook is not taken.
 - Verified: an entry without an id gets one on upload, and existing ids are kept.
 - To verify: `selectiveLogic` 0 to 3 follows the SillyTavern convention (and_any, not_all, not_any, and_all).
 - To verify: `priority` and `insertion_order` follow the position in the list (n and n × 100).

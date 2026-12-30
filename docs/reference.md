@@ -161,7 +161,7 @@ The first worlds used to have areas (`areas/<name>/_index.md`) with places (`poi
 - **An event by chance** is a card of the type `event` with a `probability` under 100. How long it lasts and its pause are `sticky` and `cooldown` under `sillytavern`, in messages. `minMessages` is its first message, and `inclusionGroupRaw` its group. A pause of 100000 stands for "only once". In the export to SillyTavern, it goes at a depth of 4 in the chat, unless the card has a `position` under `sillytavern`.
 - **Tags** are `tags` in the file of a bot, as in a character card. The library shows those of its own list, whatever their capitals, spaces or hyphens. The others are kept and exported. In `library.json`, each image has its `tags`, if there are any.
 - **Language** is `language` in the file of a bot, and on each image in `library.json`: a code such as `fr`. A character file has no place for it, so there it is a tag with its English name, such as `French`. The first tag that names a language, in English or in that language, is taken as such when a file comes in.
-- **Character's Note** is `character_note` in the file of a bot. SillyTavern repeats it near the latest messages at every reply. **Recommended persona** is `recommended_persona`: it goes to the end of the Creator's Notes, which the model does not get.
+- **Character's Note** is `character_note` in the file of a bot. SillyTavern repeats it near the latest messages at every reply. **Recommended persona** is `recommended_persona`: it goes to the end of the Creator's Notes, which the model does not get. **Recommended settings for SillyTavern** is `recommended_settings`: it goes there too, after the persona, but not in the PNG for JanitorAI.
 
 ## Settings of the tool
 

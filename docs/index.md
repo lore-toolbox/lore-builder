@@ -10,7 +10,7 @@ When you are done, you send it all to JanitorAI or to SillyTavern.
 
 **[Try it in your browser](https://lore-toolbox.github.io/lore-builder/demo/)**: a small finished world, with nothing to install. Change what you like, it is only a demo.
 
-**[See the official library](https://github.com/lore-toolbox/lore-library)**: the bots of the demo worlds, each one a PNG that you can download and import.
+**[See the official library](https://github.com/lore-toolbox/lore-library)**: the bots of the demo worlds, each one a PNG that you can download, for [SillyTavern](sillytavern.md#export-a-bot), [JanitorAI](janitorai.md#bring-your-bot-there) or Lore Builder.
 
 ![Lore Builder: the tree of cards on the left, the open card in the middle, the simulator and the checks on the right](images/tree.png)
 

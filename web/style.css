@@ -77,6 +77,9 @@ body.in-library main, body.in-library #home, body.in-library #world-bar, body.in
 .report .recent { margin-bottom: 6px; }
 .ways { display: grid; gap: 8px; }
 .ways .recent { padding: 10px 14px; }
+.steps > li { margin-bottom: 14px; }
+.steps .same { color: var(--accent); }
+.steps p { margin: 4px 0 8px; padding: 0; }
 .recent small, #home .big small { display: block; color: var(--muted); }
 
 .with-button { display: flex; gap: 6px; }
@@ -355,6 +358,8 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .stored-tools { display: flex; align-items: center; gap: 6px; padding: 6px; border-top: 1px solid var(--line); }
 .stored-tools button { padding: 4px 8px; font-size: 13px; }
 .stored-tools button:last-child:not(:only-child) { margin-left: auto; padding: 5px; }
+.stored-tools .end { margin-left: auto; padding: 5px; }
+.stored-tools .end + button:last-child { margin-left: 0; }
 .stored-tools .same { color: var(--accent); border-color: transparent; background: none; }
 .stored-tools .quiet { color: var(--muted); border-color: transparent; background: none; }
 .stored-tools > span { padding: 4px 8px; font-size: 13px; }

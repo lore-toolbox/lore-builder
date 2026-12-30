@@ -104,6 +104,10 @@ export interface BotExportOptions {
   off: number;
   /** Whether its image in the library has them. */
   isWithOff: boolean;
+  /** What JanitorAI needs besides the bot. */
+  janitor: { cards: number; hasScript: boolean };
+  /** What its author recommends for SillyTavern. */
+  settings: string;
 }
 
 /** A library of someone else, compared with the one of this computer. */

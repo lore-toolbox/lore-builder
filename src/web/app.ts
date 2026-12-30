@@ -29,6 +29,7 @@ import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
 import { type Level, LEVELS, levelsOf } from "../core/levels.js";
 import { LANGUAGE, LANGUAGE_CODES, languageLabel, languageName, languageOf, withoutLanguage } from "../core/bot-language.js";
+import type { BotImage, JanitorFiles } from "../core/janitor-bot.js";
 import type { ScriptNeeds, ScriptResult } from "../core/janitor-script.js";
 import { EVENT, expectation, isByChance, isCutShort, namingKeys, ONCE, timingOf, USUAL } from "../core/chance.js";
 import { allTagsIn, BOT_TAGS, FOR_ADULTS, tagIcon, TAGS, tagsIn } from "../core/bot-tags.js";
@@ -78,12 +79,14 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-function trashIcon(): SVGElement {
+const trashIcon = () => icon("M2 4h12M6 4V2h4v2M3.5 4l.7 10h7.6l.7-10M6.5 7v4.5M9.5 7v4.5");
+const downloadIcon = () => icon("M8 2v8M4.5 7L8 10.5 11.5 7M2.5 13.5h11");
+function icon(drawing: string): SVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("class", "trash-icon");
-  path.setAttribute("d", "M2 4h12M6 4V2h4v2M3.5 4l.7 10h7.6l.7-10M6.5 7v4.5M9.5 7v4.5");
+  path.setAttribute("d", drawing);
   svg.append(path);
   return svg as SVGElement;
 }
@@ -120,10 +123,10 @@ let dismiss = () => {};
 const JUST_CLOSE = ["Close", "Done", "OK", "Not now"];
 
 const GUIDE = "https://lore-toolbox.github.io/lore-builder/";
-/** The page of the guide about a window, by the start of its title. */
+/** The page of the guide about a window, by the start of its title, or by its end after a space. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["One more thing to paste", "janitorai.html#paste-the-script-too"], ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"],
+  ["One more thing to paste", "janitorai.html#paste-the-script-too"], ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"], ["Download ", "library.html#play-one"], [" for SillyTavern", "sillytavern.html#export-a-bot"], [" for JanitorAI", "janitorai.html#bring-your-bot-there"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -144,7 +147,7 @@ interface Choice<T> { label: string; value: T; className?: string }
  */
 function choose<T>(title: string, choices: Choice<T>[], ...content: Child[]): Promise<T | undefined> {
   dismiss();
-  const help = HELP.find(([start]) => title.startsWith(start));
+  const help = HELP.find(([part]) => (part.startsWith(" ") ? title.endsWith(part) : title.startsWith(part)));
   const dialog = $<HTMLDialogElement>("dialog"), [first, ...others] = choices as [Choice<T>, ...Choice<T>[]];
   return new Promise((done) => {
     const finish = (answer?: T) => { dismiss = () => {}; dialog.close(); done(answer); };
@@ -1422,11 +1425,104 @@ async function makeCharacter(bot: Bot) {
   toast(how === "old" ? `${name} is back in the world` : "Shorten it to what the others know about them, and add the keys that should bring it, such as a first name.");
 }
 
+/** Each site takes a bot in its own way, so this comes first. */
+const chooseSite = (title: string, forSillyTavern: () => unknown, forJanitor: () => unknown) => chooseWay(title, "Where do you want to play?", [
+  { label: "SillyTavern", note: "One PNG, with the lorebook inside. Also to share the bot, or to keep it.", go: forSillyTavern },
+  { label: "JanitorAI", note: "The bot, then its lorebook: JanitorAI does not take the lorebook from the PNG.", go: forJanitor },
+]);
+
 /** From the bot, or from its image in the library: the world can then be another one than the open one. */
 async function exportBot(file: string, root = worldRoot) {
   const isOpen = worldOpen() && root === state.root;
   if (isOpen && botDrafts.has(file)) return toast("Save or revert this bot first");
-  const { name, world, hasImage, ownCard: own, off } = await api<BotExportOptions>("bot/export/options", { file }, undefined, root);
+  const options = await api<BotExportOptions>("bot/export/options", { file }, undefined, root), { name, world, janitor, ownCard } = options;
+  await chooseSite(`Export ${name}`, () => exportForSillyTavern(file, root, options), () => {
+    if (isOpen && drafts.size) return saveFirst();
+    return showForJanitor(name, {
+      world, ...janitor, ...(ownCard && { ownCard: ownCard.name }), scripts: [],
+      bot: () => api<BotImage>("bot/janitor", { file }, undefined, root),
+      lorebook: (acceptIds) => api<BuildResult>("build", { acceptIds }, undefined, root),
+      script: () => api<ScriptResult>("build/script", { bot: file }, undefined, root),
+    });
+  });
+}
+
+/** What the window for JanitorAI gives, from a world of this computer or from the image of someone else. */
+interface ForJanitor {
+  world: string; cards: number; hasScript: boolean; ownCard?: string; /** Cards with a script of their author. */ scripts: string[];
+  bot: () => Promise<BotImage>; lorebook: (acceptIds: boolean) => Promise<BuildResult>; script: () => Promise<ScriptResult>;
+}
+
+/** The files for JanitorAI, in the order to use them. The window stays open: there are several. */
+async function showForJanitor(name: string, { world, cards, hasScript, ownCard, scripts, ...get }: ForJanitor) {
+  const step = (title: string, about: Child[], give: (how: Delivery, said: HTMLElement) => Promise<string | undefined>, ways: Choice<Delivery>[]) => {
+    const said = h("div", { className: "said-here", role: "status" });
+    const run = async (how: Delivery) => {
+      try { const done = await give(how, said); if (done !== undefined) said.replaceChildren(h("p", { className: "same" }, `✓ ${done}`)); }
+      catch (e) { said.replaceChildren(h("p", { className: "form-error" }, (e as Error).message)); }
+    };
+    return h("li", {}, h("strong", {}, title), ...about, h("div", { className: "row" }, ...ways.map((w) => h("button", { type: "button", ariaLabel: `${title}: ${w.label}`, onclick: () => void run(w.value) }, w.label))), said);
+  };
+  const giveLorebook = async (how: Delivery, said: HTMLElement, acceptIds = false): Promise<string | undefined> => {
+    const result = await get.lorebook(acceptIds);
+    if (result.errors.length) {
+      said.replaceChildren(h("p", { className: "form-error" }, `${countOf(result.errors.length, "error")} to fix first:`), messageList(result.errors.map((e) => (e.path ? `${e.path}: ${e.message}` : e.message))));
+      return undefined;
+    }
+    if (result.idErrors.length) {
+      said.replaceChildren(h("p", {}, "Some ids changed or are gone. JanitorAI recognizes entries by their id. Accept only if you meant to delete or replace these:"),
+        messageList(result.idErrors.map((p) => (p.path ? `${p.path}: ${p.message}` : p.message))),
+        h("button", { type: "button", onclick: () => void attempt(async () => { const done = await giveLorebook(how, said, true); if (done !== undefined) said.replaceChildren(h("p", { className: "same" }, `✓ ${done}`)); }) }, "Accept and go on"));
+      return undefined;
+    }
+    if (!await deliver(how, janitorFile(world), result.json!)) return undefined;
+    return `${result.count} ${result.count === 1 ? "entry" : "entries"} ${DONE[how]}${result.disabled ? `, ${result.disabled} of them off` : ""} (~${result.tokens} tokens).`;
+  };
+  await choose(`${name} for JanitorAI`, [{ label: "Close", value: true }],
+    h("p", {}, "JanitorAI takes the bot from its PNG, but not the lorebook. Follow the steps in this order."),
+    scripts.length > 0 && h("p", { className: "form-error" }, `These cards have a script of their author, which JanitorAI would run. Read it first: ${scripts.join(", ")}`),
+    h("ol", { className: "steps" },
+      step("The bot", [h("p", {}, "On JanitorAI, create a character, import this PNG there, and save. It fills in all the fields.")], async () => {
+        const { fileName, data } = await get.bot();
+        downloadFile(fileName, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), "image/png");
+        return `${fileName} is downloaded.`;
+      }, [{ ...DOWNLOAD, label: "Download the PNG" }]),
+      cards > 0 && step("The lorebook", [
+        h("p", {}, "On JanitorAI, create an empty lorebook, or open the one that you have. Switch to its <> view, paste over what is there, and save. Then assign it to your bot."),
+        ownCard !== undefined && h("p", { className: "hint" }, `The card ${ownCard} is about the bot itself. Turn it off there if the model should not read the same thing twice.`),
+      ], giveLorebook, [COPY, { ...DOWNLOAD, label: "Download the JSON" }]),
+      hasScript && step("The script", [
+        h("p", {}, "For the events that last or have a pause, and the levels of a story. On JanitorAI, open ", h("strong", {}, "Scripts"), " in the menu of your profile, then ", h("strong", {}, "Create New Script"), ". Choose ", h("strong", {}, "Advanced"), ", not Lorebook. Paste it over what is there, save, and assign it to your bot too."),
+        cards > 0 && h("p", { className: "hint" }, "Paste the lorebook first: this copy takes its place in your clipboard."),
+      ], async (how) => {
+        const { script, fileName, notes } = await get.script();
+        if (!await deliver(how, fileName, script, "the script")) return undefined;
+        return [`The script is ${DONE[how]}.`, ...(notes.length ? ["A script only sees the last 3 messages, so:"] : []), ...notes.map((n) => `${n.path}: ${n.message}.`)].join(" ");
+      }, [COPY, { ...DOWNLOAD, label: "Download the script" }])),
+    !cards && h("p", { className: "hint" }, "There is no lorebook to add: no card has a text."));
+}
+
+/** The image of someone else, as it is, or in parts for JanitorAI. */
+async function downloadStored(image: Stored) {
+  const res = await fetch(storedUrl(image));
+  if (!res.ok) throw new Error((await res.json()).error);
+  const file = await res.blob(), data = await base64Of(file);
+  await chooseSite(`Download ${image.name}`, async () => {
+    const { settings } = await api<CharacterView>("character/look", { data });
+    if (!await choose(`${image.name} for SillyTavern`, [{ label: "Download", value: true }], h("p", {}, "The image as its author made it, with the lorebook inside."), recommended(settings), toSillyTavern())) return;
+    downloadFile(`${fileTitle(image.path)}.png`, new Uint8Array(await file.arrayBuffer()), "image/png");
+    toast(`${image.name} downloaded.`);
+  }, async () => {
+    const got = await api<JanitorFiles>("character/janitor", { data });
+    await showForJanitor(image.name, { world: got.world, cards: got.cards, hasScript: got.script !== undefined, scripts: got.scripts, bot: async () => got.bot, lorebook: async () => got.lorebook!, script: async () => got.script! });
+  });
+}
+
+const recommended = (settings: string) => settings !== "" && h("details", { open: true }, h("summary", {}, "Settings that its author recommends"), h("pre", {}, settings));
+const toSillyTavern = () => h("details", {}, h("summary", {}, "How to put it in SillyTavern"), h("p", {}, "Drag the downloaded file onto the SillyTavern page, or use Import Character from File in its characters panel. The bot is then in that panel; open it to get its lorebook. Each import creates a new character."));
+
+async function exportForSillyTavern(file: string, root: string, { name, world, hasImage, ownCard: own, off, settings }: BotExportOptions) {
+  const isOpen = worldOpen() && root === state.root;
   const lorebook = h("input", { type: "checkbox", checked: true }), { chain, content } = chainOption();
   const leaveOut = h("input", { type: "checkbox", checked: true }), withOff = h("input", { type: "checkbox" }), summary = h("summary");
   const options = h("details", {}, summary,
@@ -1448,12 +1544,13 @@ async function exportBot(file: string, root = worldRoot) {
   };
   const png = format("Image (PNG)", `Play it in SillyTavern, share it, or import it back here. The bot is hidden inside ${hasImage ? "its image" : "the image: a drawing with a question mark, since this bot has none"}.`, true);
   const json = format("JSON", "The same content, without the picture.", false);
-  const answer = choose(`Export ${name}`, [DOWNLOAD, COPY],
+  const answer = choose(`${name} for SillyTavern`, [DOWNLOAD, COPY],
     h("fieldset", { className: "places" }, h("legend", {}, "Format"), png.element, json.element),
     h("label", { className: "checkbox" }, lorebook, `Include the lorebook of ${world}`),
     h("p", { className: "hint" }, "Whoever gets this file can read all of it: the bot and, with the lorebook, the whole world and its secrets."),
     options,
-    h("details", {}, h("summary", {}, "How to put it in SillyTavern"), h("p", {}, "Drag the downloaded file onto the SillyTavern page, or use Import Character from File in its characters panel. The bot is then in that panel; open it to get its lorebook. Each import creates a new character.")),
+    recommended(settings),
+    toSillyTavern(),
     h("details", {}, h("summary", {}, "Already in SillyTavern? Update it and keep its chats"),
       h("ol", {},
         h("li", {}, "Open the character there. In its panel, choose More…, then Replace / Update, then Replace with File, and pick the new file. What you changed in this character in SillyTavern is lost, not its chats."),
@@ -1845,11 +1942,19 @@ function goneButtons(id: string): HTMLElement {
 const EXPORTS = [
   { label: "JanitorAI", note: "Lorebook JSON, to paste there", action: () => exportToJanitor() },
   { label: "SillyTavern", note: "World Info file, to import there", action: () => exportToSillyTavern() },
+  { label: "A bot…", note: "With its lorebook, for either of them", action: () => exportSomeBot() },
 ];
 
 const notExported = (errors: BuildResult["errors"]) =>
   toast(`Not exported, ${countOf(errors.length, "error")} to fix: ${errors.map((e) => `${e.path}: ${e.message}`).join("; ")}`);
 const saveFirst = () => toast(`Save or revert first: ${[...drafts.keys()].join(", ")}`);
+
+async function exportSomeBot(): Promise<void> {
+  const { bots } = state;
+  if (!bots.length) return toast("This world has no bot yet. Create one in the Bots tab.");
+  if (bots.length === 1) return exportBot(bots[0]!.file);
+  await chooseWay("Export a bot", "Which one?", bots.map((b) => ({ label: botName(b), note: b.file, go: () => exportBot(b.file) })));
+}
 
 async function exportToSillyTavern(): Promise<void> {
   if (drafts.size) return saveFirst();
@@ -2560,6 +2665,7 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
       git && (!there ? image.isOurs ? tool("+ Publish", `${name}: not on git. Publish it`, () => publishImage(image)) : !origin && tool("Publish…", `${name}: it does not come from your worlds. Publish it anyway`, () => publishImage(image), "quiet")
         : there.isSame ? tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
         : tool("↑ Update", `${name}: the one on git is not up to date. Publish it again`, () => publishImage(image), "changed")),
+      tool(downloadIcon(), `Download ${name}, for SillyTavern or JanitorAI`, () => (image.bot ? exportBot(image.bot.file, image.bot.root) : downloadStored(image)), "end"),
       tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
   });
   // The page of a world is under its name, with the bots that have no image here. A world with a page is there even without any image.

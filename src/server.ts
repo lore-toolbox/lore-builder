@@ -15,6 +15,8 @@ import { deleteWorld, eraseWorld, listDeleted, renewDemo, restoreWorld } from ".
 import { addMissingLists, addSection, applyEdit, ConflictError, createCard, createMissingCard, createWorldCard, moveCard, removeCard, removeSection, saveCard, sections } from "./core/edit.js";
 import { type Config, DEFAULTS, deviceFilter, parseConfig, saveConfig } from "./core/config.js";
 import { build, ordered, render, sentenceFor } from "./core/export.js";
+import { SETTINGS } from "./core/bot-fields.js";
+import { botForJanitor, filesForJanitor } from "./core/janitor-bot.js";
 import { janitorScript, scriptNeeds } from "./core/janitor-script.js";
 import { buildSillyTavern, exportBot } from "./core/sillytavern.js";
 import { downloadWorld } from "./core/download.js";
@@ -351,7 +353,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     if (!bot) throw new LoreError("This bot is no longer there, or cannot be read.");
     const cards = u.loadAll(), own = cards.find((c) => c.rel === ownCardOf(u, bot.file)), isOff = (c: Card) => !c.enabled || cards.some((p) => !p.enabled && isInside(c.rel, p.rel));
     return { name: bot.name, world: u.name, hasImage: bot.image !== undefined, ...(own && { ownCard: { path: own.rel, name: own.name } }),
-      off: cards.filter((c) => c.isDraft || isOff(c)).length, isWithOff: folder.savedAs(u, bot.file)?.withOff === true };
+      off: cards.filter((c) => c.isDraft || isOff(c)).length, isWithOff: folder.savedAs(u, bot.file)?.withOff === true,
+      janitor: { cards: cards.filter((c) => c.isEntry).length, hasScript: !janitorScript(u, bot.file).isEmpty }, settings: String(bot.fields[SETTINGS] ?? "").trim() };
   };
 
   /** Actions that need no open world. */
@@ -407,6 +410,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       return { ...viewOf(character), copies: knownCopies(character, recent.list().map((w) => w.root), defaultFolder(), folder.shareIds()) };
     },
     "/api/character/world": (b) => fresh(worldFromCharacter(characterOf(b), defaultFolder(), b.flat === true)),
+    "/api/character/janitor": (b) => filesForJanitor(characterOf(b)),
     // A World Info file of SillyTavern, already read as JSON.
     "/api/world-info/world": (b) => fresh(worldFromWorldInfo(readWorldInfo(b.data, String(b.name ?? "")), defaultFolder())),
     "/api/world-info/look": (b) => viewWorldInfo(readWorldInfo(b.data, String(b.name ?? "")), typeof b.root === "string" && b.root ? worldOf(encodeURIComponent(b.root)) : undefined),
@@ -483,6 +487,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/bot/restore": (u, b) => ({ file: restoreBot(u, b.file) }),
     "/api/bot/export/options": (u, b) => exportOptions(u, b.file),
     "/api/bot/export": (u, b) => exportBot(u, b.file, b.withLorebook === true, b.chain === true, typeof b.ownCard === "string" ? b.ownCard : undefined, b.withOff === true, shareAs(u)),
+    "/api/bot/janitor": (u, b) => botForJanitor(u, String(b.file)),
     "/api/library/save": (u, b) => folder.saveBot(u, libraryFileOf(u, b.file, b.withOff === true, shareAs(u)), { withOff: b.withOff === true }),
     "/api/character/add": (u, b) => { const added = addCharacter(u, characterOf(b), { lore: b.lore === true, flat: b.flat === true }); folder.forget(u.root, added.file); return added; },
     "/api/world-info/add": (u, b) => ({ cards: addWorldInfo(u, readWorldInfo(b.data), b.skipTwins === true) }),

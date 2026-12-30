@@ -4,8 +4,8 @@ export interface BotField { key: string; label: string; hint: string; group: "ma
 /** SillyTavern keeps it apart, as a "depth prompt". */
 export const NOTE = "character_note";
 
-/** Only in this tool: it is exported in the notes of the creator. */
-export const PERSONA = "recommended_persona";
+/** Only in this tool: they are exported in the notes of the creator. */
+export const PERSONA = "recommended_persona", SETTINGS = "recommended_settings";
 
 const OUTLINE = ["Name", "Age", "Appearance", "Background", "Languages", "Personality"];
 /** What to fill in for a persona. */
@@ -36,6 +36,7 @@ export const BOT_FIELDS: BotField[] = [
   { key: NOTE, label: "Character's Note", group: "main", rows: 3, always: true, hint: "Put again near the latest messages at every reply, so the model keeps following it in a long chat. For the pace, the tone, or when to leave you the floor. Keep it short.", start: { button: "Insert a starter note", text: STARTER_NOTE } },
   { key: "mes_example", label: "Examples of dialogue", group: "main", rows: 6, hint: "Begin each example with <START> on its own line, then {{user}}: … and {{char}}: … lines." },
   { key: PERSONA, label: "Recommended persona", group: "main", rows: 6, hint: "Who you suggest to play, if this bot is written for someone in particular. Optional, and nobody has to follow it: SillyTavern shows it in the Creator's Notes, and the model does not get it. To play it, copy it into your own persona there.", start: { button: "Insert an outline", text: PERSONA_OUTLINE } },
+  { key: SETTINGS, label: "Recommended settings for SillyTavern", group: "more", rows: 3, hint: "What suits this bot, such as the length of the replies or the model that you tried it with. Optional, and the bot must work without it. It goes in the Creator's Notes, and Lore Builder shows it when someone downloads the bot. The model does not get it." },
   { key: "system_prompt", label: "Main Prompt", group: "more", rows: 3, hint: "Replaces your own main prompt for this character. Usually empty." },
   { key: "post_history_instructions", label: "Post-History Instructions", group: "more", rows: 3, hint: "Replaces your own instructions placed after the chat. Usually empty." },
   { key: "creator_notes", label: "Creator's Notes", group: "more", rows: 3, hint: "For the people who use the bot. Not sent to the model." },

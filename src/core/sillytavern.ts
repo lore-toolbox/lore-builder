@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tagsWithLanguage } from "./bot-language.js";
-import { BOT_FIELDS, filledPersona, GREETINGS, NOTE, PERSONA } from "./bot-fields.js";
+import { BOT_FIELDS, filledPersona, GREETINGS, NOTE, PERSONA, SETTINGS } from "./bot-fields.js";
 import { imagePath, listBots } from "./bots.js";
 import { isByChance, positionOf } from "./chance.js";
 import { type Card, DEFAULTS, LoreError, type Meta, sameValue, tokens } from "./card.js";
@@ -170,18 +170,19 @@ function toBookEntry(e: Meta): Meta {
   };
 }
 
-/** The notes of the creator as they are exported, with the persona at the end. */
-export function creatorNotes(fields: Meta): string {
-  const persona = filledPersona(String(fields[PERSONA] ?? ""));
-  return [String(fields.creator_notes ?? ""), ...(persona ? [`## Recommended persona\n\n${persona}`] : [])].filter(Boolean).join("\n\n");
+/** The notes of the creator as they are exported, with the persona and the settings at the end. */
+export function creatorNotes(fields: Meta, withSettings = true): string {
+  const persona = filledPersona(String(fields[PERSONA] ?? "")), settings = withSettings ? String(fields[SETTINGS] ?? "").trim() : "";
+  return [String(fields.creator_notes ?? ""), ...(persona ? [`## Recommended persona\n\n${persona}`] : []), ...(settings ? [`## Recommended settings for SillyTavern\n\n${settings}`] : [])].filter(Boolean).join("\n\n");
 }
 
 /**
  * A character file (chara_card_v2) for SillyTavern, with the lorebook inside if asked. `ownCard` is the path of the card
  * about the same character: its entry is left out, since it would repeat the description. What is inside it stays.
  * With the lorebook, the world goes along too, see shared-world.ts. `withOff` adds the drafts and the cards that are off.
+ * `forJanitor` leaves out the settings for SillyTavern.
  */
-export function exportBot(universe: Universe, file: string, withLorebook: boolean, chain = false, ownCard?: string, withOff = false, given?: NewShareId): BotExport {
+export function exportBot(universe: Universe, file: string, withLorebook: boolean, chain = false, ownCard?: string, withOff = false, given?: NewShareId, forJanitor = false): BotExport {
   const bot = listBots(universe).bots.find((b) => b.file === file);
   if (!bot) throw new LoreError(`${file} is no longer there, or cannot be read.`);
   const lorebook = withLorebook ? worldInfo(universe, chain, ownCard, withOff, file) : undefined;
@@ -211,7 +212,7 @@ export function exportBot(universe: Universe, file: string, withLorebook: boolea
     spec: "chara_card_v2", spec_version: "2.0",
     data: {
       ...main,
-      creator_notes: creatorNotes(bot.fields), system_prompt: text("system_prompt"), post_history_instructions: text("post_history_instructions"),
+      creator_notes: creatorNotes(bot.fields, !forJanitor), system_prompt: text("system_prompt"), post_history_instructions: text("post_history_instructions"),
       alternate_greetings: ((bot.fields[GREETINGS] as string[] | null | undefined) ?? []).map(greeting), tags: tagsWithLanguage(bot.fields), creator: text("creator"), character_version: text("character_version"),
       // 4 messages before the end, as the system: the defaults of SillyTavern.
       extensions: { ...(text(NOTE).trim() && { depth_prompt: { prompt: text(NOTE), depth: 4, role: "system" } }), ...(shared && { [EXTENSION]: shared }) },

@@ -28,6 +28,22 @@ Nothing is lost on the way. Settings that Lore Builder does not know are kept, a
 
 For a first lorebook, create an empty one on JanitorAI and do the same.
 
+### Bring your bot there
+
+JanitorAI can import the PNG of a bot, and fills in all its fields. But **it does not take the lorebook that is inside**. So there are two files, and sometimes three.
+
+1. Open the bot in the **Bots** tab, and click **Export bot…**. Or choose **Export to**, then **A bot…**.
+2. Choose **JanitorAI**, and follow the steps of the window in their order:
+   1. **The bot**: download the PNG, and import it on JanitorAI when you create a character.
+   2. **The lorebook**: copy it, paste it in an empty lorebook there, and assign it to your bot.
+   3. **The script**, only if your world needs [one](#paste-the-script-too).
+
+![The window for JanitorAI, with a button for each file](images/bot-janitorai.png)
+
+This window is there from version 0.9. In an earlier version, choose **Export bot…** for the PNG, then **Export to**, **JanitorAI** for the lorebook.
+
+The bot of someone else works too: add its image to [your library](library.md#play-one), and click its download button.
+
 ### After you added new cards
 
 JanitorAI gives each new card a number, its id, to recognize it later. Bring these numbers back once: copy the JSON from the `<>` view again, and import it in Lore Builder. If you forget, nothing breaks. Lore Builder reminds you after an export.

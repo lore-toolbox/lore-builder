@@ -40,6 +40,15 @@ A `.charx` file works too (*from version 0.8*): some sites, such as [Illarin](ht
 
 For a lorebook alone, see [Bring a lorebook here](sillytavern.md#bring-a-lorebook-here).
 
+## Play one
+
+*From version 0.9.* In **My library…**, each image has a download button, next to its trash can. Choose where you want to play:
+
+- **SillyTavern** gets one PNG, with the lorebook inside.
+- **JanitorAI** takes the bot from the PNG, but not the lorebook. You get [each file with its step](janitorai.md#bring-your-bot-there), also for the image of someone else.
+
+If the author wrote recommended settings for SillyTavern, you see them there.
+
 ## Keep a library
 
 *From version 0.5.* Your library is a folder of images on your computer: **Library**, next to your worlds. You need no account, and nothing is sent.
@@ -53,7 +62,7 @@ For a lorebook alone, see [Bring a lorebook here](sillytavern.md#bring-a-loreboo
 - **Click one of your bots** to open it, or to export it. Under **More options**, you can also keep the drafts and the cards that are off in its image, or import a copy of it.
 - **Click an image from someone else** to see what is inside, and import it.
 - **Change a bot that you imported**, or one of its cards: your version appears among your bots, marked **Your version**, the next time you open the library. The original stays with the images from others. Click it, then **Open your copy**, to go to yours.
-- **Send one to a friend**: click it, then **Export bot…**. You can also click **Open the folder**, and take the file.
+- **Send one to a friend**: click it, then **Export bot…**, and **SillyTavern**. You can also click **Open the folder**, and take the file.
 - **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder. Saving the bot does not bring it back, but **Add**, in its empty place, does. In version 0.6 and earlier, it is **Save to library**, on the bot.
 
 ![My library: a grid of images, one showing its world, scenario and date, and one bot without an image](images/library.png)

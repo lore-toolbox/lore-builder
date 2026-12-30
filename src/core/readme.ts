@@ -45,7 +45,7 @@ const getLine = ({ image, path }: ShownBot) => [`[**Download this bot**](${addre
 const aboutText = ({ creator, tags, language, scenario }: LibraryImage) => [
   ...(creator ? [`By ${plainMarkdown(creator)}`] : []), ...(tags?.length ? [`Tags: ${tags.map((t) => plainMarkdown(withIcon(t))).join(", ")}`] : []), ...(language !== undefined ? [`Language: ${languageName(language)}`] : []), ...(scenario ? [`**Scenario:** ${plainMarkdown(scenario)}`] : []),
 ].join("\n\n");
-const HOW = `Each bot is one PNG, which holds the character and its cards. Take it with **Download this bot**, not from a picture of this page. If your browser shows the image, save it as it is. Then import it in SillyTavern or in [Lore Builder](${TOOL}).`;
+const HOW = `Each bot is one PNG, which holds the character and its cards. Take it with **Download this bot**, not from a picture of this page. If your browser shows the image, save it as it is. Then import it in SillyTavern or in [Lore Builder](${TOOL}). JanitorAI takes the character from this PNG, but not its cards: add it to the library of Lore Builder, whose download button gives you both.`;
 const wholeBot = (bot: ShownBot, level: string) => [`${level} ${plainMarkdown(bot.image.name)}`, `![${plainMarkdown(bot.image.name)}](${addressOf(bot.path)})`, getLine(bot), aboutText(bot.image)].filter(Boolean);
 
 /** The README of a world without a page: its bots. */

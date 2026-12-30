@@ -50,15 +50,17 @@ Open the **Bots** tab, above the tree, and create one. Or open the card of a cha
 
 - The fields have the same names as in SillyTavern. The size of each one is next to it. Their total is sent with every message, so keep it reasonable.
 - Drop an image on the bot to give it an avatar.
-- For JanitorAI, use the **Copy** button of each field, and paste it there.
+- To play it on JanitorAI, see [Bring your bot there](janitorai.md#bring-your-bot-there).
+- **Recommended settings for SillyTavern**, under **More fields**, is a text for the people who download the bot (from version 0.9). It is optional: a good bot works without it.
 
 ### Export a bot
 
 1. Open the bot, and click **Export bot…**. In version 0.3 and earlier, this button is named **Export to SillyTavern…**.
-2. Choose **Image (PNG)**: the character is hidden inside its picture. **JSON** has the same content, without the picture. In version 0.3 and earlier, there is nothing to choose: you get the image if the bot has one.
-3. Keep **Include the lorebook** to put it inside the file, and click **Download**.
-4. Drag the file onto the SillyTavern page.
-5. Open the character. SillyTavern offers to import its lorebook: accept.
+2. From version 0.9, choose **SillyTavern**. For the other choice, see [JanitorAI](janitorai.md#bring-your-bot-there).
+3. Choose **Image (PNG)**: the character is hidden inside its picture. **JSON** has the same content, without the picture. In version 0.3 and earlier, there is nothing to choose: you get the image if the bot has one.
+4. Keep **Include the lorebook** to put it inside the file, and click **Download**.
+5. Drag the file onto the SillyTavern page.
+6. Open the character. SillyTavern offers to import its lorebook: accept.
 
 Anyone who gets this file can read everything in it.
 

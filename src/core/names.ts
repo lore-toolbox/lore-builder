@@ -20,6 +20,8 @@ export function isFormerBotFile(title: string, bot: string, world: string): bool
  */
 export const sillyTavernFile = (world: string) => `${folderName(world) || "world"} - SillyTavern.json`;
 export const proposalsFile = (world: string, date: string) => `${folderName(folderName(world).slice(0, 80)) || "world"} - proposals - ${date}.json`;
+/** Without the lorebook, so not the same name as the image that has it. */
+export const janitorBotFile = (world: string, bot: string) => `${botFile(bot, world)} - JanitorAI.png`;
 export const janitorFile = (world: string) => `${folderName(world) || "world"} - JanitorAI.json`;
 /** The script that goes with it, for a bot, or for all those without levels. */
 export const janitorScriptFile = (world: string, bot?: string) => `${[shortName(world) || "world", bot && (shortName(bot) || "bot"), "JanitorAI script"].filter(Boolean).join(" - ")}.js`;
