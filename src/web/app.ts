@@ -1117,18 +1117,13 @@ function renderEditor() {
 // --- Levels of a story, an experimental feature ---
 
 /** Each level of each bot, as a choice. */
-const levelChoices = () => (!state.experiments ? [] : state.bots.flatMap((b) => {
+const levelChoices = () => state.bots.flatMap((b) => {
   const levels = levelsOf(b.fields);
   return levels ? levels.list.map((l, index) => ({ bot: b.file, index, from: l.name, label: `${b.name}: ${levels.label}, ${l.name}` })) : [];
-}));
-
-/** Where the levels are used but not shown, so that nobody is surprised by an export. */
-const levelsAreHidden = (text: string) => h("p", { className: "hint" }, text, " Levels are an experimental feature, which is turned off. ",
-  state.ai.canSetUp && h("button", { type: "button", onclick: () => void attempt(() => openSettings("Experimental")) }, "Turn it on…"));
+});
 
 function levelField(card: CardView): HTMLElement | false {
   const now = value(card, "level") as { bot: string; from: string } | null | undefined, choices = levelChoices();
-  if (!state.experiments) return now ? levelsAreHidden(`This card waits for the level “${now.from}” of a story, also in the exports.`) : false;
   if (!choices.length && !now) return false;
   const at = choices.findIndex((c) => c.bot === now?.bot && same(c.from.toLowerCase(), now.from.trim().toLowerCase()));
   const select = h("select", {}, h("option", { value: "" }, "Always"), now ? at < 0 && h("option", { value: "lost" }, `${now.from}, which is no longer there`) : false,
@@ -1139,9 +1134,9 @@ function levelField(card: CardView): HTMLElement | false {
     h("p", { className: "hint" }, "The model then only gets this card once the last reply of the bot says this level, or a later one. It is not in the list of the card that contains it either. For JanitorAI, the export also gives you a script to paste there, which does the same."));
 }
 
-/** The levels of a bot: a simple list. */
+/** The levels of a bot: a simple list. A bot that has some always shows them, as its exports have them too. */
 function levelsField(file: string): HTMLElement | false {
-  if (!state.experiments) return levelsOf(botAt(file)!.fields) ? levelsAreHidden("This bot has levels. It keeps them, and so do its exports and its image in the library.") : false;
+  if (!state.experiments && !botAt(file)!.fields[LEVELS]) return false;
   const bot = botAt(file)!, saved = botValue(bot, LEVELS) as { label?: string; list?: Level[] } | "" | undefined;
   let list: Level[] = (saved ? saved.list ?? [] : []).map((l) => ({ ...l }));
   const label = h("input", { value: (saved && saved.label) || "Bond" }), rows = h("div", { className: "levels" });
@@ -5141,7 +5136,7 @@ function experimentalSettings(settings: ToolSettings): Child[] {
     h("label", { className: "checkbox" }, box, "Show the experimental features"),
     h("p", { className: "hint" }, "They work, but they may still change. Tell us what you think of them ", h("a", { href: "https://github.com/lore-toolbox/lore-builder/issues", target: "_blank", rel: "noreferrer" }, "on GitHub"), "."),
     h("p", {}, h("strong", {}, "Levels of a story"), ": a bot goes from stranger to friend, and a card only comes up from the level that you choose. You find it in the form of a bot, then in its cards. To see one at work: Try a demo…, on the start screen, Brackenhold with levels."),
-    h("p", { className: "hint" }, "If you turn this off, nothing is lost: a bot that has levels keeps them, and so do its exports. A secret never comes out too early because of it."),
+    h("p", { className: "hint" }, "If you turn this off, nothing is lost: a bot that has levels keeps and shows them, and so do its exports. A secret never comes out too early because of it."),
     isForced && h("p", { className: "hint" }, "They are shown now in any case: Lore Builder was started with --experimental."),
   ], async () => {
     Object.assign(settings, await api<ToolSettings>("tool/experimental", { isOn: box.checked }));

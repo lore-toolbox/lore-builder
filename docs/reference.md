@@ -198,7 +198,7 @@ The bot then ends each reply with a line such as `[Bond: Friends]`, and SillyTav
 
 **Brackenhold with levels**, in **Try a demo…**, [shows them at work](examples.md#levels-of-a-story).
 
-If you turn the experimental features off, nothing is lost. The bot keeps its levels, its card still waits, and the exports stay the same: only the fields are hidden, and the page says so.
+If you turn the experimental features off, nothing is lost. A bot that has levels keeps them and still shows them, its cards still wait, and the exports stay the same. You can only no longer add levels to another bot. Before version 0.9, the fields were hidden too.
 
 ### Network
 
