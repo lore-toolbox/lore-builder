@@ -31,6 +31,7 @@ import { cardFromBot } from "./core/bot-cards.js";
 import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "./core/world-info.js";
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
 import { acceptGone, idProblems } from "./core/ids.js";
+import { hideCheck, sortChecks } from "./core/hidden-checks.js";
 import { checkUp, conflictsNow, findConflicts, hideFinding, planConflicts, settleConflict } from "./core/checkup.js";
 import { keepShareId, type NewShareId, shareId } from "./core/shared-world.js";
 import { duplicateWorld } from "./core/duplicate.js";
@@ -115,14 +116,16 @@ function preview(universe: Universe, learnt: LearnStore, { text, path, edit, lev
   const { changed, gone } = idProblems(cards, universe.knownIds(), invalid.map((p) => p.path));
   const entries = ordered(cards), { bots } = listBots(universe), at = level && bots.find((b) => b.file === level.bot);
   const isLost = (c: Card) => { const levels = levelsOf(bots.find((b) => b.file === c.level!.bot)?.fields ?? {}); return !levels || indexOfLevel(levels, c.level!.from) < 0; };
+  const checks = sortChecks(universe, [
+    ...invalid.map((p) => ({ level: "error" as const, ...p })),
+    ...changed, ...gone, ...lint(cards, universe.config()), ...lostNotes(universe), ...lostLinks(universe),
+    ...entries.filter((c) => c.level && isLost(c)).map((c) => ({ level: "warning" as const, path: c.rel, message: `it waits for the level "${c.level!.from}", which is no longer there: it never triggers` })),
+  ], cards);
   return {
     entries: entries.length,
     tokens: entries.reduce((sum, c) => sum + tokens(render(c, cards)), 0),
-    problems: [
-      ...invalid.map((p) => ({ level: "error" as const, ...p })),
-      ...changed, ...gone, ...lint(cards, universe.config()), ...lostNotes(universe), ...lostLinks(universe),
-      ...entries.filter((c) => c.level && isLost(c)).map((c) => ({ level: "warning" as const, path: c.rel, message: `it waits for the level "${c.level!.from}", which is no longer there: it never triggers` })),
-    ].sort((a, b) => Number(b.level === "error") - Number(a.level === "error")),
+    hiddenChecks: checks.hidden,
+    problems: checks.shown.sort((a, b) => Number(b.level === "error") - Number(a.level === "error")),
     conflicts: conflictsNow(universe, learnt),
     ...(text.trim() ? simulate(text, cards, at && level ? atLevel(at, level.index) : undefined) : { hits: [], total: 0 }),
     ...(open && { open: { links: linksOf(open.meta).map((l) => { const said = sentenceFor(open, l, cards); return "sentence" in said ? said : { silent: said.silent }; }), rendered: render(open, cards), tokens: tokens(render(open, cards)) } }),
@@ -453,6 +456,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/learn/forget": (u, b) => { forgetStory(u, learnt, String(b.key)); return proposals(u, learnt); },
     "/api/learn/refuse": (u, b) => { refuseProposal(u, learnt, String(b.id), b.undo === true); return proposals(u, learnt); },
     "/api/checkup": (u) => checkUp(u, learnt),
+    "/api/checks/hide": (u, b) => { hideCheck(u, b.mark ?? {}, b.show === true); return {}; },
     "/api/checkup/hide": (u, b) => { hideFinding(u, b.kind === "cards" ? "cards" : "names", String(b.name ?? ""), b.show === true); return checkUp(u, learnt); },
     "/api/checkup/plan": (u) => planConflicts(u, learnt, ai.read()),
     "/api/checkup/conflicts": (u, b, signal) => findConflicts(u, learnt, ai.read(), Number(b.request), signal),

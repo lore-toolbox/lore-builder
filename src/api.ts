@@ -13,7 +13,7 @@ import type { Link } from "./core/links.js";
 import type { Config } from "./core/config.js";
 import type { Found } from "./core/updates.js";
 import type { Edit } from "./core/edit.js";
-import type { Problem } from "./core/lint.js";
+import type { Check } from "./core/hidden-checks.js";
 import type { SimHit } from "./core/sim.js";
 import type { Trashed } from "./core/trash.js";
 import type { TrashedWorld } from "./core/deleted.js";
@@ -176,7 +176,9 @@ export interface ToolSettings {
 export interface PreviewRequest { text: string; path?: string; edit?: Edit; /** Where the story is, for the cards that wait for a level of a bot. */ level?: { bot: string; index: number } }
 
 export interface Preview {
-  problems: Problem[];
+  problems: Check[];
+  /** The warnings that the author chose to hide, and that would show without it. */
+  hiddenChecks: Check[];
   /** The contradictions that the check-up found, as long as both passages are there. Nothing is asked to AI for them. */
   conflicts: ConflictView[];
   hits: SimHit[];

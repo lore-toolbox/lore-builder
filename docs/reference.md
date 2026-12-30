@@ -230,5 +230,7 @@ The same tool, without the page. `<world>` is the folder that contains `world.ya
 
 The checks warn when a card is longer than 400 tokens. **Settings… > Cards** changes this limit for all the worlds, and **World settings…** for one of them (`max_tokens`, in `config.yaml` and in `world.yaml`).
 
+The warnings that you hide in the editor are in `fine_checks`, in `world.yaml`. `lore check` leaves them out too, and says how many there are. The one of a long text comes back once the text is 10% longer.
+
 Tokens are estimated (4 characters = 1 token), always on the text as the model gets it, with its lists. The simulator imitates JanitorAI without guaranteeing the same behavior: it does not run scripts, treats a key as plain text even if it is a regular expression, and ignores scan depth, `minMessages` and the token budget. An entry with a `probability` under 100 is shown with it, and is not in the total.
 {% endraw %}

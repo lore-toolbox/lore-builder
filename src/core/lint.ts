@@ -11,6 +11,8 @@ export interface Problem {
   message: string;
   /** The id of a card that is gone: see acceptGone. */
   goneId?: string;
+  /** Of a text that is too long. */
+  tokens?: number;
 }
 
 export const showProblem = (p: Problem) => (p.path ? `${p.path}: ${p.message}` : p.message);
@@ -45,7 +47,7 @@ export function lint(cards: Card[], config: Config): Problem[] {
       else error("no key, it will never trigger");
     }
     const t = tokens(render(c, cards));
-    if (t > config.maxTokens) warn(`~${t} tokens (limit ${config.maxTokens})`);
+    if (t > config.maxTokens) problems.push({ level: "warning", path: c.rel, message: `~${t} tokens (limit ${config.maxTokens})`, tokens: t });
 
     if (isCutShort(c.meta)) warn("in a group, SillyTavern makes it last for one reply only, because it also has a pause. Remove its group, its pause or its duration");
 

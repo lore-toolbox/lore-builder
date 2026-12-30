@@ -4,6 +4,7 @@ import type { AiContext, Suggestion } from "../core/ai.js";
 import type { Meta } from "../core/card.js";
 import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA } from "../core/bot-fields.js";
 import type { Bot } from "../core/bots.js";
+import type { Check } from "../core/hidden-checks.js";
 import type { Backup } from "../core/backup.js";
 import type { Checkup, ConflictPlan, Source } from "../core/checkup.js";
 import { type Chat, type Fact, placeFact, readChat } from "../core/chat.js";
@@ -59,7 +60,7 @@ const LOGIC_LABELS: Record<string, string> = {
 const worldRoot = new URLSearchParams(location.search).get("world") ?? "";
 
 let state: State = { name: "", root: "", maxTokens: 400, defaultMaxTokens: 400, genericKeys: [], cards: [], invalid: [], sections: [], trash: [], deleted: [], deletedImages: [], bots: [], invalidBots: [], ai: { ready: false, canSetUp: false }, git: { repo: "", ownRepo: "", library: "" }, hasExampleChat: false, debug: false, experiments: false };
-let preview: Preview = { problems: [], conflicts: [], hits: [], total: 0, entries: 0, tokens: 0 };
+let preview: Preview = { problems: [], hiddenChecks: [], conflicts: [], hits: [], total: 0, entries: 0, tokens: 0 };
 let openPath: string | undefined;
 /** Whether the trash can is shown instead of a card. */
 let trashOpen = false;
@@ -1920,20 +1921,28 @@ function renderPanel() {
 
 /** The problems, each with a link to its card. */
 function problemList(): HTMLElement[] {
-  if (!preview.problems.length && !preview.conflicts.length) return [h("p", { className: "empty" }, "Nothing to report.")];
   const conflicts = preview.conflicts.map(({ id, why, sides }) => h("div", { className: "problem warning" },
     h("span", { className: "level" }, "Contradiction: "), why || "two passages do not agree.",
     h("small", {}, ...sides.flatMap((s, i) => [i ? " and " : "", h("button", { type: "button", className: "link", onclick: () => goTo(s) }, placeLabel(s))])),
     h("small", {}, h("button", { type: "button", className: "link", onclick: () => void attempt(() => worldCheckup(id)) }, "See the two passages"))));
-  return preview.problems.map((p) => {
+  const row = (p: Check, isHidden = false) => {
     const card = cardAt(p.path);
     return h("div", { className: `problem ${p.level}` },
       h("span", { className: "level" }, p.level === "error" ? "Error: " : "Warning: "), p.message,
       p.path !== undefined && h("small", {}, card
         ? h("button", { type: "button", className: "link", onclick: () => select(card.path) }, nameOf(card)) : p.path),
+      p.mark && h("small", {}, h("button", { type: "button", className: "link", ariaLabel: `${isHidden ? "Show again" : "Hide"}: ${p.message}`, title: isHidden ? "" : "It comes back if what causes it changes",
+        onclick: () => void attempt(async () => { await api("checks/hide", { mark: p.mark, show: isHidden }); await refresh(); }) }, isHidden ? "Show again" : "Hide")),
       p.goneId !== undefined && goneButtons(p.goneId));
-  }).concat(conflicts);
+  };
+  const { problems, hiddenChecks } = preview;
+  return [
+    ...(problems.length || conflicts.length ? [] : [h("p", { className: "empty" }, "Nothing to report.")]), ...problems.map((p) => row(p)), ...conflicts,
+    ...(hiddenChecks.length ? [h("details", { open: showsHidden, ontoggle: (e) => { showsHidden = (e.currentTarget as HTMLDetailsElement).open; } }, h("summary", {}, `Hidden: ${hiddenChecks.length}`), ...hiddenChecks.map((p) => row(p, true)))] : []),
+  ];
 }
+/** The list is made again at each change: it stays open. */
+let showsHidden = false;
 
 /** What to do about a card that is gone: it was meant, or put it back if it is in the trash can. */
 function goneButtons(id: string): HTMLElement {

@@ -254,6 +254,7 @@ fieldset { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 6px; 
 .said-chance { font-weight: 600; }
 .hit, .problem { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .hit small, .problem small { display: block; color: var(--muted); }
+.problem small .link { text-decoration: underline; }
 .hit .status { float: right; font-size: 12px; color: var(--accent); }
 .hit.blocked .status, .problem.warning .level { color: var(--warning); }
 .problem.error .level { color: var(--error); }

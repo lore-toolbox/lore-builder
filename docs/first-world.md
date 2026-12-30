@@ -48,7 +48,7 @@ Type a message in the **Simulator**, on the right, as if you were in the chat. I
 
 You already chatted in this world with SillyTavern? **Replay a chat…**, under the simulator, plays the whole chat: see [Replay a chat](replay.md) (from version 0.6).
 
-Under it, the **Checks** tell you what could go wrong: a card without keys, a text that is too long, a word too common to be a key.
+Under it, the **Checks** tell you what could go wrong: a card without keys, a text that is too long, a word too common to be a key. If a warning is fine for you, click **Hide** (from version 0.9). It stays under **Hidden**, at the end of the list, and comes back if what causes it changes. An error stops the export, so it cannot be hidden.
 
 ## Cards that know each other
 
