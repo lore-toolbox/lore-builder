@@ -20,6 +20,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
   - **Find contradictions** between your cards.
   - **Try a bot** in a short chat, and see which cards each message brings.
   - **Draft a card** from your idea.
+- **A page with all your worlds**, to open, duplicate, export or delete them.
 - **A library of images**: each bot is a PNG that holds its whole world, to keep or to send to a friend. SillyTavern takes it as it is. For JanitorAI, Lore Builder gives you the bot and its lorebook, step by step. On git, it becomes a gallery that anyone can browse.
 - **The libraries of others**, such as the [official one](https://github.com/lore-toolbox/lore-library): browse them, download what you like to yours, and get the new versions.
 - **A page that presents your world**, with only what you choose, to paste on a site or to put on git.

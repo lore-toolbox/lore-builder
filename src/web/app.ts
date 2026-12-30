@@ -1,4 +1,5 @@
-import type { BotExportOptions, BotSaved, CardView, Got, Home, LibraryGit, LibraryPage, OtherLibrary, Preview, State, ToolSettings, NewVersion, UpdateView } from "../api.js";
+import type { BotExportOptions, BotSaved, CardView, Got, Home, LibraryGit, LibraryPage, OtherLibrary, Preview, State, ToolSettings, NewVersion, UpdateView, WorldsPage } from "../api.js";
+import type { WorldTile } from "../core/my-worlds.js";
 import type { AiContext, Suggestion } from "../core/ai.js";
 import type { Meta } from "../core/card.js";
 import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA } from "../core/bot-fields.js";
@@ -126,7 +127,7 @@ const GUIDE = "https://lore-toolbox.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title, or by its end after a space. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["One more thing to paste", "janitorai.html#paste-the-script-too"], ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export ", "sillytavern.html#export-a-bot"], ["Download ", "library.html#play-one"], [" for SillyTavern", "sillytavern.html#export-a-bot"], [" for JanitorAI", "janitorai.html#bring-your-bot-there"],
+  ["One more thing to paste", "janitorai.html#paste-the-script-too"], ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["Export the lorebook", "first-world.html#all-your-worlds"], ["Open another folder", "first-world.html#all-your-worlds"], ["Delete world", "first-world.html#all-your-worlds"], ["Export ", "sillytavern.html#export-a-bot"], ["Download ", "library.html#play-one"], [" for SillyTavern", "sillytavern.html#export-a-bot"], [" for JanitorAI", "janitorai.html#bring-your-bot-there"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -398,7 +399,7 @@ function placeInAddress(): Place {
 
 function placeShown(): Place {
   const place = openPlace();
-  return libraryOpen ? { ...place, view: "library" } : place;
+  return libraryOpen || worldsOpen ? { ...place, view: libraryOpen ? "library" : "worlds" } : place;
 }
 
 function openPlace(): Place {
@@ -444,7 +445,7 @@ async function refresh(rebuild = true) {
   const after = cardAt(openPath);
   $("world-name").textContent = state.name;
   $("world").title = state.root;
-  if (!libraryOpen) document.title = `${state.name} · Lore Builder`;
+  if (!libraryOpen && !worldsOpen) document.title = `${state.name} · Lore Builder`;
   renderTree();
   renderBots();
   if (tab === "bots") {
@@ -1431,6 +1432,15 @@ const chooseSite = (title: string, forSillyTavern: () => unknown, forJanitor: ()
   { label: "JanitorAI", note: "The bot, then its lorebook: JanitorAI does not take the lorebook from the PNG.", go: forJanitor },
 ]);
 
+/** The lorebook of a world, without a bot. */
+const exportWorld = (world: WorldAt) => chooseWay(`Export the lorebook of ${world.name}`, "Where do you want to play?", [
+  { label: "SillyTavern", note: "A World Info file, to import there.", go: () => exportToSillyTavern(world) },
+  { label: "JanitorAI", note: "The JSON to paste there, then a script if the world needs one.", go: () => exportToJanitor(world) },
+]);
+/** The open world, unless another one is given. */
+interface WorldAt { root: string; name: string }
+const isOpenWorld = ({ root }: WorldAt) => worldOpen() && root === state.root;
+
 /** From the bot, or from its image in the library: the world can then be another one than the open one. */
 async function exportBot(file: string, root = worldRoot) {
   const isOpen = worldOpen() && root === state.root;
@@ -1956,52 +1966,51 @@ async function exportSomeBot(): Promise<void> {
   await chooseWay("Export a bot", "Which one?", bots.map((b) => ({ label: botName(b), note: b.file, go: () => exportBot(b.file) })));
 }
 
-async function exportToSillyTavern(): Promise<void> {
-  if (drafts.size) return saveFirst();
+async function exportToSillyTavern(world: WorldAt = state): Promise<void> {
+  if (isOpenWorld(world) && drafts.size) return saveFirst();
   const { chain, content } = chainOption();
   const how = await choose("Export to SillyTavern", [DOWNLOAD, COPY],
     h("ol", {},
       h("li", {}, "In SillyTavern, click the book icon at the top, Worlds/Lorebooks. Not the characters panel, which is for bots."),
-      h("li", {}, "Click Import World Info and choose ", h("strong", {}, sillyTavernFile(state.name)), ". It needs this file: a copy cannot be pasted there."),
+      h("li", {}, "Click Import World Info and choose ", h("strong", {}, sillyTavernFile(world.name)), ". It needs this file: a copy cannot be pasted there."),
       h("li", {}, "Add the world to Active World(s) for all chats, or link it to a character.")),
     ...content);
   if (!how) return;
-  const result = await api<SillyTavernResult>("build/sillytavern", { chain: chain.checked });
+  const result = await api<SillyTavernResult>("build/sillytavern", { chain: chain.checked }, undefined, world.root);
   if (!result.json) return notExported(result.errors);
   if (!await deliver(how, result.fileName, result.json)) return;
   toast(`${result.count} entries ${DONE[how]}${result.disabled ? `, ${result.disabled} of them disabled` : ""} (~${result.tokens} tokens).`);
   await showNotes(result);
 }
 
-async function exportToJanitor(): Promise<void> {
-  if (drafts.size) return saveFirst();
+async function exportToJanitor(world: WorldAt = state): Promise<void> {
+  if (isOpenWorld(world) && drafts.size) return saveFirst();
   const how = await choose("Export to JanitorAI", [COPY, DOWNLOAD],
     h("p", {}, "In JanitorAI, open the lorebook, switch to its <> view and paste the JSON over what is there. Then save. This format is not for SillyTavern, which would show an empty world."));
-  if (how) await buildForJanitor(how);
+  if (how) await buildForJanitor(how, world);
 }
 
-async function buildForJanitor(how: Delivery, acceptIds = false): Promise<void> {
-  const result = await api<BuildResult & { needs?: ScriptNeeds }>("build", { acceptIds });
+async function buildForJanitor(how: Delivery, world: WorldAt, acceptIds = false): Promise<void> {
+  const result = await api<BuildResult & { needs?: ScriptNeeds }>("build", { acceptIds }, undefined, world.root);
   if (result.errors.length) {
     notExported(result.errors);
   } else if (result.idErrors.length) {
     const accepted = await ask("Some ids changed or are gone", "Accept and export",
       h("p", {}, "JanitorAI recognizes entries by their id. Accept only if you meant to delete or replace these:"),
       messageList(result.idErrors.map((p) => (p.path ? `${p.path}: ${p.message}` : p.message))));
-    if (accepted) await buildForJanitor(how, true);
+    if (accepted) await buildForJanitor(how, world, true);
   } else if (result.json) {
-    if (!await deliver(how, janitorFile(state.name), result.json)) return;
+    if (!await deliver(how, janitorFile(world.name), result.json)) return;
     const waiting = result.withoutId.length
       ? ` ${result.withoutId.length} without an id: once this is saved on JanitorAI, copy its JSON from there and import it here.` : "";
     toast(`${result.count} entries ${DONE[how]}${result.disabled ? `, ${result.disabled} of them disabled` : ""} (~${result.tokens} tokens).${waiting}`);
-    if (result.needs) await exportScript(result.needs, how);
+    if (result.needs) await exportScript(result.needs, how, world);
   }
 }
 
 /** The second thing to paste there: what a lorebook of JanitorAI cannot do. */
-async function exportScript({ cards, bots }: ScriptNeeds, before: Delivery): Promise<void> {
+async function exportScript({ names, bots }: ScriptNeeds, before: Delivery, { root }: WorldAt): Promise<void> {
   const bot = h("select", {}, ...bots.map((b) => new Option(b.name, b.file)), new Option(bots.length ? "Any other bot, for the events only" : "Any bot", ""));
-  const names = state.cards.filter((c) => cards.includes(c.path)).map((c) => c.name);
   const how = await choose("One more thing to paste: the script", [COPY, DOWNLOAD],
     h("p", {}, before === "copy" ? "First paste your lorebook there: copying the script replaces it in your clipboard. " : "Your lorebook is ready. ", "On JanitorAI, events that last or have a pause, and the levels of a story, need a script. Lore Builder wrote it for you."),
     names.length > 0 && h("p", { className: "hint" }, `In the script, and off in the lorebook: ${names.join(", ")}.`),
@@ -2012,7 +2021,7 @@ async function exportScript({ cards, bots }: ScriptNeeds, before: Delivery): Pro
       h("li", {}, "Assign it to your bot, next to the lorebook.")),
     h("p", { className: "hint" }, bots.length > 1 ? "Each bot with levels has its own script. " : "", "After you change one of these cards, export again and paste both."));
   if (!how) return;
-  const { script, fileName, notes } = await api<ScriptResult>("build/script", { bot: bot.value || undefined });
+  const { script, fileName, notes } = await api<ScriptResult>("build/script", { bot: bot.value || undefined }, undefined, root);
   if (!await deliver(how, fileName, script, "the script")) return;
   toast(`The script is ${DONE[how]}.`);
   if (notes.length) await ask("Not quite the same as in SillyTavern", "OK", h("p", {}, "On JanitorAI, a script only sees the last 3 messages. So, for these cards:"), messageList(notes.map((n) => `${n.path}: ${n.message}.`)));
@@ -2220,15 +2229,20 @@ async function newWorld(first?: FirstImport) {
 }
 
 /** A second world to try things in, which nothing ties to this one. */
-async function duplicateWorld() {
-  if (!await settleUnsaved("Duplicate without them", "The copy is made from what is saved. These changes are not:")) return;
-  const { name, folder, fields } = await whereToMake(`${state.name} copy`);
-  await askUntilDone(`Duplicate ${state.name}`, "Duplicate", [
+async function duplicateWorld(world: { root: string; name: string } = state) {
+  const isOpen = worldOpen() && world.root === state.root;
+  if (isOpen && !await settleUnsaved("Duplicate without them", "The copy is made from what is saved. These changes are not:")) return;
+  const { name, folder, fields } = await whereToMake(`${world.name} copy`);
+  await askUntilDone(`Duplicate ${world.name}`, "Duplicate", [
     h("p", {}, "You get a separate world with the same cards, private notes, bots and page. Change anything there: this one stays as it is."),
     ...fields,
     h("p", { className: "hint" }, "The copy starts without a git repo, trash can or backups, and without the ids of JanitorAI: there, it is a new lorebook."),
   ], async () => {
-    const { root } = await api<{ root: string }>("world/duplicate", { name: name.value, folder: folder.value });
+    const { root } = await api<{ root: string }>("world/duplicate", { name: name.value, folder: folder.value }, undefined, world.root);
+    if (worldsOpen) { // on its page, the copy is seen next to the others
+      await loadWorlds();
+      return toast(`${name.value.trim()} is in your worlds`);
+    }
     drafts.clear(); // those that were not wanted
     botDrafts.clear();
     openInPage(root);
@@ -2262,7 +2276,7 @@ async function openWorld() {
   const picker = folderPicker(true, (path) => { folder.value = path; });
   const last = home.recent[0]?.root;
   await picker.show(last ? last.slice(0, last.lastIndexOf(home.separator)) || home.separator : home.defaultFolder);
-  await askUntilDone("Open existing world", "Open", [field("World folder", folder), picker.element], async () => {
+  await askUntilDone("Open another folder", "Open", [field("World folder", folder), picker.element], async () => {
     const opened = await api<Opened>("world/open", { path: folder.value });
     if ("root" in opened) return openInPage(opened.root);
     const name = h("input", { required: true, value: opened.suggestedName, autofocus: true });
@@ -2360,7 +2374,8 @@ function smallPicture(id: string, image: { path: string; hasSmall?: boolean }) {
 // --- The library of this computer ---
 
 /** Whether the library is shown instead of the world, or of the start screen. The world stays open behind it. */
-let libraryOpen = false;
+/** One of these two pages takes the place of the world, or of the start screen. */
+let libraryOpen = false, worldsOpen = false;
 let shelf: LibraryPage | undefined;
 /** What is on git. Undefined until it is known. */
 let shelfGit: LibraryGit | undefined;
@@ -2385,19 +2400,20 @@ function openMyLibrary() { guest = undefined; return openLibrary(); }
 async function openLibrary() {
   if (document.body.classList.contains("in-settings")) closeSettings();
   libraryOpen = true;
+  worldsOpen = false;
   updateAddress();
   await showLibraryPage();
 }
 
 /** Back to what was open before. */
 function closeLibrary() {
-  if (!libraryOpen) return;
+  if (!libraryOpen && !worldsOpen) return;
   hideLibrary();
   updateAddress();
 }
 
 function hideLibrary() {
-  libraryOpen = false;
+  libraryOpen = worldsOpen = false;
   shelfLoads++; // an answer that is still to come is for nobody
   document.body.classList.remove("in-library");
   $("library").hidden = true;
@@ -2407,19 +2423,72 @@ function hideLibrary() {
 }
 
 function showLibraryFromAddress() {
-  if (placeInAddress().view === "library") {
-    libraryOpen = true;
-    void attempt(showLibraryPage);
-  } else if (libraryOpen) hideLibrary();
+  const { view } = placeInAddress();
+  if (view === "library" || view === "worlds") {
+    libraryOpen = view === "library";
+    worldsOpen = !libraryOpen;
+    void attempt(libraryOpen ? showLibraryPage : showWorldsPage);
+  } else if (libraryOpen || worldsOpen) hideLibrary();
 }
 
 async function showLibraryPage() {
+  showShelf("My library");
+  await loadLibrary();
+}
+
+function showShelf(title: string) {
   document.body.classList.add("in-library");
   $("library").hidden = false;
-  document.title = "My library · Lore Builder";
+  $("library").ariaLabel = title;
+  document.title = `${title} · Lore Builder`;
   $("library-back").textContent = worldOpen() ? `← Back to ${state.name}` : "← Back to the start screen";
   $("library-back").onclick = closeLibrary;
-  await loadLibrary();
+}
+
+// --- My worlds ---
+
+async function openMyWorlds() {
+  if (document.body.classList.contains("in-settings")) closeSettings();
+  libraryOpen = false;
+  worldsOpen = true;
+  updateAddress();
+  await showWorldsPage();
+}
+
+async function showWorldsPage() {
+  showShelf("My worlds");
+  $("library").replaceChildren();
+  await loadWorlds();
+}
+
+async function loadWorlds() {
+  const load = ++shelfLoads, page = await api<WorldsPage>("worlds");
+  if (!worldsOpen || load !== shelfLoads) return;
+  const { worlds, deleted, folder } = page, places = [{ title: "", of: worlds.filter((w) => !w.isElsewhere) }, { title: "In other folders", of: worlds.filter((w) => w.isElsewhere) }];
+  showInLibrary([
+    h("div", { className: "library-tools" }, h("h2", {}, `My worlds: ${countOf(worlds.length, "world")}`),
+      h("button", { className: "primary", onclick: () => void attempt(() => newWorld()) }, "Create new world"), h("button", { onclick: () => void attempt(chooseImport) }, "Import…"),
+      h("button", { title: "For a world that is kept elsewhere", onclick: () => void attempt(openWorld) }, "Open another folder…")),
+    !worlds.length && h("p", { className: "empty" }, "No world yet. Create one, or import what you have."),
+    ...places.filter((p) => p.of.length).flatMap(({ title, of }) => [title !== "" && h("h3", {}, title), h("div", { className: "worlds" }, ...of.map((w) => worldTile(w, worlds)))]),
+    deleted.length > 0 && h("h3", {}, `Deleted worlds (${deleted.length})`),
+    deleted.length > 0 && h("div", { className: "deleted-worlds" }, h("p", { className: "hint" }, "They are in the trash can, and only erased when you empty it."), ...deleted.map(trashedWorld)),
+    h("div", { className: "path" }, folder),
+  ], undefined);
+}
+
+function worldTile(world: WorldTile, all: WorldTile[]): HTMLElement {
+  const { root, name, cards, bots, picture, problem, isElsewhere } = world, isOpen = worldOpen() && root === state.root;
+  const open = () => (isOpen ? closeLibrary() : openInPage(root));
+  const src = picture && `api/${picture.of === "page" ? "page/picture" : "bot/image"}?${new URLSearchParams({ world: root, file: picture.file, version: picture.version })}`;
+  const inside = [src ? pictureAt(src) : h("div", { className: "no-picture", ariaHidden: "true" }, "🗺️"), h("strong", {}, name), h("small", {}, `${countOf(cards, "card")}, ${countOf(bots.length, "bot")}`),
+    h("small", {}, isOpen ? "Open now" : editedOn(world)), (isElsewhere || folderNote(world, all) !== "") && h("small", {}, isElsewhere ? root : folderNote(world, all)), problem !== undefined && h("small", { className: "warning" }, `It cannot be opened: ${problem}`)];
+  return h("div", { className: "stored" },
+    problem === undefined ? h("button", { className: "library-image", title: bots.length ? `Bots: ${bots.join(", ")}` : root, ariaLabel: `Open ${name}`, onclick: () => void attempt(async () => open()) }, ...inside) : h("div", { className: "library-image" }, ...inside),
+    h("div", { className: "stored-tools" },
+      ...(problem === undefined ? [imageTool("Open", `Open ${name}`, async () => open()), imageTool("Duplicate…", `Duplicate ${name}`, () => duplicateWorld(world))] : []),
+      ...(problem === undefined && cards ? [imageTool(downloadIcon(), `Export the lorebook of ${name}, for SillyTavern or JanitorAI`, () => exportWorld(world), "end")] : []),
+      imageTool(trashIcon(), `Delete ${name}`, () => deleteWorld({ ...world, bots: bots.length }))));
 }
 
 /** Reads the folder, then asks git, which can take a while. */
@@ -3315,24 +3384,33 @@ async function restoreWorld() {
 /** Stops following the changes made on disk. */
 let stopWatching = () => {};
 
-async function deleteWorld() {
-  const { name, root, git } = state, unsaved = drafts.size + botDrafts.size, images = (await api<LibraryPage>("library")).images.filter((i) => i.bot?.root === root), alsoImages = h("input", { type: "checkbox" });
+/** The open world, or one of the page My worlds. */
+async function deleteWorld(world?: { root: string; name: string; cards: number; bots: number }) {
+  const isOpen = worldOpen() && (!world || world.root === state.root), { name, root, cards, bots } = world ?? { ...state, cards: state.cards.length, bots: state.bots.length };
+  const isOnGit = !isOpen || state.git.repo || state.git.ownRepo || state.git.library, unsaved = isOpen ? drafts.size + botDrafts.size : 0, images = (await api<LibraryPage>("library")).images.filter((i) => i.bot?.root === root), alsoImages = h("input", { type: "checkbox" });
   await askUntilDone(`Delete world: ${name}`, "Delete", [
-    h("p", {}, h("strong", {}, name), `, with ${countOf(state.cards.length, "card")} and ${countOf(state.bots.length, "bot")}, goes to the trash can. You can restore it from there.`),
+    h("p", {}, h("strong", {}, name), `, with ${countOf(cards, "card")} and ${countOf(bots, "bot")}, goes to the trash can. You can restore it from there.`),
     unsaved > 0 && h("p", { className: "banner" }, "The changes you have not saved are lost."),
     images.length > 0 && h("label", { className: "checkbox" }, alsoImages, `Also remove ${images.length === 1 ? "its image" : `its ${images.length} images`} from my library`),
     images.length > 0 && h("p", { className: "hint" }, `Otherwise, ${images.length > 3 ? "they" : images.map((i) => i.name).join(", ")} ${images.length === 1 ? "stays" : "stay"} there. An image can hold the cards of the world too.`),
-    h("p", { className: "hint" }, `What is on JanitorAI${git.repo || git.ownRepo || git.library ? ", in SillyTavern or on git" : " or in SillyTavern"} does not change.`),
+    h("p", { className: "hint" }, `What is on JanitorAI${isOnGit ? ", in SillyTavern or on git" : " or in SillyTavern"} does not change.`),
   ], async () => {
-    const { leftovers } = await api<{ leftovers: boolean }>("world/delete", { name });
+    const { leftovers } = await api<{ leftovers: boolean }>("world/delete", { name }, undefined, root);
     if (alsoImages.checked) for (const { path } of images) await api("library/remove", { file: path });
+    const left = [leftovers && h("p", {}, "The former folder had other files, which were not touched:"), leftovers && h("div", { className: "path" }, root)];
+    if (!isOpen) {
+      await loadWorlds();
+      toast(`${name} is in the trash can`);
+      if (leftovers) await ask("World deleted", "OK", ...left);
+      return;
+    }
     stopWatching();
     drafts.clear();
     botDrafts.clear();
     await ask("World deleted", "OK",
-      h("p", {}, `${name} is in the trash can${alsoImages.checked ? `, and so ${images.length === 1 ? "is its image" : "are its images"}` : ""}. You can restore ${alsoImages.checked ? "them" : "it"} from there: it is in the File menu when no world is open, or at the bottom left of any world.`),
-      leftovers && h("p", {}, "The former folder had other files, which were not touched:"), leftovers && h("div", { className: "path" }, state.root));
-    location.assign("./");
+      h("p", {}, `${name} is in the trash can${alsoImages.checked ? `, and so ${images.length === 1 ? "is its image" : "are its images"}` : ""}. You can restore ${alsoImages.checked ? "them" : "it"} from there: it is at the bottom of My worlds, in the File menu.`),
+      ...left);
+    location.assign(worldsOpen ? "./?view=worlds" : "./");
   }, "remove");
 }
 
@@ -3345,6 +3423,7 @@ async function worldTrash() {
     ...deleted.map(trashedWorld), ...deletedImages.map(trashedImage));
   if (!wantsEmpty || !await emptyTrash(deleted, deletedImages)) return;
   if (libraryOpen) await loadLibrary();
+  else if (worldsOpen) await loadWorlds();
   else await showHome();
 }
 
@@ -3377,7 +3456,7 @@ function renderFileMenu({ recent, deleted, deletedImages }: Pick<Home, "recent" 
   const removed = deleted.length + deletedImages.length;
   const others = recent.filter((w) => w.root !== state.root);
   $("file-menu").replaceChildren(
-    menuItem("New world…", () => newWorld()), menuItem("Open world…", openWorld),
+    menuItem("New world…", () => newWorld()), menuItem("My worlds…", openMyWorlds),
     ...(others.length ? submenu("Recent worlds", ...others.map((w) => menuItem(w.name, () => openInPage(w.root), folderNote(w, recent)))) : []),
     ...(worldOpen() ? [menuItem("Close current world", closeWorld)] : []),
     h("hr"),
@@ -3511,14 +3590,15 @@ const SHOWN_WORLDS = 3;
 
 async function showHome() {
   document.body.classList.add("no-world");
-  document.title = "Lore Builder";
-  const { recent, deleted, deletedImages, images, demos } = await api<Home>("home");
+  if (!libraryOpen && !worldsOpen) document.title = "Lore Builder";
+  const { recent, worlds, deleted, deletedImages, images, demos } = await api<Home>("home");
   const world = (w: WorldInfo) => h("button", { className: "recent", title: w.root, onclick: () => openInPage(w.root) }, w.name, h("small", {}, `${editedOn(w)} · ${w.root}`));
   $("home").replaceChildren(...[
     h("h2", {}, "Lore Builder"),
     h("p", {}, "Write your lorebook card by card, for JanitorAI or SillyTavern. Your worlds stay in folders on your computer."),
     h("button", { className: "primary big", onclick: () => void attempt(() => newWorld()) }, "Create new world"),
-    h("button", { className: "big", onclick: () => void attempt(openWorld) }, "Open existing world"),
+    worlds ? h("button", { className: "big", onclick: () => void attempt(openMyWorlds) }, "My worlds", h("small", {}, `${countOf(worlds, "world")} on this computer, to open, duplicate or delete.`))
+      : h("button", { className: "big", onclick: () => void attempt(openWorld) }, "Open existing world"),
     h("button", { className: "big", onclick: () => void attempt(chooseImport) }, "Import…",
       h("small", {}, "From a link, an image, a lorebook, or your notes.")),
     ...(images ? [h("button", { className: "big", onclick: () => void attempt(openMyLibrary) }, "Open my library",
@@ -3527,9 +3607,8 @@ async function showHome() {
       h("small", {}, "A small finished world, to look around.")),
     ...(recent.length ? [h("h3", {}, "Recent worlds")] : []),
     ...recent.slice(0, SHOWN_WORLDS).map(world),
-    recent.length > SHOWN_WORLDS && h("details", {}, h("summary", {}, `${recent.length - SHOWN_WORLDS} more`), ...recent.slice(SHOWN_WORLDS).map(world)),
     ...(deleted.length + deletedImages.length ? [h("button", { onclick: () => void attempt(worldTrash) }, `Trash can (${deleted.length + deletedImages.length})`)] : []),
-  ].filter((e) => e !== false));
+  ].filter((e) => e as unknown !== false));
   $("home").hidden = false;
 }
 
@@ -5058,7 +5137,7 @@ document.addEventListener("drop", (e) => {
   if (isCharx(dropped.name)) void attempt(async () => { await importCharacter(dropped); });
   else if (isForm && file && tab === "bots" && !trashOpen) void attempt(() => setImage(file, dropped));
   else if (/\.jsonl$/i.test(dropped.name)) void attempt(() => learnFromChat(dropped));
-  else if (worldOpen() && !libraryOpen && /\.(md|zip)$/i.test(dropped.name)) { const files = [...e.dataTransfer!.files]; void attempt(() => importNotes(files)); }
+  else if (worldOpen() && !libraryOpen && !worldsOpen && /\.(md|zip)$/i.test(dropped.name)) { const files = [...e.dataTransfer!.files]; void attempt(() => importNotes(files)); }
   else if (/\.(png|json)$/i.test(dropped.name)) void attempt(async () => { await importCharacter(dropped); });
 });
 
@@ -5075,7 +5154,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void attempt(() => (tab === "bots" ? saveBot() : saveOpen())); }
 });
 window.addEventListener("popstate", () => {
-  if (libraryOpen !== (placeInAddress().view === "library")) dismiss();
+  if (libraryOpen !== (placeInAddress().view === "library") || worldsOpen !== (placeInAddress().view === "worlds")) dismiss();
   if (document.body.classList.contains("in-settings")) closeSettings();
   showLibraryFromAddress();
   if (worldOpen()) showAddress();
@@ -5093,7 +5172,8 @@ async function openPage() {
   }
   document.querySelector("main")!.hidden = false;
   libraryOpen = placeInAddress().view === "library"; // before the address is written again
-  document.body.classList.toggle("in-library", libraryOpen);
+  worldsOpen = placeInAddress().view === "worlds";
+  document.body.classList.toggle("in-library", libraryOpen || worldsOpen);
   state = await api<State>("state");
   const first = new URLSearchParams(location.search).get("import");
   if (first) history.replaceState(null, "", `./?world=${encodeURIComponent(worldRoot)}`); // only once, not at each reload

@@ -188,7 +188,7 @@ export interface FolderList {
 const isFolder = (path: string) => { try { return statSync(path).isDirectory(); } catch { return false; } };
 
 /** Lists the folders inside a folder, for the folder picker of the page. */
-export function listFolder(path?: string): FolderList {
+export function listFolder(path?: string, without: (path: string) => boolean = () => false): FolderList {
   if (path === "" && process.platform === "win32") {
     const drives = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((d) => `${d}:\\`).filter((d) => existsSync(d));
     return { path: "", parent: null, folders: drives.map((d) => ({ name: d, path: d, kind: "folder" })) };
@@ -198,7 +198,7 @@ export function listFolder(path?: string): FolderList {
   let names: string[];
   try { names = readdirSync(dir); }
   catch { throw new LoreError(`${dir} cannot be read.`); }
-  const folders = names.filter((n) => !n.startsWith(".") && isFolder(join(dir, n)))
+  const folders = names.filter((n) => !n.startsWith(".") && !without(join(dir, n)) && isFolder(join(dir, n)))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }))
     .map((name) => {
       const full = join(dir, name);
@@ -210,7 +210,8 @@ export function listFolder(path?: string): FolderList {
   return { path: dir, parent: up !== dir ? up : process.platform === "win32" ? "" : null, folders };
 }
 
-const MAX_RECENT = 10;
+/** How many are shown as recent, and how many are remembered: the page My worlds has them all. */
+const MAX_RECENT = 10, MAX_KNOWN = 500;
 
 /** The worlds opened lately and the deleted ones, kept in a small file in the user's home folder. */
 export class RecentWorlds {
@@ -242,15 +243,18 @@ export class RecentWorlds {
 
   add(root: string) {
     const { recent, deleted } = this.read();
-    this.write({ recent: [root, ...recent.filter((p) => p !== root)].slice(0, MAX_RECENT), deleted });
+    this.write({ recent: [root, ...recent.filter((p) => p !== root)].slice(0, MAX_KNOWN), deleted });
   }
 
-  /** Latest first. Worlds that were moved or deleted are left out. */
+  /** The folders of all the worlds that were opened, also those that are gone. Latest first. */
+  all(): string[] { return this.read().recent; }
+
+  /** The last ones, latest first. Worlds that were moved or deleted are left out. */
   list(): WorldInfo[] {
     return this.read().recent.flatMap((p) => {
       try { return new Universe(p).exists() ? [worldInfo(p)] : []; }
       catch { return []; }
-    });
+    }).slice(0, MAX_RECENT);
   }
 }
 

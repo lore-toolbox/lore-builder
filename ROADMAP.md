@@ -39,6 +39,7 @@
 - A second demo world, Brackenhold, and an online demo with both (0.7).
 - Levels in a story, as an experiment that is off at first (0.7).
 - A download window for a bot, for SillyTavern or for JanitorAI, also in the library (0.9).
+- My worlds: a page with every world, to open, duplicate, export or delete it (0.9).
 - A settings page, with everything in `~/.lore-builder`.
 - A user guide, at https://lore-toolbox.github.io/lore-builder/.
 

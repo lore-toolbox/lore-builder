@@ -1,4 +1,5 @@
 /** The JSON exchanged between the server and the web page. */
+import type { WorldTile } from "./core/my-worlds.js";
 import type { ConflictView } from "./core/checkup.js";
 import type { AiView } from "./core/ai.js";
 import type { KnownLibrary } from "./core/libraries.js";
@@ -28,6 +29,8 @@ export interface Home {
   /** Tells two copies apart that have the same version. */
   build: string;
   recent: WorldInfo[];
+  /** How many worlds this computer has. */
+  worlds: number;
   /** The worlds that can be restored, latest first. */
   deleted: TrashedWorld[];
   /** Where the folders of new worlds go unless the user chooses another folder. */
@@ -40,6 +43,9 @@ export interface Home {
   demos: { id: string; name: string; about: string }[];
   separator: string;
 }
+
+/** The page My worlds. */
+export interface WorldsPage { worlds: WorldTile[]; deleted: TrashedWorld[]; folder: string }
 
 export interface CardView {
   path: string;

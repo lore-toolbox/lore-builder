@@ -54,6 +54,20 @@ Under it, the **Checks** tell you what could go wrong: a card without keys, a te
 
 Write the name of another card in a text, and Lore Builder links them. Under the text, **Mentions** and **Mentioned by** open the other card in one click. If you rename a card, it offers to correct the old name in the other texts.
 
+## All your worlds
+
+*From version 0.9.* **My worlds**, on the start screen or in the **File** menu, shows every world of your computer. The one that you changed last comes first.
+
+![My worlds: a tile for each world, with its picture, its cards and its bots](images/my-worlds.png)
+
+- **Click a world** to open it.
+- **Duplicate…** makes a second one, to try things.
+- **The download icon** gives its lorebook without a bot. Choose where you want to play: a file for [SillyTavern](sillytavern.md), or a text to paste on [JanitorAI](janitorai.md#send-it-to-janitorai), with [a script](janitorai.md#paste-the-script-too) if the world needs one.
+- **The trash can** deletes the world. It goes to the bottom of the page, where **Restore** brings it back.
+- **Open another folder…** is for a world that you keep elsewhere. Once opened, it stays on this page.
+
+The picture is the one of [its page](page.md), or else the image of its first bot.
+
 ## Try things without breaking anything
 
 - **Drafts** are cards that are not ready. The AI never gets them. Drag a card there, or use its **+**.

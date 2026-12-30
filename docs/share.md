@@ -26,7 +26,7 @@ A link can also open a **library**: a grid of images, each with a world inside. 
 
 The simple way, if your world has a bot: export it as an image, and send the PNG. It [holds the whole world](library.md).
 
-For everything at once: zip the folder of your world and send it. The start screen shows where that folder is. Your friend extracts the zip, then uses **Open existing world**.
+For everything at once: zip the folder of your world and send it. The start screen shows where that folder is. Your friend extracts the zip, then uses **My worlds**, **Open another folder…**. If the start screen has no **My worlds** yet, it is **Open existing world**.
 
 This zip contains everything, with your drafts, your private notes, your trash can and your backups.
 

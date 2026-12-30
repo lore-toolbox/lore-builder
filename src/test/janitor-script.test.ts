@@ -92,7 +92,7 @@ test("the lorebook leaves to the script what it cannot do, and only that", () =>
   assert.equal(scriptNeeds(u), undefined);
   event("Storm", { probability: 5, sillytavern: { sticky: 6 } });
   event("Gull", { probability: 5 });
-  assert.deepEqual(scriptNeeds(u), { cards: ["events/storm.md"], bots: [] });
+  assert.deepEqual(scriptNeeds(u), { cards: ["events/storm.md"], names: ["Storm"], bots: [] });
   const entries = JSON.parse(build(u, true).json!) as Meta[], of = (name: string) => entries.find((e) => e.name === name)!;
   assert.deepEqual([of("Storm").enabled, of("Gull").enabled, of("Gull").probability], [false, true, 5]);
   assert.ok(!janitorScript(u).script.includes("Gull"));

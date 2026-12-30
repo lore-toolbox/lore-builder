@@ -18,14 +18,14 @@ import { type Universe, writeAtomic } from "./universe.js";
 const STRETCH = 10, LONG_PAUSE = 30;
 
 /** What has to be in the script: the cards that are off in the lorebook, and the bots that need one of their own, for their levels. */
-export interface ScriptNeeds { cards: string[]; bots: { file: string; name: string }[] }
+export interface ScriptNeeds { cards: string[]; /** Of these cards. */ names: string[]; bots: { file: string; name: string }[] }
 export interface ScriptResult { fileName: string; script: string; /** Without anything in it, there is nothing to paste. */ isEmpty: boolean; /** What does not go as in SillyTavern. */ notes: { path: string; message: string }[] }
 
 /** Undefined when the lorebook does it all. */
 export function scriptNeeds(universe: Universe, cards = universe.loadAll()): ScriptNeeds | undefined {
-  const inside = cards.filter((c) => c.isEntry && isOn(c, cards) && needsScript(c)).map((c) => c.rel);
+  const inside = cards.filter((c) => c.isEntry && isOn(c, cards) && needsScript(c));
   const bots = listBots(universe).bots.filter((b) => levelsOf(b.fields)).map(({ file, name }) => ({ file, name }));
-  return inside.length || bots.length ? { cards: inside, bots } : undefined;
+  return inside.length || bots.length ? { cards: inside.map((c) => c.rel), names: inside.map((c) => c.name), bots } : undefined;
 }
 
 /** The script for a bot. Without one, for any bot without levels: it only has the events. */

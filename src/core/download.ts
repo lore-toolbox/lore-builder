@@ -16,7 +16,7 @@ export type Downloaded = { root: string } | { worlds: { folder: string; name: st
 
 export function parseLink(link: unknown): Link {
   const text = String(link ?? "").trim(), m = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(?:tree|blob)\/([^/?#]+)(?:\/([^?#]*))?)?\/?(?:[?#].*)?$/i.exec(text);
-  if (!m) throw new LoreError("Paste the address of a public repo on GitHub, such as https://github.com/name/repo. For another site, download the files there, then use Open existing world.");
+  if (!m) throw new LoreError("Paste the address of a public repo on GitHub, such as https://github.com/name/repo. For another site, download the files there, then use Open another folder… in My worlds.");
   const decode = (s = "") => { try { return decodeURIComponent(s); } catch { return s; } };
   return { owner: m[1]!, repo: m[2]!, ref: decode(m[3]) || "HEAD", folder: decode(m[4]).replace(/\/+$/, "").replace(/(^|\/)world\.yaml$/, "") };
 }

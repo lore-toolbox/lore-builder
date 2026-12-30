@@ -304,6 +304,14 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .place small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 #bots .new + .hint { margin-top: 8px; }
 
+/* The page My worlds, which looks like a library */
+.worlds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+.worlds .library-image img, .no-picture { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 20%; margin-bottom: 6px; background: var(--soft); }
+.no-picture { display: grid; place-items: center; font-size: 34px; }
+.worlds .library-image .warning { color: var(--warning); }
+.deleted-worlds { max-width: 640px; }
+#library h3 { margin: 8px 0 0; }
+
 /* The images of a library */
 .library { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
 .library-image { display: flex; flex-direction: column; gap: 2px; padding: 0 0 8px; overflow: hidden; text-align: left; white-space: normal; overflow-wrap: anywhere; }

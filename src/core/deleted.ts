@@ -9,7 +9,7 @@ import { LoreError } from "./card.js";
 import { Universe } from "./universe.js";
 import { type DeletedWorld, type DemoCopy, openDemo, type RecentWorlds } from "./worlds.js";
 
-const FOLDER = "Deleted worlds";
+export const DELETED_FOLDER = "Deleted worlds";
 /** All that this tool writes in the folder of a world. The settings go last: a folder with them is a complete world. */
 const PARTS = ["world", "notes", "bots", "page", "dist/lorebook.json", "dist/ids.json", "dist/sync.json", "dist/sillytavern", ".trash", ".backup", ".restoring", "world.yaml"];
 
@@ -50,10 +50,10 @@ const sameName = (a: unknown, b: string) => typeof a === "string" && a.trim().no
 export function deleteWorld(universe: Universe, name: unknown, recent: RecentWorlds): { folder: string; leftovers: boolean } {
   if (!sameName(name, universe.name)) throw new LoreError(`This world is now called ${universe.name}. Reload the page before you delete it.`);
   const { root } = universe, above = dirname(root);
-  const folder = freeFolder(join(above, FOLDER, `${basename(root) || "world"} ${stamp()}`));
+  const folder = freeFolder(join(above, DELETED_FOLDER, `${basename(root) || "world"} ${stamp()}`));
   recent.addDeleted({ folder, from: root }); // first: an entry without its folder is ignored
   try { moveWorld(root, folder); }
-  catch (e) { removeIfEmpty(join(above, FOLDER)); throw e; }
+  catch (e) { removeIfEmpty(join(above, DELETED_FOLDER)); throw e; }
   return { folder, leftovers: existsSync(root) };
 }
 
@@ -81,7 +81,7 @@ function findDeleted(folder: unknown, recent: RecentWorlds): DeletedWorld {
 /** Erases a deleted world for good. Only the files of the tool, and never a world that is not in the trash can. */
 export function eraseWorld(folder: unknown, recent: RecentWorlds) {
   const deleted = findDeleted(folder, recent), above = dirname(deleted.folder);
-  if (basename(above) !== FOLDER) throw new LoreError("This world is not in the folder of the deleted ones.");
+  if (basename(above) !== DELETED_FOLDER) throw new LoreError("This world is not in the folder of the deleted ones.");
   // The settings go last: until then, the world is still in the list.
   for (const part of partsIn(deleted.folder)) rmSync(join(deleted.folder, part), { recursive: true, force: true });
   removeIfEmpty(join(deleted.folder, "dist"));

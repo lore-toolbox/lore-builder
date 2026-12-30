@@ -3,15 +3,16 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type BotExportOptions, type BotSaved, type CardView, type Got, type Home, type LibraryGit, type LibraryPage, type OtherLibrary, type Preview, type PreviewRequest, type State, type ToolSettings, type NewVersion, UpdateView, WORLD_HEADER } from "./api.js";
+import { type BotExportOptions, type BotSaved, type CardView, type Got, type Home, type LibraryGit, type LibraryPage, type OtherLibrary, type Preview, type PreviewRequest, type State, type ToolSettings, type NewVersion, UpdateView, WORLD_HEADER, type WorldsPage } from "./api.js";
 import { aiContext, AiStore, listModels, suggestText, testAi } from "./core/ai.js";
 import { botAiContext, suggestBotText } from "./core/bot-ai.js";
 import { backUp, listBackups, restoreBackup } from "./core/backup.js";
 import { botFiles, createBot, imagePath, listBots, ownCardOf, removeBot, restoreBot, saveBot, setBotImage } from "./core/bots.js";
 import { type Card, LoreError, parseCard, sameValue, tokens } from "./core/card.js";
-import { deleteWorld, eraseWorld, listDeleted, renewDemo, restoreWorld } from "./core/deleted.js";
+import { DELETED_FOLDER, deleteWorld, eraseWorld, listDeleted, renewDemo, restoreWorld } from "./core/deleted.js";
+import { listWorlds, worldFolders } from "./core/my-worlds.js";
 import { addMissingLists, addSection, applyEdit, ConflictError, createCard, createMissingCard, createWorldCard, moveCard, removeCard, removeSection, saveCard, sections } from "./core/edit.js";
 import { type Config, DEFAULTS, deviceFilter, parseConfig, saveConfig } from "./core/config.js";
 import { build, ordered, render, sentenceFor } from "./core/export.js";
@@ -205,7 +206,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   const library = new Library(), onGit = new Library();
   const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo, library: config.library_repo }; };
   const isExperimental = () => experimental || config.experimental;
-  const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), demos: [...DEMOS, ...(isExperimental() && existsSync(LEVELS_DEMO.root) ? [LEVELS_DEMO] : [])].map(({ id, name, about }) => ({ id, name, about })), separator: sep });
+  const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), worlds: worldFolders(recent).length, deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), demos: [...DEMOS, ...(isExperimental() && existsSync(LEVELS_DEMO.root) ? [LEVELS_DEMO] : [])].map(({ id, name, about }) => ({ id, name, about })), separator: sep });
 
   const settings = async (): Promise<ToolSettings> => {
     const network: ToolSettings["network"] = { file: resolve(configFile), needsRestart: false, addresses: ownAddresses(), refused: [...refused] };
@@ -361,7 +362,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   const actions: Record<string, (b: any) => unknown> = {
     /** Someone clicked: GitHub is asked now. */
     "/api/updates": async (): Promise<UpdateView> => ({ version, found: await updates.look(version), isAutomatic: config.check_updates, isGit: existsSync(join(LIB, "..", ".git")) }),
-    "/api/folder": (b) => listFolder(b.path),
+    // These two are no place for a world, nor worlds.
+    "/api/folder": (b) => listFolder(b.path, (path) => path === resolve(folder.root) || basename(path) === DELETED_FOLDER),
     "/api/world/create": (b) => fresh(createWorld(b.name, b.folder).root),
     "/api/world/demo": async (b) => {
       if (isExperimental() && b.id === LEVELS_DEMO.id) return openLevelsDemo(undefined, b.renew === true ? (...all) => renewDemo(recent, ...all) : undefined);
@@ -547,6 +549,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     }
     if (req.method !== "GET") return send(res, 404, { error: "not found" });
     if (path === "/api/home") return send(res, 200, home());
+    if (path === "/api/worlds") return send(res, 200, { worlds: listWorlds(recent), deleted: listDeleted(recent), folder: defaultFolder() } satisfies WorldsPage);
     if (path === "/api/library") {
       refreshLibrary();
       const { images, others } = folder.list();
