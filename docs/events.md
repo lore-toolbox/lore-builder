@@ -17,7 +17,7 @@ You choose how likely it is and how long it lasts. The dice then roll by themsel
 3. Choose the numbers. The sentence in bold says what to expect.
 4. Write the text, then **Save**.
 
-![A storm with 5% of chance at each reply, that lasts 6 messages, then stays away for 30](images/events.png)
+![A storm with its chance at each reply, how long it lasts and its pause, and a sentence that says what to expect](images/events.png)
 
 - **Where**: anywhere, or only when one of its keys is in the chat, such as the name of a place.
 - **Chance per reply**: with 5%, it takes about 20 replies on average. It can also be the first one, or the fiftieth.

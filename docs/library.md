@@ -65,7 +65,7 @@ If the author wrote recommended settings for SillyTavern, you see them there.
 - **Send one to a friend**: click it, then **Export bot…**, and **SillyTavern**. You can also click **Open the folder**, and take the file.
 - **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder. Saving the bot does not bring it back, but **Add**, in its empty place, does. In version 0.6 and earlier, it is **Save to library**, on the bot.
 
-![My library: a grid of images, one showing its world, scenario and date, and one bot without an image](images/library.png)
+![My library: an image for each bot, with its tags and its language](images/library.png)
 
 ### Tags
 

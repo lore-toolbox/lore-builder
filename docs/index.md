@@ -33,6 +33,7 @@ You already have a lorebook? Bring it from [JanitorAI](janitorai.md) or from [Si
 - [Check a whole world](checkup.md): names without a card, cards that never come up, contradictions, and a map of what links them.
 - [Let things happen by chance](events.md): a storm, a stranger at the door, when nobody expects it.
 - [Learn from the demo worlds](examples.md): what each card is there to show.
+- [Go back to an earlier version](first-world.md#go-back-to-an-earlier-version) of a card, without git.
 - [Try a bot](try.md): a short chat, with the cards that each message brings.
 - [Replay a chat](replay.md): see which cards come up too often in a real chat, and which never do.
 - [Keep your bots and their worlds as images](library.md), in a library on your computer.
