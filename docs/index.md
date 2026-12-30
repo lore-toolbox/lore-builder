@@ -12,7 +12,7 @@ When you are done, you send it all to JanitorAI or to SillyTavern.
 
 **[See the official library](https://github.com/lore-toolbox/lore-library)**: the bots of the demo worlds, each one a PNG that you can download, for [SillyTavern](sillytavern.md#export-a-bot), [JanitorAI](janitorai.md#bring-your-bot-there) or Lore Builder.
 
-![Lore Builder: the tree of cards on the left, the open card in the middle, the simulator and the checks on the right](images/tree.png)
+![Lore Builder: the tree of cards on the left, the open card in the middle, the simulator and the earlier versions on the right](images/tree.png)
 
 - **It is free**, and there is no account to create.
 - **Your worlds stay on your computer**, as simple files in a folder. Nothing is sent anywhere unless you ask for it.

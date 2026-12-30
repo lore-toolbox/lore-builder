@@ -6,7 +6,7 @@ since: "0.5"
 
 # Check a whole world
 
-The **Checks** on the right look at each card on its own. The check-up looks at how they fit together, when you ask for it: in the menu under the name of the world, choose **World check-up…**
+The **Checks**, at the top right, look at each card on its own. The check-up looks at how they fit together, when you ask for it: in the menu under the name of the world, choose **World check-up…**
 
 It only reports. Nothing in your cards changes.
 
@@ -29,7 +29,7 @@ Two ages, two owners, someone dead who still works. This part uses AI: set it up
 
 The window says how many tokens will be sent, and where. Click **Look for contradictions**, and you get the two passages, side by side. Click the name of a card to open it. Once you corrected one of the two, the contradiction leaves the list.
 
-Until then, it also shows in the **Checks** on the right, as a reminder. It never stops an export, and AI is only asked when you click **Look for contradictions**.
+Until then, it also shows in the **Checks**, at the top right, as a reminder. It never stops an export, and AI is only asked when you click **Look for contradictions**.
 
 **Not a contradiction** removes it for good.
 

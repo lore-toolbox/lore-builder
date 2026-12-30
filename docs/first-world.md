@@ -48,7 +48,9 @@ Type a message in the **Simulator**, on the right, as if you were in the chat. I
 
 You already chatted in this world with SillyTavern? **Replay a chat…**, under the simulator, plays the whole chat: see [Replay a chat](replay.md) (from version 0.6).
 
-Under it, the **Checks** tell you what could go wrong: a card without keys, a text that is too long, a word too common to be a key. If a warning is fine for you, click **Hide** (from version 0.9). It stays under **Hidden**, at the end of the list, and comes back if what causes it changes. An error stops the export, so it cannot be hidden.
+At the top right, next to **Import JSON…**, the icon with a number is the **Checks**. Click it to see what could go wrong: a card without keys, a text that is too long, a word too common to be a key. If a warning is fine for you, click **Hide** (from version 0.9). It stays under **Hidden**, at the end of the list, and comes back if what causes it changes. An error stops the export, so it cannot be hidden. Before version 0.9, the checks are under the simulator.
+
+![The list of checks, opened from its icon at the top right](images/checks.png)
 
 ## Cards that know each other
 
@@ -63,7 +65,7 @@ Write the name of another card in a text, and Lore Builder links them. Under the
 - **Click a world** to open it.
 - **Duplicate…** makes a second one, to try things.
 - **The download icon** gives its lorebook without a bot. Choose where you want to play: a file for [SillyTavern](sillytavern.md), or a text to paste on [JanitorAI](janitorai.md#send-it-to-janitorai), with [a script](janitorai.md#paste-the-script-too) if the world needs one.
-- **The trash can** deletes the world. It goes to the bottom of the page, where **Restore** brings it back.
+- **The trash can** deletes the world. A line on the page then says how many deleted worlds there are: click it to see them in the trash can, where **Restore** brings them back.
 - **Open another folder…** is for a world that you keep elsewhere. Once opened, it stays on this page.
 
 The picture is the one of [its page](page.md), or else the image of its first bot.
@@ -72,7 +74,7 @@ The picture is the one of [its page](page.md), or else the image of its first bo
 
 - **Drafts** are cards that are not ready. The AI never gets them. Drag a card there, or use its **+**.
 - The **Enabled** switch turns a card off without moving it, and everything inside it too.
-- **History…**, above a card or a bot, shows how it was before, next to what it is now (from version 0.9). See [below](#go-back-to-an-earlier-version).
+- **History**, on the right, lists the earlier versions of the open card or bot (from version 0.9). See [below](#go-back-to-an-earlier-version).
 - Removed cards go to the **Trash can**, at the bottom left, where you can restore them. A deleted world goes there too: **Delete this world…**, in the menu under its name, or at the bottom of **World settings…** before version 0.8. **Empty trash can** erases all of it for good.
 - **Duplicate this world…**, in the menu under the name of the world, makes a second world with the same cards, private notes, bots and page. Change anything there, the first one stays as it is. If you like the result, make the same changes in the first one: the two are never put together. This is there since version 0.8.
 - **Backup**, in the menu under the name of the world, at the top left, has **Save backup**, which copies everything, and **Load backup…**, which goes back to a copy. In version 0.3 and earlier, they are **Back up world** and **Restore backup…**. Do it before a big change.
@@ -83,8 +85,8 @@ The picture is the one of [its page](page.md), or else the image of its first bo
 
 *From version 0.9.* Each time you save a card or a bot, Lore Builder keeps the version before it. You do not need git for that, and there is nothing to turn on.
 
-1. Open the card or the bot, and click **History…**
-2. Choose a date. Only what is different from now is shown, and the differences are underlined.
+1. Open the card or the bot. Its versions are on the right, in **History**, under the simulator.
+2. Click a date. Only what is different from now is shown, and the differences are underlined.
 3. Click **Go back to this version**. Only this card changes, and the version of now goes in the history too: you can change your mind.
 
 ![The history of a card: the text as it was, next to the text of now](images/history.png)

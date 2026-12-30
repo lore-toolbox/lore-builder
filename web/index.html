@@ -19,7 +19,8 @@
     </div>
     <div id="world-bar">
       <h1><button id="world" popovertarget="world-menu"><span id="world-name"></span> ▾</button></h1>
-      <button id="import">Import JSON…</button>
+      <button id="checks" popovertarget="checks-menu"></button>
+      <button id="import">Import<span> JSON</span>…</button>
       <button id="export" class="primary" popovertarget="export-menu">Export to ▾</button>
     </div>
     <div id="library-bar"><button id="library-back"></button></div>
@@ -34,6 +35,10 @@
   </div>
   <div id="world-menu" class="menu" popover></div>
   <div id="export-menu" class="menu" popover></div>
+  <div id="checks-menu" class="menu checks" popover role="dialog" aria-labelledby="problems-title">
+    <h2 id="problems-title">Checks</h2>
+    <div id="problems"></div>
+  </div>
   <section id="home" aria-label="Start" hidden></section>
   <section id="settings" aria-label="Settings" hidden></section>
   <section id="library" aria-label="My library" hidden></section>
@@ -60,9 +65,9 @@
         <button type="button" id="replay">Replay a chat…</button>
         <div id="sim"></div>
       </section>
-      <section aria-labelledby="problems-title">
-        <h2 id="problems-title">Checks <span id="problem-count"></span></h2>
-        <div id="problems"></div>
+      <section id="history" aria-labelledby="history-title" hidden>
+        <h2 id="history-title">History</h2>
+        <div id="versions"></div>
       </section>
     </aside>
   </main>

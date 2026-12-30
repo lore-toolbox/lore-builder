@@ -45,4 +45,4 @@ This is a copy, made once. What you change later in a note does not reach its ca
 
 Cards that name each other are linked in the editor, so most of your links come back by themselves.
 
-After the import, look at the **Checks** on the right. They tell you which cards are too long, and which keys are too common. Then type a message in the simulator to see what comes up.
+After the import, look at the **Checks**, at the top right. They tell you which cards are too long, and which keys are too common. Then type a message in the simulator to see what comes up.

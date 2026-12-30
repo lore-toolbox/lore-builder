@@ -43,7 +43,7 @@ If you have a chat of SillyTavern, [replay it](replay.md) (from version 0.6): it
 
 1. Look in the **Trash can**, at the bottom left.
 2. If it is not there, open the menu under the name of the world, then **Backup**, then **Load backup…** (**Restore backup…** in version 0.3 and earlier). The world as it is now is backed up first, so you can come back.
-3. A whole world that you deleted is in the **Trash can** too. It is also at the bottom of [**My worlds**](first-world.md#all-your-worlds). In version 0.3 and earlier, look in **Deleted worlds…**, in the menu.
+3. A whole world that you deleted is in the **Trash can** too. [**My worlds**](first-world.md#all-your-worlds) has a link to it. In version 0.3 and earlier, look in **Deleted worlds…**, in the menu.
 
 ## My world is empty in SillyTavern
 

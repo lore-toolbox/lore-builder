@@ -56,9 +56,9 @@ body.in-library main, body.in-library #home, body.in-library #world-bar, body.in
 
 /* Its place is set when it opens, under its button. */
 .menu { inset: auto; margin: 0; padding: 6px; width: 290px; max-height: 80vh; overflow-y: auto; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-.menu button, .menu a { display: flex; width: 100%; gap: 8px; border: 0; background: none; text-align: left; padding: 8px 10px; }
+.menu:not(.checks) button, .menu a { display: flex; width: 100%; gap: 8px; border: 0; background: none; text-align: left; padding: 8px 10px; }
 .menu a { color: inherit; text-decoration: none; }
-.menu button:hover, .menu a:hover { background: var(--soft); }
+.menu:not(.checks) button:hover, .menu a:hover { background: var(--soft); }
 .menu button span:first-child, .folder span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .menu small { display: block; color: var(--muted); white-space: normal; }
 .menu hr { border: 0; border-top: 1px solid var(--line); }
@@ -260,7 +260,13 @@ fieldset { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 6px; 
 .problem.error .level { color: var(--error); }
 .problem .row { gap: 8px; margin-top: 8px; }
 .total { padding-top: 8px; font-weight: 600; }
-#problem-count { font-weight: 400; color: var(--muted); }
+.menu.checks { width: min(400px, calc(100vw - 16px)); padding: 14px 16px; }
+.menu.checks .problem:last-of-type { border-bottom: 0; }
+#checks { position: relative; padding-inline: 10px; align-self: stretch; }
+.count-badge { position: absolute; top: -6px; right: -7px; min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; line-height: 18px; text-align: center; color: light-dark(#fff, #1b1b1b); background: var(--warning); }
+.count-badge.error { background: var(--error); }
+.past { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.past small { display: block; color: var(--muted); }
 
 dialog { width: min(560px, 92vw); max-height: 85vh; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
 dialog.wide { width: min(1000px, 94vw); }
@@ -310,7 +316,6 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .worlds .library-image img, .no-picture { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 20%; margin-bottom: 6px; background: var(--soft); }
 .no-picture { display: grid; place-items: center; font-size: 34px; }
 .worlds .library-image .warning { color: var(--warning); }
-.deleted-worlds { max-width: 640px; }
 #library h3 { margin: 8px 0 0; }
 
 /* The images of a library */
@@ -507,3 +512,6 @@ dialog.with-map { width: min(1300px, 96vw); max-height: 94vh; }
 .report > .proposal + .proposal { margin-top: 12px; }
 #apart { margin-left: 8px; padding: 2px 8px; align-self: center; border-radius: 10px; font-size: 12px; background: light-dark(#fdf0c8, #4a3c12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #apart[hidden] { display: none; }
+.see-deleted .link { text-decoration: underline; }
+/* On a phone, the name of the world needs the room. */
+@media (max-width: 480px) { #import span { display: none; } }

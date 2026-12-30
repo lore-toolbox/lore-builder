@@ -83,6 +83,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
 }
 
 const trashIcon = () => icon("M2 4h12M6 4V2h4v2M3.5 4l.7 10h7.6l.7-10M6.5 7v4.5M9.5 7v4.5");
+const warningIcon = () => icon("M8 2L14.5 13.5h-13zM8 6.5v3.5M8 11.8v.1"), fineIcon = () => icon("M8 1.8a6.2 6.2 0 1 0 0 12.4a6.2 6.2 0 1 0 0-12.4M5.2 8.2l2 2l3.6-4");
 const downloadIcon = () => icon("M8 2v8M4.5 7L8 10.5 11.5 7M2.5 13.5h11");
 function icon(drawing: string): SVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
@@ -451,6 +452,7 @@ async function refresh(rebuild = true) {
   if (!libraryOpen && !worldsOpen) document.title = `${state.name} · Lore Builder`;
   renderTree();
   renderBots();
+  void listVersions();
   if (tab === "bots") {
     const bot = botAt(openBot), changed = bot?.file !== botForm?.file || bot?.hash !== botForm?.hash;
     if (trashOpen || (changed && !(openBot && botDrafts.has(openBot) && botForm?.file === openBot))) renderEditor();
@@ -1044,6 +1046,7 @@ function linksField(card: CardView): HTMLElement {
 
 function renderEditor() {
   updateAddress();
+  void listVersions();
   if (tab === "bots" && !trashOpen) return renderBotEditor();
   const card = cardAt(openPath);
   formPath = openPath;
@@ -1074,7 +1077,6 @@ function renderEditor() {
       h("button", { id: "write-ai", className: state.ai.ready ? "" : "dimmed", onclick: () => void attempt(() => writeWithAi(current(card))) }, "Write with AI…"),
       ...botButtons(card),
       enabledSwitch(card),
-      h("button", { onclick: () => void attempt(() => showHistory("world", card.path, nameOf(card))) }, "History…"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => remove(card)) }, trashIcon())),
     isDraft(card.path) && h("p", { className: "hint" }, "Draft: exported as disabled, so it never triggers. Turn it on or change its place to publish it."),
     by && h("p", { className: "hint" }, `Off because ${nameOf(by)}, which contains it, is off. ${isEnabled(card)
@@ -1757,7 +1759,6 @@ function renderBotEditor() {
         : h("button", { onclick: () => void attempt(() => makeCharacter(botAt(file) ?? bot)) }, "Make a character from this bot…"),
       h("button", { className: state.ai.ready ? "" : "dimmed", onclick: () => void attempt(() => tryIt(botAt(file) ?? bot)) }, "Try it…"),
       h("button", { onclick: () => void attempt(() => exportBot(file)) }, "Export bot…"),
-      h("button", { onclick: () => void attempt(() => showHistory("bots", file, botText(botAt(file) ?? bot, "name"))) }, "History…"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
     h("div", { className: "title" }, field("Name", name)),
     imageField(file), tags, botLanguageField(file, () => { const now = botTagsField(file); tags.replaceWith(now); tags = now; }),
@@ -1797,19 +1798,44 @@ function renderBotActions() {
 
 // --- History ---
 
-/** The earlier versions of a card or of a bot, next to what it is now. */
-async function showHistory(kind: "world" | "bots", path: string, name: string): Promise<void> {
-  const { now, hash, versions } = await api<History>("history", { kind, path });
-  if (!versions.length) {
-    await choose(`History of ${name}`, [{ label: "Close", value: undefined }], h("p", {}, "No earlier version yet. From now on, each time you save a change, the version before it is kept here."));
+const labelsIn = (rows: Row[]) => rows.map((r) => r.label), textIn = (rows: Row[], label: string) => rows.find((r) => r.label === label)?.text ?? "";
+/** The fields that are not the same in both. */
+const labelsChanged = (now: Row[], then: Row[]) => [...new Set([...labelsIn(now), ...labelsIn(then)])].filter((l) => textIn(now, l) !== textIn(then, l));
+
+/** What the list of versions on the right is about, as of the file that was read. */
+let versionsOf = "";
+/** Lists the versions of the open card or bot. It is only read again when another one is opened, or when its file changed. */
+async function listVersions() {
+  const card = tab === "world" ? cardAt(openPath) : undefined, bot = tab === "bots" ? botAt(openBot) : undefined;
+  const kind = bot ? "bots" : "world", path = bot?.file ?? card?.path, key = trashOpen || !path ? "" : JSON.stringify([state.root, kind, path, bot?.hash ?? card?.hash]);
+  if (key === versionsOf) return;
+  versionsOf = key;
+  $("history").hidden = !key;
+  if (!key || !path) return;
+  let found: History;
+  try { found = await api<History>("history", { kind, path }); }
+  catch { // it was just moved or deleted: the next refresh says so
+    if (key === versionsOf) { versionsOf = ""; $("history").hidden = true; }
     return;
   }
+  if (key !== versionsOf) return;
+  const { now, versions } = found;
+  $("versions").replaceChildren(...(versions.length ? versions.map(({ id, at, rows }) => h("div", { className: "past" },
+    h("button", { type: "button", className: "link", onclick: () => void attempt(() => showHistory(kind, path, id)) }, dateAndTime(at)),
+    h("small", {}, labelsChanged(now, rows).length ? `Different from now: ${labelsChanged(now, rows).join(", ")}` : "The same as now")))
+    : [h("p", { className: "empty" }, "No earlier version yet. Each time you save a change, the version before it is kept here.")]));
+}
+
+/** The earlier versions of a card or of a bot, next to what it is now. `first` is the one to show first. */
+async function showHistory(kind: "world" | "bots", path: string, first: string): Promise<void> {
+  const { now, hash, versions } = await api<History>("history", { kind, path });
+  if (!versions.length) return;
+  const name = textIn(now, "Name") || path;
   const isUnsaved = kind === "world" ? drafts.has(path) : botDrafts.has(path);
-  const labelsIn = (rows: Row[]) => rows.map((r) => r.label), textIn = (rows: Row[], label: string) => rows.find((r) => r.label === label)?.text ?? "";
   const pick = h("select", {}, ...versions.map((v) => h("option", { value: v.id }, dateAndTime(v.at)))), changes = h("div", { className: "report" });
   const marked = (pieces: Piece[]) => (pieces.some((p) => p.changed) ? aroundChanges(pieces) : pieces).map((p) => (p.changed ? h("mark", {}, p.text) : p.text));
   const render = () => {
-    const { rows } = versions.find((v) => v.id === pick.value)!, labels = [...new Set([...labelsIn(now), ...labelsIn(rows)])].filter((l) => textIn(now, l) !== textIn(rows, l));
+    const { rows } = versions.find((v) => v.id === pick.value)!, labels = labelsChanged(now, rows);
     changes.replaceChildren(...(labels.length ? labels.map((label) => {
       const [before, after] = diffWords(textIn(rows, label), textIn(now, label));
       const side = (title: string, pieces: Piece[]) => h("div", { className: "version" }, h("span", { className: "name" }, title), h("pre", {}, ...(pieces.length ? marked(pieces) : ["(empty)"])));
@@ -1817,6 +1843,7 @@ async function showHistory(kind: "world" | "bots", path: string, name: string): 
     }) : [h("p", { className: "empty" }, "The same as now.")]));
   };
   pick.onchange = render;
+  if (versions.some((v) => v.id === first)) pick.value = first;
   render();
   const title = `History of ${name}`, content = [field("Version of", pick), changes,
     h("p", { className: "hint" }, `Going back changes only this ${kind === "world" ? "card. It keeps its place, its type and its private notes" : "bot. It keeps its image"}. The version of now goes in the history too.`)];
@@ -1959,24 +1986,31 @@ function renderPanel() {
       hit.scripted && h("small", {}, "its script is not simulated"),
       hit.level !== undefined ? h("small", {}, `only from the level ${hit.level}`) : !hit.triggered && h("small", {}, `secondary keys found: ${hit.secondary.join(", ") || "none"}`))),
     ...(typed ? [h("div", { className: "total" }, preview.hits.length ? `~${preview.total} tokens injected` : "No entry triggers.")] : []));
-  const count = preview.problems.length + preview.conflicts.length;
-  $("problem-count").textContent = count ? `(${count})` : "";
+  const count = preview.problems.length + preview.conflicts.length, label = count ? `Checks: ${count} to look at` : "Checks: nothing to report";
+  $("checks").replaceChildren(count ? warningIcon() : fineIcon(), ...(count ? [h("span", { className: `count-badge${preview.problems.some((p) => p.level === "error") ? " error" : ""}` }, String(count))] : []));
+  $("checks").title = $("checks").ariaLabel = label;
   $("problems").replaceChildren(...problemList(),
     h("p", { className: "hint" }, `${countOf(state.cards.length, "card")}, ${preview.entries} exported as entries, ~${preview.tokens} tokens in total.`));
+}
+
+/** From the list of checks to what one of them is about. On a small screen, the list would be over it. */
+function leaveChecks(go: () => unknown, always = false) {
+  if (always || matchMedia("(max-width: 1000px)").matches) $("checks-menu").hidePopover();
+  go();
 }
 
 /** The problems, each with a link to its card. */
 function problemList(): HTMLElement[] {
   const conflicts = preview.conflicts.map(({ id, why, sides }) => h("div", { className: "problem warning" },
     h("span", { className: "level" }, "Contradiction: "), why || "two passages do not agree.",
-    h("small", {}, ...sides.flatMap((s, i) => [i ? " and " : "", h("button", { type: "button", className: "link", onclick: () => goTo(s) }, placeLabel(s))])),
-    h("small", {}, h("button", { type: "button", className: "link", onclick: () => void attempt(() => worldCheckup(id)) }, "See the two passages"))));
+    h("small", {}, ...sides.flatMap((s, i) => [i ? " and " : "", h("button", { type: "button", className: "link", onclick: () => leaveChecks(() => goTo(s)) }, placeLabel(s))])),
+    h("small", {}, h("button", { type: "button", className: "link", onclick: () => leaveChecks(() => void attempt(() => worldCheckup(id)), true) }, "See the two passages"))));
   const row = (p: Check, isHidden = false) => {
     const card = cardAt(p.path);
     return h("div", { className: `problem ${p.level}` },
       h("span", { className: "level" }, p.level === "error" ? "Error: " : "Warning: "), p.message,
       p.path !== undefined && h("small", {}, card
-        ? h("button", { type: "button", className: "link", onclick: () => select(card.path) }, nameOf(card)) : p.path),
+        ? h("button", { type: "button", className: "link", onclick: () => leaveChecks(() => select(card.path)) }, nameOf(card)) : p.path),
       p.mark && h("small", {}, h("button", { type: "button", className: "link", ariaLabel: `${isHidden ? "Show again" : "Hide"}: ${p.message}`, title: isHidden ? "" : "It comes back if what causes it changes",
         onclick: () => void attempt(async () => { await api("checks/hide", { mark: p.mark, show: isHidden }); await refresh(); }) }, isHidden ? "Show again" : "Hide")),
       p.goneId !== undefined && goneButtons(p.goneId));
@@ -2491,6 +2525,13 @@ async function showLibraryPage() {
   await loadLibrary();
 }
 
+/** The trash can of the open world also shows the deleted worlds and images. Without a world, a window shows them. */
+function openTrashFromShelf() {
+  if (!worldOpen()) return void attempt(worldTrash);
+  hideLibrary();
+  showTrash();
+}
+
 function showShelf(title: string) {
   document.body.classList.add("in-library");
   $("library").hidden = false;
@@ -2526,8 +2567,7 @@ async function loadWorlds() {
       h("button", { title: "For a world that is kept elsewhere", onclick: () => void attempt(openWorld) }, "Open another folder…")),
     !worlds.length && h("p", { className: "empty" }, "No world yet. Create one, or import what you have."),
     ...places.filter((p) => p.of.length).flatMap(({ title, of }) => [title !== "" && h("h3", {}, title), h("div", { className: "worlds" }, ...of.map((w) => worldTile(w, worlds)))]),
-    deleted.length > 0 && h("h3", {}, `Deleted worlds (${deleted.length})`),
-    deleted.length > 0 && h("div", { className: "deleted-worlds" }, h("p", { className: "hint" }, "They are in the trash can, and only erased when you empty it."), ...deleted.map(trashedWorld)),
+    deleted.length > 0 && h("p", { className: "see-deleted" }, `There ${deleted.length === 1 ? "is" : "are"} ${countOf(deleted.length, "deleted world")}, `, h("button", { className: "link", onclick: openTrashFromShelf }, `click here to see ${deleted.length === 1 ? "it" : "them"}`), "."),
     h("div", { className: "path" }, folder),
   ], undefined);
 }
@@ -2814,11 +2854,7 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
     h("div", { className: "library-tools" }, h("h2", {}, `My library: ${countOf(images.length, "image")}`), libraryPicker(),
       search, addLibraryButton(),
       isHere && h("button", { onclick: () => void attempt(() => api("tool/folder", { of: "library" })) }, "Open the folder"),
-      trashed > 0 && h("button", { onclick: () => {
-        if (!worldOpen()) return void attempt(worldTrash);
-        hideLibrary();
-        showTrash();
-      } }, `Trash can (${trashed})`)),
+      trashed > 0 && h("button", { onclick: openTrashFromShelf }, `Trash can (${trashed})`)),
     h("p", { className: "hint" }, "Each image holds a character, often with its whole world. They stay on this computer. Drop here the PNG that someone sent you, or put it in the folder."),
     ...(!isHere || !repo ? [] // git is an extra: without it, nothing here speaks of it
       : shelfError ? [h("div", { className: "banner" }, h("p", {}, `Your images are here, but the repo cannot be read. ${shelfError}`), h("button", { onclick: () => void attempt(loadLibrary) }, "Try again"), h("button", { onclick: () => void attempt(() => openSettings("Git")) }, "Settings"))]
@@ -3553,9 +3589,9 @@ for (const menu of document.querySelectorAll<HTMLElement>(".menu")) {
       MENU_CONTENT[menu.id]?.();
       if (at >= 0) onScreen()[at]?.focus();
     });
-    const { left, bottom } = button.getBoundingClientRect();
+    const { left, bottom } = button.getBoundingClientRect(), space = document.documentElement.clientWidth, width = menu.classList.contains("checks") ? Math.min(400, space - 16) : 290;
     menu.style.top = `${bottom + 4}px`;
-    menu.style.left = `${Math.max(8, Math.min(left, document.documentElement.clientWidth - 298))}px`;
+    menu.style.left = `${Math.max(8, Math.min(left, space - width - 8))}px`;
   });
   const move = (e: KeyboardEvent) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];

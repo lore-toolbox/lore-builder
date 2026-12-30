@@ -4,7 +4,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
 
 **[Try it in your browser](https://lore-toolbox.github.io/lore-builder/demo/)** · **[Read the guide](https://lore-toolbox.github.io/lore-builder/)** · **[See the library](https://github.com/lore-toolbox/lore-library)** · **[Download](https://github.com/lore-toolbox/lore-builder/releases/latest)** for Windows, Mac or Linux
 
-![The editor: the tree of cards on the left, the open card in the middle, the simulator and the checks on the right](docs/images/tree.png)
+![The editor: the tree of cards on the left, the open card in the middle, the simulator and the earlier versions on the right](docs/images/tree.png)
 
 - **A real tree** instead of a flat list: a town contains its harbor, the harbor its inn. Each entry is a readable Markdown file.
 - **A simulator** shows which cards a message triggers, and why. Checks warn about what could go wrong. Replay a real chat to see which cards come up too often, or never.
