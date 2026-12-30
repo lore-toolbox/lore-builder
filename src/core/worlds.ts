@@ -8,7 +8,7 @@ import { botFiles } from "./bots.js";
 import { LoreError } from "./card.js";
 import { createWorldCard } from "./edit.js";
 import { languageIn } from "./languages.js";
-import { settingsFolder } from "./settings-folder.js";
+import { defaultFolder, settingsFolder } from "./settings-folder.js";
 import { hash, Universe, writeAtomic } from "./universe.js";
 import { LAYOUT } from "./upgrade.js";
 import { folderName } from "./names.js";
@@ -257,8 +257,6 @@ export class RecentWorlds {
     }).slice(0, MAX_RECENT);
   }
 }
-
-export const defaultFolder = () => join(homedir(), "world-builder");
 
 /** Writes the files of a world in a new folder, named after it. Any other file is left out. Returns the folder. */
 export function writeWorld(worldName: string, files: Iterable<readonly [path: string, content: Buffer | string]>, into: string, then = (_: Universe) => {}): string {

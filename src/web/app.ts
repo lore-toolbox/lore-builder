@@ -445,6 +445,7 @@ async function refresh(rebuild = true) {
   const before = cardAt(openPath);
   state = next;
   const after = cardAt(openPath);
+  showApart(state.apart);
   $("world-name").textContent = state.name;
   $("world").title = state.root;
   if (!libraryOpen && !worldsOpen) document.title = `${state.name} · Lore Builder`;
@@ -3642,10 +3643,18 @@ const chooseDemo = (demos: Home["demos"]) => chooseWay("Try a demo", "You get yo
 /** The others are a click away, so that the start screen needs no scrolling. */
 const SHOWN_WORLDS = 3;
 
+/** Tells a copy started with --folder from the usual one: they look the same otherwise. */
+function showApart(folder?: string) {
+  $("apart").hidden = !folder;
+  $("apart").textContent = folder ? `Separate copy: ${folder.split(/[\\/]/).at(-1)}` : "";
+  $("apart").title = folder ? `${folder}\nIt has its own worlds, library and settings.` : "";
+}
+
 async function showHome() {
   document.body.classList.add("no-world");
   if (!libraryOpen && !worldsOpen) document.title = "Lore Builder";
-  const { recent, worlds, deleted, deletedImages, images, demos } = await api<Home>("home");
+  const { recent, worlds, deleted, deletedImages, images, demos, apart } = await api<Home>("home");
+  showApart(apart);
   const world = (w: WorldInfo) => h("button", { className: "recent", title: w.root, onclick: () => openInPage(w.root) }, w.name, h("small", {}, `${editedOn(w)} · ${w.root}`));
   $("home").replaceChildren(...[
     h("h2", {}, "Lore Builder"),

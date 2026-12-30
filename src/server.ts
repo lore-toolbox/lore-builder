@@ -53,7 +53,8 @@ import { isInside } from "./core/tree.js";
 import { hash, Universe } from "./core/universe.js";
 import { Updates } from "./core/updates.js";
 import { upgrade } from "./core/upgrade.js";
-import { createWorld, defaultFolder, listFolder, demoNamed, DEMOS, exampleChat, LEVELS_DEMO, openDemo, openLevelsDemo, openWorld, RecentWorlds, saveSettings } from "./core/worlds.js";
+import { defaultFolder, apartFolder } from "./core/settings-folder.js";
+import { createWorld, listFolder, demoNamed, DEMOS, exampleChat, LEVELS_DEMO, openDemo, openLevelsDemo, openWorld, RecentWorlds, saveSettings } from "./core/worlds.js";
 
 const LIB = fileURLToPath(new URL(".", import.meta.url));
 const WEB = join(LIB, "..", "web");
@@ -210,7 +211,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   const library = new Library(), onGit = new Library();
   const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo, library: config.library_repo }; };
   const isExperimental = () => experimental || config.experimental;
-  const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), worlds: worldFolders(recent).length, deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), demos: [...DEMOS, ...(isExperimental() && existsSync(LEVELS_DEMO.root) ? [LEVELS_DEMO] : [])].map(({ id, name, about }) => ({ id, name, about })), separator: sep });
+  const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), worlds: worldFolders(recent).length, deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), demos: [...DEMOS, ...(isExperimental() && existsSync(LEVELS_DEMO.root) ? [LEVELS_DEMO] : [])].map(({ id, name, about }) => ({ id, name, about })), separator: sep, ...(apartFolder() && { apart: apartFolder() }) });
 
   const settings = async (): Promise<ToolSettings> => {
     const network: ToolSettings["network"] = { file: resolve(configFile), needsRestart: false, addresses: ownAddresses(), refused: [...refused] };
@@ -575,7 +576,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
         addMissingLists(universe);
         recent.add(universe.root);
       }
-      const result: State = { ...state(universe), deleted: listDeleted(recent), deletedImages: folder.trash(), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe), debug: dev || config.debug, experiments: isExperimental(), hasExampleChat: exampleChat(universe) !== undefined };
+      const result: State = { ...state(universe), deleted: listDeleted(recent), deletedImages: folder.trash(), ai: { ready: ai.view().ready, canSetUp: isHere }, git: gitOf(universe), debug: dev || config.debug, experiments: isExperimental(), ...(apartFolder() && { apart: apartFolder() }), hasExampleChat: exampleChat(universe) !== undefined };
       return send(res, 200, backup ? { ...result, backup } : result);
     }
     if (path === "/api/library/small") {
@@ -686,7 +687,7 @@ export function start(universe: Universe | undefined, config: Config, port: numb
   // Listening on one network only, the editor does not answer on localhost.
   const here = everywhere || address === "127.0.0.1" ? "localhost" : inUrl(address);
   const announce = (p: number) => {
-    console.log(`\n  Lore Builder ${version}\n  Address: http://${here}:${p}\n${root ? `  World:   ${root}\n` : ""}  Settings: ${resolve(files.configFile)}\n`);
+    console.log(`\n  Lore Builder ${version}\n  Address: http://${here}:${p}\n${root ? `  World:   ${root}\n` : ""}${apartFolder() ? `  Folder:  ${apartFolder()}, apart from your usual worlds and settings\n` : ""}  Settings: ${resolve(files.configFile)}\n`);
     if (openBrowser) openInBrowser(`http://${here}:${p}/${root ? `?world=${encodeURIComponent(root)}` : ""}`);
   };
   const announceNetwork = (p: number) => {
@@ -700,14 +701,17 @@ export function start(universe: Universe | undefined, config: Config, port: numb
     if (e.code === "EADDRNOTAVAIL") { console.error(`${address} is not an address of this computer: change address in ${files.configFile}.`); process.exit(1); }
     if (e.code !== "EADDRINUSE") { console.error(e.message); process.exit(1); }
     const other = await otherCopy(here, port);
-    if (other?.version === version && other.build === BUILD) {
+    // A copy with other worlds and settings is left alone. One from before --folder has the usual ones.
+    const isOther = other?.defaultFolder !== undefined && other.defaultFolder !== defaultFolder();
+    if (!isOther && other?.version === version && other.build === BUILD) {
       announce(port);
       console.log("It was already running. If you changed its settings, stop it in its own window, then start it again.");
-    } else if (other && await stopCopy(here, port)) {
+    } else if (other && !isOther && await stopCopy(here, port)) {
       console.log(`Another copy of Lore Builder (${other.version}) was running. It was stopped, and this one takes its place. Reload the pages that are still open.`);
       start(universe, config, port, openBrowser, files, lastPort);
     } else if (port < lastPort) {
-      if (other) console.log(`\nAnother copy of Lore Builder (${other.version}) still runs at http://${here}:${port}. It is not this one: close its window, or press Ctrl+C there.\nThis one uses the next address:`);
+      if (isOther) console.log(`\nLore Builder already runs at http://${here}:${port}, with the worlds of ${other.defaultFolder}. This one uses the next address:`);
+      else if (other) console.log(`\nAnother copy of Lore Builder (${other.version}) still runs at http://${here}:${port}. It is not this one: close its window, or press Ctrl+C there.\nThis one uses the next address:`);
       start(universe, config, port + 1, openBrowser, files, lastPort);
     } else { console.error(`Ports up to ${port} are already in use, try another one: port in ${files.configFile}.`); process.exit(1); }
   });

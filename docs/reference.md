@@ -218,6 +218,7 @@ Through a tunnel such as Cloudflare Tunnel, every visitor looks like the compute
 The same tool, without the page. `<world>` is the folder that contains `world.yaml`.
 
     npx lore start  [<world>] [--port 4545] [--no-open]   # opens the editor
+    npx lore start  --folder ~/lore-tries         # a separate copy, see below
     npx lore start  --dev                         # the same, with the debugging tools
     npx lore start  --experimental                # the same, with the experimental features
     npx lore check  <world>                       # consistency checks
@@ -226,6 +227,23 @@ The same tool, without the page. `<world>` is the folder that contains `world.ya
     npx lore sim    <world> "a message"           # which entries trigger, and why
     npx lore import <world> export.json           # JanitorAI JSON -> cards
     npx lore duplicate <world> <new folder> --name "New name"   # a separate copy, to try things in it
+
+### A separate copy, to try things
+
+*From version 0.9.* With `--folder`, Lore Builder uses another folder for everything: the worlds, the library, the trash can, the settings, the AI key and the git repos. What you do there does not touch your usual worlds, and it does not know the repos where you publish them.
+
+    ./start.sh --folder ~/lore-tries              # Linux
+    ./start.command --folder ~/lore-tries         # Mac
+    start.bat --folder "%USERPROFILE%\lore-tries"  # Windows
+    npx lore start --folder ~/lore-tries          # from the source
+
+- The folder is made if it is not there. It starts empty, with the usual settings and without an AI key. The settings are in `.lore-builder`, inside it.
+- The page says **Separate copy** at the top, with the name of the folder.
+- It can run at the same time as your usual copy: it takes the next free address, such as `http://localhost:4546`.
+- To bring a world there, copy its folder into it: the world is then in **My worlds**. **Open another folder…** also works, but that one opens your real world, not a copy.
+- To get rid of it all, stop it and delete the folder.
+
+The other commands take `--folder` too, to use its settings. `--config` only replaces the file of the settings.
 
 ## Limits
 

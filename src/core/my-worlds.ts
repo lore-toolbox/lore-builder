@@ -5,7 +5,8 @@ import { listBots } from "./bots.js";
 import { DELETED_FOLDER } from "./deleted.js";
 import { pageFiles, readPage } from "./page.js";
 import { Universe } from "./universe.js";
-import { defaultFolder, type RecentWorlds, type WorldInfo, worldInfo } from "./worlds.js";
+import { defaultFolder } from "./settings-folder.js";
+import { type RecentWorlds, type WorldInfo, worldInfo } from "./worlds.js";
 
 /** `picture`: one of its page, or the image of its first bot that has one. `problem`: why it cannot be opened. */
 export interface WorldTile extends WorldInfo { cards: number; bots: string[]; picture?: { of: "page" | "bot"; file: string; version: string }; isElsewhere: boolean; problem?: string }

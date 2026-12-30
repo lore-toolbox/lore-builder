@@ -4,7 +4,8 @@ import { gunzipSync } from "node:zlib";
 import { parse } from "yaml";
 import { LoreError } from "./card.js";
 import { imagesIn } from "./library.js";
-import { defaultFolder, writeWorld } from "./worlds.js";
+import { defaultFolder } from "./settings-folder.js";
+import { writeWorld } from "./worlds.js";
 
 /** Where GitHub gives a whole repo as one file. */
 export const ARCHIVES = "https://codeload.github.com";

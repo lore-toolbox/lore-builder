@@ -17,7 +17,7 @@ import { LibraryFolder } from "./core/library-folder.js";
 import { lostLinks } from "./core/follow-links.js";
 import { lostNotes } from "./core/notes.js";
 import { Publisher } from "./core/publish.js";
-import { gatherSettings, settingsFolder } from "./core/settings-folder.js";
+import { apartFolder, gatherSettings, settingsFolder, useFolder } from "./core/settings-folder.js";
 import { buildSillyTavern } from "./core/sillytavern.js";
 import { simulate } from "./core/sim.js";
 import { Universe } from "./core/universe.js";
@@ -28,6 +28,7 @@ const HELP = `lore - manage a JanitorAI lorebook as files
 
   lore start  [<world>] [--port 4545] [--no-open]   open the editor in the browser
               [--config config.yaml]              its settings, instead of ~/.lore-builder/config.yaml
+              [--folder other-folder]             a separate copy, with its own worlds, library and settings
               [--dev]                             show the debugging tools
               [--experimental]                    show the experimental features, for this time
   lore check  <world>                               consistency checks
@@ -69,6 +70,7 @@ function main(): number {
       file: { type: "string", short: "f" },
       port: { type: "string" },
       config: { type: "string" },
+      folder: { type: "string" },
       "no-open": { type: "boolean", default: false },
       dev: { type: "boolean", default: false },
       experimental: { type: "boolean", default: false },
@@ -79,6 +81,7 @@ function main(): number {
   const acceptIds = values["accept-ids"];
   if (values.help || !command) { console.log(HELP); return 0; }
 
+  if (values.folder !== undefined) useFolder(values.folder, command === "start");
   const configFile = values.config ?? join(settingsFolder(), "config.yaml");
   if (command !== "start" && existsSync(configFile)) Universe.defaultMaxTokens = loadConfig(configFile).config.max_tokens;
 
@@ -86,7 +89,7 @@ function main(): number {
     case "start": {
       // Until 0.2, config.yaml was next to the start script, or at the root of the repository.
       const program = fileURLToPath(new URL("..", import.meta.url)), isZip = existsSync(join(program, "runtime"));
-      const old = gatherSettings(values.config ? [] : [join(program, isZip ? ".." : "", "config.yaml")]);
+      const old = gatherSettings(values.config || apartFolder() ? [] : [join(program, isZip ? ".." : "", "config.yaml")], apartFolder());
       if (old) console.log(`Your settings are now in ${settingsFolder()}. ${old} is no longer read: you can delete it.`);
       const { config, warnings } = loadConfig(configFile);
       for (const w of warnings) console.log(`warning ${configFile}: ${w}`);

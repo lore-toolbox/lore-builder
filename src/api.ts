@@ -42,6 +42,8 @@ export interface Home {
   /** The demo worlds. The first one is the usual one. */
   demos: { id: string; name: string; about: string }[];
   separator: string;
+  /** See State. */
+  apart?: string;
 }
 
 /** The page My worlds. */
@@ -94,6 +96,8 @@ export interface State {
   debug: boolean;
   /** Whether to show the experimental features. */
   experiments: boolean;
+  /** The folder of --folder, when this copy is not the usual one. */
+  apart?: string;
 }
 
 /** After a bot was saved: what became of its image in the library, or why it could not be made. */

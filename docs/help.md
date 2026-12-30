@@ -75,7 +75,7 @@ The chat itself helps even more, but only add it if you are happy to share it.
 
 ## Where are my worlds?
 
-In a folder of your computer, normally `world-builder` in your home folder. The start screen shows the folder of each one. They are not in the folder of Lore Builder, so you can delete that one when you update.
+In a folder of your computer, normally `world-builder` in your home folder. The start screen shows the folder of each one. They are not in the folder of Lore Builder, so you can delete that one when you update. To try things away from them, start [a separate copy](reference.md#a-separate-copy-to-try-things).
 
 ## It is something else
 

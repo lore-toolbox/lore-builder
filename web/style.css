@@ -505,3 +505,5 @@ dialog.with-map { width: min(1300px, 96vw); max-height: 94vh; }
 .bot-tags .hint { padding: 6px 0 0; }
 .bot-tags .link { color: var(--accent); font-size: inherit; }
 .report > .proposal + .proposal { margin-top: 12px; }
+#apart { margin-left: 8px; padding: 2px 8px; align-self: center; border-radius: 10px; font-size: 12px; background: light-dark(#fdf0c8, #4a3c12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#apart[hidden] { display: none; }

@@ -11,10 +11,9 @@ import { nameHere } from "./library-layout.js";
 import { currentLink } from "./libraries.js";
 import { botFile, folderName, isFormerBotFile } from "./names.js";
 import type { LibraryFile } from "./publish.js";
-import { settingsFolder } from "./settings-folder.js";
+import { defaultFolder, settingsFolder } from "./settings-folder.js";
 import { shareId } from "./shared-world.js";
 import { Universe, writeAtomic } from "./universe.js";
-import { defaultFolder } from "./worlds.js";
 
 const TRASH = ".trash";
 
