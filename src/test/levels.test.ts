@@ -9,7 +9,7 @@ import { readCharacter, worldFromCharacter } from "../core/character-file.js";
 import { Card, type Meta } from "../core/card.js";
 import { build } from "../core/export.js";
 import { importJson } from "../core/import.js";
-import { greetingWithLevel, keyFromLevel, levelIn, levelKey, LEVELS, levelsOf, levelsProblem, noteWithLevels } from "../core/levels.js";
+import { greetingWithLevel, isNoteWithLevels, keyFromLevel, levelIn, levelKey, LEVELS, levelsOf, levelsProblem, noteWithLevels } from "../core/levels.js";
 import { buildSillyTavern, exportBot } from "../core/sillytavern.js";
 import { atLevel, simulate } from "../core/sim.js";
 import { lookAtTry } from "../core/try-bot.js";
@@ -51,11 +51,11 @@ test("only the newest line counts, whatever the names look like", () => {
   const levels = levelsOf({ [LEVELS]: LEVEL_FIELD })!, french = levelsOf({ [LEVELS]: { label: "Lien", list: [{ name: "Habitué" }, { name: "Ami(e) / proche" }] } })!;
   assert.equal(levelIn(levels, ["[Bond: Close Friends]", "Hi", "[Bond: Friends]", "And you?"]), 1);
   assert.equal(levelIn(levels, ["**[bond : close friends]**"]), 2);
-  assert.equal(levelIn(levels, ["[Bond: Close Friends]", "[Bond: Enemies]"]), -1, "a level that does not exist opens nothing");
+  assert.equal(levelIn(levels, ["[Bond: Friends]", "[Bond: Enemies]"]), 1, "a level that does not exist changes nothing");
   assert.equal(levelIn(levels, ["We are friends."]), -1);
   assert.equal(levelIn(french, ["[Lien: Ami(e) / proche]"]), 1);
   assert.equal(levelIn(french, ["[LIEN: HABITUÉ]"]), 0);
-  for (const key of [levelKey(french, 0), keyFromLevel("a/b", french, 1, { wholeWords: true, isCaseSensitive: false })]) assert.doesNotMatch(key.slice(1, key.lastIndexOf("/")), /\//, "a slash would end the key");
+  for (const key of [levelKey(french, 0), keyFromLevel("a/b", french, { wholeWords: true, isCaseSensitive: false, from: 1, within: 2 })]) assert.doesNotMatch(key.slice(1, key.lastIndexOf("/")), /\//, "a slash would end the key");
   for (const wrong of [{ label: "", list: [{ name: "A" }] }, { label: "Bond", list: [] }, { label: "Bond", list: [{ name: "A" }, { name: "a " }] }, { label: "Bond", list: [{ name: "[A]" }] }, { label: "a:b", list: [{ name: "A" }] }]) assert.ok(levelsProblem(wrong));
 });
 
@@ -92,7 +92,70 @@ test("no list tells what waits, and the sentence of a level only comes at that l
   const all = entriesNow();
   assert.ok(all.every((e) => !String(e.content).includes("SECRETLINE")));
   const named = (line: string) => inSillyTavern(all, [`Odile Marsh: ${line}`, "Sam: Hm"]).filter((n) => n.startsWith("Odile Marsh, Bond"));
-  assert.deepEqual([named("[Bond: Strangers]"), named("[Bond: Friends]"), named("[Bond: Close Friends]")], [[], ["Odile Marsh, Bond: Friends"], []]);
+  assert.deepEqual([named("[Bond: Strangers]"), named("[Bond: Friends]"), named("[Bond: Close Friends]")], [["Odile Marsh, Bond: Strangers (reminder)"], ["Odile Marsh, Bond: Friends", "Odile Marsh, Bond: Friends (reminder)"], ["Odile Marsh, Bond: Close Friends (reminder)"]]);
+  assert.deepEqual([named("Hm."), named("[Bond: Enemies]")], [["Odile Marsh, Bond (reminder)"], ["Odile Marsh, Bond (reminder)"]], "no level is said");
+});
+
+test("replies without the line keep the level, and the keys are searched no further than before", () => {
+  setLevels();
+  secret();
+  const quiet = (n: number) => Array.from({ length: n }, (_, i) => (i % 2 ? "Odile Marsh: *She nods.*" : "Sam: Hm"));
+  const comes = (chat: string[], depth = 2, injected = "") => inSillyTavern(entriesNow(), chat, depth, injected).includes("The wreck");
+  const friends = "Odile Marsh: Hello.\n[Bond: Friends]";
+  assert.ok(comes([friends, ...quiet(8), "Sam: The wreck?"]));
+  assert.ok(comes([friends, ...quiet(8), "Odile Marsh: Hm.\n[Bond: Enemies]", "Sam: The wreck?"]));
+  assert.ok(!comes([friends, "Odile Marsh: [Bond: Strangers]", ...quiet(8), "Sam: The wreck?"]), "the last one said");
+  assert.ok(!comes([friends, ...quiet(30), "Sam: The wreck?"]), "too far");
+  assert.ok(comes([friends, "Odile Marsh: The wreck.", "Sam: Hm"]));
+  assert.ok(!comes([friends, "Sam: The wreck?", "Odile Marsh: Hm.", "Sam: Hm"]), "its keys are in the 2 newest messages only");
+  assert.ok(!comes([friends, "Sam: Hm"], 2, "The wreck"), "nor in what SillyTavern adds after them");
+  for (const [more, chat, isThere] of [
+    [{ secondary: ["storm"] }, ["Sam: storm", "Odile Marsh: Hm.", "Sam: The wreck?"], false], [{ secondary: ["storm"], logic: "not_any" }, ["Sam: storm", "Odile Marsh: Hm.", "Sam: The wreck?"], true],
+    [{ secondary: ["storm"], logic: "not_any" }, ["Odile Marsh: storm", "Sam: The wreck?"], false], [{ keys: ["/wr[ae]ck$/m"] }, ["Odile Marsh: A wrack\nHm", "Sam: Hm"], true],
+    [{ keys: ["/wr[ae]ck/"] }, ["Sam: wrack", "Odile Marsh: Hm", "Sam: Hm"], false], [{ sillytavern: { scanDepth: 3 } }, ["Sam: wreck", "Odile Marsh: Hm", "Sam: Hm"], true],
+    [{ constant: true, keys: [] }, quiet(8), true],
+  ] as [Meta, string[], boolean][]) {
+    secret(more);
+    assert.equal(comes([friends, ...chat]), isThere, `${JSON.stringify(more)} ${chat.join(" | ")}`);
+  }
+  // With the texts of other cards to search too, the messages cannot be counted: as before.
+  secret();
+  const chained = Object.values(JSON.parse(buildSillyTavern(u, true).json!).entries as Record<string, Meta>);
+  assert.ok(inSillyTavern(chained, [friends, "Sam: Hm"], 2, "The wreck").includes("The wreck"));
+  assert.ok(!inSillyTavern(chained, [friends, ...quiet(4), "Sam: The wreck?"]).includes("The wreck"));
+});
+
+test("searching far stays fast on long replies", () => {
+  setLevels();
+  secret({ secondary: ["storm"], logic: "not_any" });
+  const long = `Odile Marsh: ${"The wreckage [of] a word ".repeat(400)}`, entries = entriesNow(), start = performance.now();
+  inSillyTavern(entries, ["[Bond: Friends]", ...Array(20).fill(long) as string[]]);
+  assert.ok(performance.now() - start < 1000);
+});
+
+test("the bot is reminded of its level near the end of the chat, and of what leads to the next one", () => {
+  setLevels();
+  const reminders = () => (JSON.parse(exportBot(u, ODILE, true).json!).data.character_book.entries as { comment: string; content: string; extensions: Meta }[]).filter((e) => e.comment.endsWith("(reminder)"));
+  const [first, second, last, lost] = reminders();
+  assert.match(first!.content, /^Until now: \[Bond: Strangers\]\. The next level is Friends\. What leads to it: They mend the lamp together\n[\s\S]*write \[Bond: Friends\]\. If not, write \[Bond: Strangers\]\.$/);
+  assert.match(second!.content, /What leads to it: a real moment/);
+  assert.ok(last!.content.endsWith("this line alone: [Bond: Close Friends]"));
+  assert.ok(lost!.content.includes("one of these: Strangers, Friends, Close Friends."));
+  assert.deepEqual([first!.extensions.position, first!.extensions.depth, first!.extensions.ignore_budget, first!.extensions.triggers], [4, 1, true, ["normal", "continue", "swipe", "regenerate"]]);
+
+  const speaks = (language: string) => { saveBot(u, ODILE, bot().hash, { language }); return reminders()[0]!.content; };
+  assert.match(speaks("fr"), /^Jusqu'ici : \[Bond: Strangers\]\. Le niveau suivant est Friends\./);
+  assert.match(JSON.parse(exportBot(u, ODILE, true).json!).data.extensions.depth_prompt.prompt, /^Finis chacune de tes réponses/);
+  assert.match(speaks("de"), /The rest of your reply stays in German\.$/);
+});
+
+test("an image of version 0.8 gives back the note of the author too", () => {
+  const levels = levelsOf({ [LEVELS]: LEVEL_FIELD })!;
+  const old = "End every reply with one line alone, in this form: [Bond: level]. It says where things stand between {{char}} and {{user}}. The levels, in this order: Strangers, Friends, Close Friends. Start at Strangers, then keep the level of your previous reply. "
+    + "Go to the next one only after a real moment between {{char}} and {{user}}, one level at a time, never two in the same scene. Write this line even when you stop to wait for {{user}}, and never speak of it in the story.\nWhat leads to a level:\n- Friends: They mend the lamp together\n\nWait for them.";
+  assert.ok(isNoteWithLevels(old, "Wait for them.", levels, "fr"));
+  assert.ok(isNoteWithLevels(noteWithLevels("Wait for them.", levels, "fr"), "Wait for them.", levels, "fr"));
+  assert.ok(!isNoteWithLevels(`${old} More.`, "Wait for them.", levels));
 });
 
 test("the bot gets the rule before its own note, and comes back as it was", () => {
@@ -161,7 +224,7 @@ test("Sella has levels in a demo of its own, and none in the one of everybody", 
   assert.equal(tried.config().name, LEVELS_DEMO.name);
 
   const entries = Object.values(JSON.parse(buildSillyTavern(tried).json!).entries as Record<string, Meta>);
-  const at = (level: string) => inSillyTavern(entries, [`Sella: Biscuit?\n\n[Trust: ${level}]`, "Sam: Have you ever been lost?"]).filter((n) => /Nine|Trust/.test(n));
+  const at = (level: string) => inSillyTavern(entries, [`Sella: Biscuit?\n\n[Trust: ${level}]`, "Sam: Have you ever been lost?"]).filter((n) => /Nine|Trust/.test(n) && !n.endsWith("(reminder)"));
   assert.deepEqual(["Customer", "Companion", "Friend", "Confidant"].map(at), [["Sella Quickthorn, Trust: Customer"], ["Sella Quickthorn, Trust: Companion"], ["The Nine Days", "Sella Quickthorn, Trust: Friend"], ["The Nine Days", "Sella Quickthorn, Trust: Confidant"]]);
   assert.ok(entries.every((e) => e.comment === "The Nine Days" || !String(e.content).includes("What really happened")));
   assert.deepEqual((levels as { list: unknown[] }).list.length, 4);

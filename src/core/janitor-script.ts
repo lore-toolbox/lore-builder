@@ -6,11 +6,12 @@
  * with numbers that only depend on the date of the chat, the event and the reply.
  */
 import { basename, join } from "node:path";
+import { languageOf } from "./bot-language.js";
 import { listBots } from "./bots.js";
 import { type Card, LOGIC } from "./card.js";
 import { isByChance, needsScript, ONCE, repliesOf } from "./chance.js";
 import { isOn, ordered, render } from "./export.js";
-import { indexOfLevel, type Levels, levelsOf, noteWithLevels } from "./levels.js";
+import { indexOfLevel, type Levels, levelsOf, noteWithLevels, reminderOf } from "./levels.js";
 import { janitorScriptFile } from "./names.js";
 import { type Universe, writeAtomic } from "./universe.js";
 
@@ -42,7 +43,7 @@ export function janitorScript(universe: Universe, file?: string): ScriptResult {
     if (note) notes.push({ path: c.rel, message: note });
     return [entry];
   });
-  return { fileName: janitorScriptFile(universe.config().name, bot?.name), script: codeOf(entries, levels), isEmpty: !entries.length && !levels, notes };
+  return { fileName: janitorScriptFile(universe.config().name, bot?.name), script: codeOf(entries, levels, bot && languageOf(bot.fields)), isEmpty: !entries.length && !levels, notes };
 }
 
 function entryOf(card: Card, from: number, text: string) {
@@ -67,8 +68,8 @@ function entryOf(card: Card, from: number, text: string) {
 /** In a script, these two would end the line. */
 const literal = (v: unknown) => JSON.stringify(v).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
 
-function codeOf(entries: unknown[], levels: Levels | undefined): string {
-  const story = levels && { label: levels.label, names: levels.list.map((l) => l.name), behaviors: levels.list.map((l) => l.behavior ?? ""), rule: noteWithLevels("", levels) };
+function codeOf(entries: unknown[], levels: Levels | undefined, language?: string): string {
+  const story = levels && { label: levels.label, names: levels.list.map((l) => l.name), behaviors: levels.list.map((l) => l.behavior ?? ""), rule: noteWithLevels("", levels, language), reminders: levels.list.map((_, i) => reminderOf(levels, i, language)), lost: reminderOf(levels, undefined, language) };
   return `// Made by Lore Builder. Do not change it here: change your cards, and export again.
 // On JanitorAI, this is a script of the type Advanced. It goes with the lorebook.
 (function () {
@@ -165,6 +166,8 @@ const ENGINE = String.raw`
   if (LEVELS) { known.push(named(LEVELS.rule)); if (level >= 0 && LEVELS.behaviors[level]) known.push(named(LEVELS.behaviors[level])); }
   // Last, and said to be now: a text in the scenario is far from the end of the chat.
   if (now.length) known.push("This happens right now, and changes the scene:\n" + now.join("\n\n"));
+  // The nearest to the end that a script can put it.
+  if (LEVELS) known.push(named(level >= 0 ? LEVELS.reminders[level] : LEVELS.lost));
   if (known.length) context.character.scenario = [String(character.scenario || "")].concat(known).join("\n\n");
   console.log("Lore Builder: reply " + reply + (LEVELS ? ", level " + (level < 0 ? "not found" : LEVELS.names[level]) : "") + ", cards: " + (names.join(", ") || "none"));
 `;

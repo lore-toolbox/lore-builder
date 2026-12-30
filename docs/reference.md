@@ -188,7 +188,12 @@ Until version 0.2, `config.yaml` was next to the start script. If you changed it
 2. In the card of the secret, choose from which level it comes up, in **When in the story**.
 3. For SillyTavern, use **Export bot…**, and import the image there, with its lorebook. For JanitorAI, export your world, and [paste the script too](janitorai.md#paste-the-script-too).
 
-The bot then ends each reply with a line such as `[Bond: Friends]`, and SillyTavern, or the script on JanitorAI, reads the last one. It depends on the model: a small one can forget the line, or go too fast. You can correct the line yourself, by editing the reply. On JanitorAI, the script asks the bot for this line, so there is nothing to add to the bot.
+The bot then ends each reply with a line such as `[Bond: Friends]`, and SillyTavern, or the script on JanitorAI, reads the last one. There is nothing to set, and no Author's Note to write.
+
+- **The bot is reminded at each reply** of its level, and of what leads to the next one (from version 0.9). This is in the lorebook that goes with the bot, near the end of the chat. It is in French for a bot in French, and in English for the others.
+- **If it forgets the line**, it keeps its level: SillyTavern looks for the last one in 20 messages (from version 0.9). On JanitorAI, a script only sees the last 3 messages. If none has the line, the cards that wait for a level stay out until the bot writes it again.
+- **If it goes too fast or too slowly**, correct the line yourself, by editing the reply. It depends on the model.
+- **In a chat that you already started**, [update the bot](sillytavern.md#update-a-bot-that-is-already-there) in SillyTavern, with **Import Card Lore** too. The chat stays. If you wrote an Author's Note for the levels, empty it.
 
 **Brackenhold with levels**, in **Try a demo…**, [shows them at work](examples.md#levels-of-a-story).
 

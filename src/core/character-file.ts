@@ -9,7 +9,7 @@ import { childrenOf, isOn } from "./export.js";
 import { linksOf } from "./links.js";
 import { addList, LIST } from "./sections.js";
 import { hash } from "./universe.js";
-import { greetingWithLevel, LEVELS, levelsOf, noteWithLevels } from "./levels.js";
+import { greetingWithLevel, isNoteWithLevels, LEVELS, levelsOf } from "./levels.js";
 import { cleanPng, characterIn, isPng } from "./png.js";
 import { isNoImage } from "./no-image.js";
 import { checkShared, copiesOf, EXTENSION, type SharedWorld, sealOf } from "./shared-world.js";
@@ -94,7 +94,7 @@ export function readCharacter(file: Buffer, picture?: Buffer): Character {
   const levels = own && levelsOf(own);
   if (levels) {
     fields[LEVELS] = levels;
-    if (text(fields[NOTE]) === noteWithLevels(text(own[NOTE]), levels)) { if (text(own[NOTE]).trim()) fields[NOTE] = text(own[NOTE]); else delete fields[NOTE]; }
+    if (isNoteWithLevels(text(fields[NOTE]), text(own[NOTE]), levels, languageOf(own))) { if (text(own[NOTE]).trim()) fields[NOTE] = text(own[NOTE]); else delete fields[NOTE]; }
     if (text(fields.first_mes) === greetingWithLevel(text(own.first_mes), levels)) fields.first_mes = text(own.first_mes);
     const mine = list(own[GREETINGS]).map(text);
     if (sameValue(greetings, mine.map((g) => greetingWithLevel(g, levels))) && mine.length) fields[GREETINGS] = mine;

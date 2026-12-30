@@ -4,13 +4,13 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tagsWithLanguage } from "./bot-language.js";
+import { languageOf, tagsWithLanguage } from "./bot-language.js";
 import { BOT_FIELDS, filledPersona, GREETINGS, NOTE, PERSONA, SETTINGS } from "./bot-fields.js";
 import { imagePath, listBots } from "./bots.js";
 import { isByChance, positionOf } from "./chance.js";
 import { type Card, DEFAULTS, LoreError, type Meta, sameValue, tokens } from "./card.js";
 import { isOn, ordered, toJson } from "./export.js";
-import { greetingWithLevel, indexOfLevel, keyFromLevel, levelKey, type Levels, levelsOf, noteWithLevels } from "./levels.js";
+import { greetingWithLevel, indexOfLevel, keyFromLevel, LEVEL_DEPTH, levelKey, type Levels, levelsOf, noLevelKey, noteWithLevels, reminderOf } from "./levels.js";
 import { lint, type Problem } from "./lint.js";
 import { botFile, sillyTavernFile } from "./names.js";
 import { noImage } from "./no-image.js";
@@ -71,26 +71,51 @@ function lostFrom(card: Card): string[] {
   ];
 }
 
-/** Lets the entry in only from its level up. The messages are searched from the newest, so only the last status line counts. */
-function fromLevel(entry: Meta, levels: Levels, i: number): Meta {
-  const key = levelKey(levels, i), keys = entry.key as string[], more = entry.selective && (entry.keysecondary as string[]).length > 0;
+/** What makes SillyTavern search more than the messages: these texts come after them. */
+const SEARCHES_MORE = ["matchPersonaDescription", "matchCharacterDescription", "matchCharacterPersonality", "matchCharacterDepthPrompt", "matchScenario", "matchCreatorNotes"];
+
+/**
+ * Lets the entry in only from its level up. The messages are searched from the newest, so only the last status line counts.
+ * It is looked for far back, and the keys of the entry only in the messages that it would search without a level.
+ * With other texts to search, the messages cannot be told from them: the line then has to be as near as the keys.
+ */
+function fromLevel(entry: Meta, levels: Levels, i: number, chain: boolean): Meta {
+  const level = levelKey(levels, i), keys = entry.key as string[], more = entry.selective && (entry.keysecondary as string[]).length > 0;
+  const isFar = entry.constant || (!chain && !SEARCHES_MORE.some((k) => entry[k] === true)), own = typeof entry.scanDepth === "number" ? entry.scanDepth : undefined;
+  // 2 messages are what SillyTavern searches unless one changes it: the last one of the user, and the reply before it.
+  const options = { wholeWords: entry.matchWholeWords !== false, isCaseSensitive: entry.caseSensitive === true, ...(isFar && { within: Math.max(1, own ?? 2) }) };
+  const near = (key: string) => (isFar ? keyFromLevel(key, levels, options) : key);
   return {
     ...entry, vectorized: false, // a search by meaning would not ask for the level
-    // The line is in the message of the bot, before the one of the user.
-    scanDepth: typeof entry.scanDepth === "number" ? Math.max(2, entry.scanDepth) : entry.scanDepth ?? null,
-    ...(entry.constant ? { constant: false, key: [key], keysecondary: [], selective: true, selectiveLogic: 0 }
-      : more ? { key: keys.map((k) => keyFromLevel(k, levels, i, { wholeWords: entry.matchWholeWords !== false, isCaseSensitive: entry.caseSensitive === true })) }
-      : { keysecondary: [key], selective: true, selectiveLogic: 0 }),
+    scanDepth: isFar ? Math.max(LEVEL_DEPTH, own ?? 0) : own === undefined ? null : Math.max(2, own),
+    ...(entry.constant ? { constant: false, key: [level], keysecondary: [], selective: true, selectiveLogic: 0 }
+      : more ? { key: keys.map((k) => keyFromLevel(k, levels, { ...options, from: i })), keysecondary: (entry.keysecondary as string[]).map(near) }
+      : { key: keys.map(near), keysecondary: [level], selective: true, selectiveLogic: 0 }),
   };
 }
 
-/** The sentence on how the character is at a level, as an entry of its own, near the end of the chat like the Character's Note. */
-const behaviorOf = (bot: string, levels: Levels, i: number, uid: number, order: number): Meta => ({
-  ...ONLY_THERE, preventRecursion: true, excludeRecursion: true, position: 4, depth: 4, role: 0, scanDepth: 10,
-  uid, displayIndex: uid, comment: `${bot}, ${levels.label}: ${levels.list[i]!.name}`, addMemo: true, content: levels.list[i]!.behavior,
-  key: [levelKey(levels, i, true)], keysecondary: [], selective: true, selectiveLogic: 0, constant: false, disable: false, order,
+/** An entry of the levels themselves, which one of these keys calls. */
+const ofLevels = (name: string, key: string, content: string, uid: number, more: Meta): Meta => ({
+  ...ONLY_THERE, preventRecursion: true, excludeRecursion: true, position: 4, depth: 4, role: 0, scanDepth: LEVEL_DEPTH,
+  uid, displayIndex: uid, comment: name, addMemo: true, content,
+  key: [key], keysecondary: [], selective: true, selectiveLogic: 0, constant: false, disable: false, order: uid + 1,
   caseSensitive: false, matchWholeWords: true, probability: 100, useProbability: true, group: "", groupOverride: false, groupWeight: 100, delay: null,
+  ...more,
 });
+/**
+ * The sentence on how the character is at each level, near the end of the chat like the Character's Note. Then the reminder of the line,
+ * one for each level: just before the last message, so after the last reply, that the model would copy. Only for a reply:
+ * SillyTavern also asks the model for a summary, or to write in place of the user.
+ */
+function entriesOf(bot: string, levels: Levels, language: string | undefined, uid: number): Meta[] {
+  const named = (i: number) => `${bot}, ${levels.label}: ${levels.list[i]!.name}`;
+  const reminder = { depth: 1, ignoreBudget: true, triggers: ["normal", "continue", "swipe", "regenerate"] };
+  return [
+    ...levels.list.flatMap((l, i) => (l.behavior ? [[named(i), levelKey(levels, i, true), l.behavior, {}] as const] : [])),
+    ...levels.list.map((_, i) => [`${named(i)} (reminder)`, levelKey(levels, i, true), reminderOf(levels, i, language), reminder] as const),
+    [`${bot}, ${levels.label} (reminder)`, noLevelKey(levels), reminderOf(levels, undefined, language), reminder] as const,
+  ].map(([name, key, content, more], n) => ofLevels(name, key, content, uid + n, more));
+}
 
 /**
  * The World Info, without writing it. `leftOut` is the path of a card that does not get its entry. `forBot` is the file of the bot
@@ -99,7 +124,7 @@ const behaviorOf = (bot: string, levels: Levels, i: number, uid: number, order: 
 function worldInfo(universe: Universe, chain: boolean, leftOut?: string, withOff = true, forBot?: string): SillyTavernResult {
   const cards = universe.loadAll(), config = universe.config();
   const exported = ordered(cards).filter((c) => c.rel !== leftOut && (withOff || isOn(c, cards)) && (!c.level || !forBot || c.level.bot === forBot));
-  const withLevels = listBots(universe).bots.flatMap((b) => { const levels = levelsOf(b.fields); return levels && (!forBot || b.file === forBot) ? [{ file: b.file, name: b.name, levels }] : []; });
+  const withLevels = listBots(universe).bots.flatMap((b) => { const levels = levelsOf(b.fields); return levels && (!forBot || b.file === forBot) ? [{ file: b.file, name: b.name, levels, language: languageOf(b.fields) }] : []; });
   // With the same label, the line of one bot would open the cards of the other.
   const twins = withLevels.filter((b) => withLevels.some((o) => o !== b && o.levels.label.toLowerCase() === b.levels.label.toLowerCase()));
   const levelOf = (c: Card): { levels: Levels; i: number } | string => {
@@ -123,11 +148,9 @@ function worldInfo(universe: Universe, chain: boolean, leftOut?: string, withOff
   if (result.errors.length) return result;
   const all = entries.map((e, i) => {
     const card = exported[i]!, entry = toWorldInfo(e, card, i, byOrder.indexOf(i) + 1, chain), level = card.level && levelOf(card);
-    return level && typeof level !== "string" ? fromLevel({ ...entry, disable: !isOn(card, cards) }, level.levels, level.i) : entry;
+    return level && typeof level !== "string" ? fromLevel({ ...entry, disable: !isOn(card, cards) }, level.levels, level.i, chain) : entry;
   });
-  for (const { name, levels } of withLevels.filter((b) => !twins.includes(b))) {
-    levels.list.forEach((l, i) => { if (l.behavior) all.push(behaviorOf(name, levels, i, all.length, all.length + 1)); });
-  }
+  for (const { name, levels, language } of withLevels.filter((b) => !twins.includes(b))) all.push(...entriesOf(name, levels, language, all.length));
   result.count = all.length;
   result.tokens += all.slice(entries.length).reduce((sum, e) => sum + tokens(e.content as string), 0);
   const world = Object.fromEntries(all.map((e, i) => [i, e]));
@@ -201,7 +224,7 @@ export function exportBot(universe: Universe, file: string, withLorebook: boolea
     if (c.isEntry && c.rel !== ownCard && lost.length) result.notKept.push({ path: c.rel, message: `${lost.join(", ")}: only a World Info file has a place for this` });
   }
   const levels = levelsOf(bot.fields), greeting = (t: string) => (levels ? greetingWithLevel(t, levels) : t);
-  const text = (key: string) => key === "first_mes" ? greeting(String(bot.fields[key] ?? "")) : key === NOTE && levels ? noteWithLevels(String(bot.fields[key] ?? ""), levels) : String(bot.fields[key] ?? "");
+  const text = (key: string) => key === "first_mes" ? greeting(String(bot.fields[key] ?? "")) : key === NOTE && levels ? noteWithLevels(String(bot.fields[key] ?? ""), levels, languageOf(bot.fields)) : String(bot.fields[key] ?? "");
   const main = { name: bot.name, ...Object.fromEntries(["description", "personality", "scenario", "first_mes", "mes_example"].map((k) => [k, text(k)])) };
   const entries = lorebook && Object.values(JSON.parse(lorebook.json!).entries as Record<string, Meta>).map(toBookEntry);
   const shared = entries && shareWorld(universe, { file, fields: bot.fields }, universe.loadAll(), withOff, sealOf(entries), given);
