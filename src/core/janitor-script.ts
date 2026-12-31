@@ -43,6 +43,7 @@ export function janitorScript(universe: Universe, file?: string): ScriptResult {
     if (note) notes.push({ path: c.rel, message: note });
     return [entry];
   });
+  if (bot && levels?.pace) notes.push({ path: `bots/${bot.file}`, message: "the pace of its levels stays out: a script only sees the last 3 messages, so it cannot count since when the level holds" });
   return { fileName: janitorScriptFile(universe.config().name, bot?.name), script: codeOf(entries, levels, bot && languageOf(bot.fields)), isEmpty: !entries.length && !levels, notes };
 }
 
@@ -69,7 +70,7 @@ function entryOf(card: Card, from: number, text: string) {
 const literal = (v: unknown) => JSON.stringify(v).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
 
 function codeOf(entries: unknown[], levels: Levels | undefined, language?: string): string {
-  const story = levels && { label: levels.label, names: levels.list.map((l) => l.name), behaviors: levels.list.map((l) => l.behavior ?? ""), rule: noteWithLevels("", levels, language), start: startOf(levels), reminders: levels.list.map((_, i) => reminderOf(levels, i, language)), dropped: levels.list.map((_, i) => (i < levels.list.length - 1 ? reminderOf(levels, i, language, true) : "")), lost: reminderOf(levels, undefined, language) };
+  const story = levels && { label: levels.label, names: levels.list.map((l) => l.name), behaviors: levels.list.map((l) => l.behavior ?? ""), rule: noteWithLevels("", levels, language), start: startOf(levels), reminders: levels.list.map((_, i) => reminderOf(levels, i, language)), dropped: levels.list.map((_, i) => (i < levels.list.length - 1 ? reminderOf(levels, i, language, "dropped") : "")), lost: reminderOf(levels, undefined, language) };
   return `// Made by Lore Builder. Do not change it here: change your cards, and export again.
 // On JanitorAI, this is a script of the type Advanced. It goes with the lorebook.
 (function () {

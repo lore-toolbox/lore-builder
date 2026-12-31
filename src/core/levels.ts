@@ -8,7 +8,9 @@ import { languageName } from "./bot-language.js";
 export const LEVELS = "levels";
 
 export interface Level { name: string; /** What leads to it. */ leads?: string; /** What makes the story go back from it to a lower one. */ drops?: string; /** How the character is once there. */ behavior?: string }
-export interface Levels { label: string; list: Level[]; /** The name of the level where the story starts. Missing: the first one. */ start?: string }
+export interface Levels { label: string; list: Level[]; /** The name of the level where the story starts. Missing: the first one. */ start?: string; /** How many messages a level holds, at least, before the next one is offered. Only in SillyTavern. */ pace?: number }
+/** The longest pace: the messages are searched that far back. */
+export const MAX_PACE = 300;
 /** On a card: only from this level of this bot. */
 export interface FromLevel { bot: string; from: string }
 
@@ -19,22 +21,24 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 
 /** Why these levels cannot be used, for the user. Undefined if they can. */
 export function levelsProblem(v: unknown): string | undefined {
-  const { label, list } = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
+  const { label, list, pace } = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
   if (!Array.isArray(list) || !list.length || list.some((l) => typeof l !== "object" || l === null)) return "Levels must be a list.";
   const names = list.map((l) => clean(l.name));
   if (!clean(label) || UNSAFE.test(clean(label)) || clean(label).includes(":")) return "Give the levels a label, such as Bond, without brackets or a colon.";
   if (names.some((n) => !n || UNSAFE.test(n))) return "Give each level a name, without brackets.";
   if (names.some((n, i) => names.findIndex((o) => same(o, n)) !== i)) return "Two levels have the same name.";
   if (list.some((l) => ["leads", "drops", "behavior"].some((k) => l[k] !== undefined && typeof l[k] !== "string"))) return "The sentences of a level must be texts.";
+  if (pace !== undefined && !isPace(pace)) return `The number of messages between two levels goes from 1 to ${MAX_PACE}.`;
   return undefined;
 }
+const isPace = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= MAX_PACE;
 
 /** The levels of a bot. Undefined without any, or if they cannot be used. */
 export function levelsOf(fields: Record<string, unknown>): Levels | undefined {
   const v = fields[LEVELS];
   if (v === undefined || v === null || levelsProblem(v)) return undefined;
-  const { label, list, start } = v as { label: string; list: Level[]; start?: unknown }, at = list.findIndex((l) => same(l.name, clean(start)));
-  return { label: clean(label), ...(at > 0 && { start: clean(list[at]!.name) }), list: list.map((l) => ({ name: clean(l.name), ...(clean(l.leads) && { leads: clean(l.leads) }), ...(clean(l.drops) && { drops: clean(l.drops) }), ...(clean(l.behavior) && { behavior: clean(l.behavior) }) })) };
+  const { label, list, start, pace } = v as { label: string; list: Level[]; start?: unknown; pace?: number }, at = list.findIndex((l) => same(l.name, clean(start)));
+  return { label: clean(label), ...(at > 0 && { start: clean(list[at]!.name) }), ...(pace !== undefined && { pace }), list: list.map((l) => ({ name: clean(l.name), ...(clean(l.leads) && { leads: clean(l.leads) }), ...(clean(l.drops) && { drops: clean(l.drops) }), ...(clean(l.behavior) && { behavior: clean(l.behavior) }) })) };
 }
 
 export const indexOfLevel = ({ list }: Levels, name: string) => list.findIndex((l) => same(l.name, name));
@@ -58,9 +62,25 @@ export const LEVEL_DEPTH = 20;
 export const levelKey = (levels: Levels, i: number, only = false) => `/^${gate(levels, i, only ? i : undefined)}/i`;
 /** After this level, the newest one, a higher one further back: the story went down from it. */
 const fallen = (levels: Levels, i: number) => `${gate(levels, i, i)}[\\s\\S]*${line(levels, i + 1)}`;
-/** The keys of SillyTavern for this level only, when the story went down to it within the messages that are searched, and when it did not. */
-export const droppedKey = (levels: Levels, i: number) => `/^${fallen(levels, i)}/i`;
-export const notDroppedKey = (levels: Levels, i: number) => (i === levels.list.length - 1 ? levelKey(levels, i, true) : `/^(?!${fallen(levels, i)})${gate(levels, i, i)}/i`);
+/**
+ * This level for as many messages as the pace asks: its line is that far back, with no other level since.
+ * SillyTavern puts \x01 before each message, and what it adds after them has no line of a level in it.
+ */
+function settled(levels: Levels, i: number): string {
+  const others = levels.list.filter((_, n) => n !== i), no = others.length ? `(?!${line({ ...levels, list: others })})` : "";
+  return `(?:\\x01(?:${no}[^\\x01])*){${levels.pace}}(?=\\x01)(?:${no}[\\s\\S])*${line(levels, i, i)}`;
+}
+/** Which reminder a bot needs. `dropped`: the story went down to its level. `held`: it is too early for the next one. `fell`: both. */
+export type Moment = "usual" | "dropped" | "held" | "fell";
+/** The reminders of a level, each with its key of SillyTavern: one of them comes, never two. */
+export function momentKeys(levels: Levels, i: number): [Moment, string][] {
+  const isHere = gate(levels, i, i);
+  if (i === levels.list.length - 1) return [["usual", `/^${isHere}/i`]];
+  const pairs = (start: string, still: Moment, down: Moment): [Moment, string][] => [[still, `/^${start}(?!${fallen(levels, i)})${isHere}/i`], [down, `/^${start}${fallen(levels, i)}/i`]];
+  return levels.pace ? [...pairs(`(?=${settled(levels, i)})`, "usual", "dropped"), ...pairs(`(?!${settled(levels, i)})`, "held", "fell")] : pairs("", "usual", "dropped");
+}
+/** How far back the reminders look: a drop, or the start of a level, has to be seen once the pace is over. */
+export const reminderDepth = (levels: Levels) => LEVEL_DEPTH + (levels.pace ?? 0);
 /** The key of SillyTavern for a chat where no line says the level. */
 export const noLevelKey = (levels: Levels) => `/^(?![\\s\\S]*${line(levels)})/i`;
 
@@ -88,10 +108,11 @@ export function levelIn(levels: Levels, messages: string[]): number {
   return levels.list.findIndex((_, i) => new RegExp(`^${gate(levels, i, i)}`, "i").test(text));
 }
 
-/** Whether the story went down to its level within these messages, given from the oldest to the newest. */
-export function isDroppedIn(levels: Levels, messages: string[]): boolean {
-  const at = levelIn(levels, messages);
-  return at >= 0 && at < levels.list.length - 1 && new RegExp(`^${fallen(levels, at)}`, "i").test(messages.toReversed().join("\n"));
+/** The level that these messages say, given from the oldest to the newest, and which reminder it needs. */
+export function momentIn(levels: Levels, messages: string[]): { at: number; moment: Moment } {
+  const far = messages.slice(-reminderDepth(levels)), text = far.toReversed().map((m) => `\x01${m}`).join("\n"), at = levelIn(levels, far);
+  const moment = at < 0 ? undefined : momentKeys(levels, at).find(([, key]) => new RegExp(key.slice(1, -2), "i").test(text));
+  return { at, moment: moment?.[0] ?? "usual" };
 }
 
 /**
@@ -112,6 +133,8 @@ interface Sentences {
   now(line: string): string;
   /** For the replies after a drop: neither what came before it nor what caused it counts any more. */
   dropped: string;
+  /** Before the pace is over. */
+  held: string;
   next(name: string, leads: string): string;
   drops(what: string): string;
   /** What to write. `up` and `downs` are lines, the nearest one first. */
@@ -135,6 +158,7 @@ const ENGLISH: Sentences = {
   amends: "{{user}} truly makes up for it, by acts. A few words of apology are not enough",
   now: (line) => `Until now: ${line}.`,
   dropped: "The level went down not long ago. What made it drop has already counted: only something new can lower it again. What happened before the drop no longer counts.",
+  held: "It is too early to go up a level, whatever has happened.",
   next: (name, leads) => `The next level is ${name}. What leads to it: ${leads}`,
   drops: (what) => `What makes the level drop: ${what}`,
   end: (now, up, downs) => "End your reply with one line alone. Before you write it, reread what just happened, your reply included. "
@@ -158,6 +182,7 @@ const FRENCH: Sentences = {
   amends: "{{user}} se rattrape vraiment, par des actes. Quelques mots d'excuse ne suffisent pas",
   now: (line) => `Jusqu'ici : ${line}.`,
   dropped: "Le niveau a baissé il y a peu. Ce qui l'a fait baisser a déjà compté : seul un nouvel acte peut le faire baisser encore. Ce qui s'est passé avant la baisse ne compte plus.",
+  held: "Il est trop tôt pour monter d'un niveau, quoi qu'il soit arrivé.",
   next: (name, leads) => `Le niveau suivant est ${name}. Ce qui y mène : ${leads}`,
   drops: (what) => `Ce qui fait baisser le niveau : ${what}`,
   end: (now, up, downs) => "Termine ta réponse par une ligne seule. Avant de l'écrire, relis ce qui vient de se passer, ta réponse comprise. "
@@ -171,14 +196,14 @@ const namesOf = ({ list }: Levels) => list.map((l) => l.name).join(", ");
 /** An order in English must not make the bot leave its own language. */
 const staysIn = (language?: string) => (!language || language === "en" || language === "fr" ? "" : ` The rest of your reply stays in ${languageName(language)}.`);
 
-/** What the bot is told when it is at a level. Without one, no line says it yet, or any more. `isDropped`: it was higher not long ago, see droppedKey. */
-export function reminderOf(levels: Levels, i: number | undefined, language?: string, isDropped = false): string {
+/** What the bot is told when it is at a level. Without one, no line says it yet, or any more. */
+export function reminderOf(levels: Levels, i: number | undefined, language?: string, moment: Moment = "usual"): string {
   const say = sentencesIn(language), { list } = levels;
   if (i === undefined) return say.lost(levels.label, namesOf(levels)) + staysIn(language);
-  const now = statusLine(levels, i), next = list[i + 1], lower = list.slice(0, i).map((_, n) => statusLine(levels, n)).reverse();
-  if (!next && !lower.length) return say.last(now) + staysIn(language);
+  const now = statusLine(levels, i), isHeld = moment === "held" || moment === "fell", isDropped = moment === "dropped" || moment === "fell", next = isHeld ? undefined : list[i + 1], lower = list.slice(0, i).map((_, n) => statusLine(levels, n)).reverse();
+  if (!next && !lower.length) return (isHeld ? `${say.held}\n` : "") + say.last(now) + staysIn(language);
   return [
-    [say.now(now), isDropped && say.dropped, next && say.next(next.name, isDropped ? `${say.amends}.` : next.leads ?? `${say.moment}.`)].filter(Boolean).join(" "),
+    [say.now(now), isDropped && say.dropped, isHeld && say.held, next && say.next(next.name, isDropped ? `${say.amends}.` : next.leads ?? `${say.moment}.`)].filter(Boolean).join(" "),
     ...(lower.length ? [say.drops(list[i]!.drops ?? `${say.harm}.`)] : []),
     say.end(now, next && statusLine(levels, i + 1), lower),
   ].join("\n") + staysIn(language);

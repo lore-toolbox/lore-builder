@@ -10,7 +10,7 @@ import { imagePath, listBots } from "./bots.js";
 import { isByChance, positionOf } from "./chance.js";
 import { type Card, DEFAULTS, LoreError, type Meta, sameValue, tokens } from "./card.js";
 import { isOn, ordered, toJson } from "./export.js";
-import { droppedKey, greetingWithLevel, indexOfLevel, keyFromLevel, LEVEL_DEPTH, levelKey, type Levels, levelsOf, noLevelKey, noteWithLevels, notDroppedKey, reminderOf } from "./levels.js";
+import { greetingWithLevel, indexOfLevel, keyFromLevel, LEVEL_DEPTH, levelKey, type Levels, levelsOf, type Moment, momentKeys, noLevelKey, noteWithLevels, reminderDepth, reminderOf } from "./levels.js";
 import { lint, type Problem } from "./lint.js";
 import { botFile, sillyTavernFile } from "./names.js";
 import { noImage } from "./no-image.js";
@@ -104,16 +104,16 @@ const ofLevels = (name: string, key: string, content: string, uid: number, more:
 });
 /**
  * The sentence on how the character is at each level, near the end of the chat like the Character's Note. Then the reminder of the line,
- * one for each level, and one for each that the story went down to: just before the last message, so after the last reply, that the model would copy. Only for a reply:
+ * those of each level, see momentKeys: just before the last message, so after the last reply, that the model would copy. Only for a reply:
  * SillyTavern also asks the model for a summary, or to write in place of the user.
  */
 function entriesOf(bot: string, levels: Levels, language: string | undefined, uid: number): Meta[] {
   const named = (i: number) => `${bot}, ${levels.label}: ${levels.list[i]!.name}`;
-  const reminder = { depth: 1, ignoreBudget: true, triggers: ["normal", "continue", "swipe", "regenerate"] };
+  const more: Record<Moment, string> = { usual: "", dropped: ", after a drop", held: ", too early for the next", fell: ", after a drop, too early for the next" };
+  const reminder = { scanDepth: reminderDepth(levels), depth: 1, ignoreBudget: true, triggers: ["normal", "continue", "swipe", "regenerate"] };
   return [
     ...levels.list.flatMap((l, i) => (l.behavior ? [[named(i), levelKey(levels, i, true), l.behavior, {}] as const] : [])),
-    ...levels.list.map((_, i) => [`${named(i)} (reminder)`, notDroppedKey(levels, i), reminderOf(levels, i, language), reminder] as const),
-    ...levels.list.slice(0, -1).map((_, i) => [`${named(i)}, after a drop (reminder)`, droppedKey(levels, i), reminderOf(levels, i, language, true), reminder] as const),
+    ...levels.list.flatMap((_, i) => momentKeys(levels, i).map(([moment, key]) => [`${named(i)}${more[moment]} (reminder)`, key, reminderOf(levels, i, language, moment), reminder] as const)),
     [`${bot}, ${levels.label} (reminder)`, noLevelKey(levels), reminderOf(levels, undefined, language), reminder] as const,
   ].map(([name, key, content, more], n) => ofLevels(name, key, content, uid + n, more));
 }

@@ -9,7 +9,8 @@ import { readCharacter, worldFromCharacter } from "../core/character-file.js";
 import { Card, type Meta } from "../core/card.js";
 import { build } from "../core/export.js";
 import { importJson } from "../core/import.js";
-import { greetingWithLevel, isNoteWithLevels, keyFromLevel, levelIn, levelKey, LEVELS, levelsOf, levelsProblem, noteWithLevels } from "../core/levels.js";
+import { greetingWithLevel, isNoteWithLevels, keyFromLevel, levelIn, levelKey, LEVELS, levelsOf, levelsProblem, momentIn, noteWithLevels, reminderOf } from "../core/levels.js";
+import { janitorScript } from "../core/janitor-script.js";
 import { buildSillyTavern, exportBot } from "../core/sillytavern.js";
 import { atLevel, simulate } from "../core/sim.js";
 import { lookAtTry } from "../core/try-bot.js";
@@ -136,7 +137,7 @@ test("searching far stays fast on long replies", () => {
 test("the bot is reminded of its level near the end of the chat, and of what leads to the next one", () => {
   setLevels();
   const reminders = () => (JSON.parse(exportBot(u, ODILE, true).json!).data.character_book.entries as { comment: string; content: string; extensions: Meta }[]).filter((e) => e.comment.endsWith("(reminder)"));
-  const [first, second, last, afterDrop, , lost] = reminders();
+  const [first, afterDrop, second, , last, lost] = reminders();
   assert.match(first!.content, /^Until now: \[Bond: Strangers\]\. The next level is Friends\. What leads to it: They mend the lamp together\n[\s\S]*write \[Bond: Friends\]\. If not, write \[Bond: Strangers\]\.$/);
   assert.match(second!.content, /What leads to it: a real moment/);
   assert.match(last!.content, /^Until now: \[Bond: Close Friends\]\.\nWhat makes the level drop: [\s\S]*fits: \[Bond: Friends\] or \[Bond: Strangers\]\. If not, write \[Bond: Close Friends\]\.$/);
@@ -272,4 +273,37 @@ test("the story can start above the lowest level, and an earlier image still giv
     + "Before you write the line, look again at what just happened: if what leads to the next level has happened, go to that level. If not, keep the same one. Go up one level at a time, never two in the same scene. "
     + "Write this line even when you stop to wait for {{user}}, and never speak of it in the story.\nWhat leads to a level:\n- Friends: They mend the lamp together\n\nWait for them.";
   assert.ok(isNoteWithLevels(old, "Wait for them.", before));
+});
+
+test("with a pace, the next level is only offered once the bot was at its level for that many messages", () => {
+  const list = [{ name: "Strangers" }, { name: "Friends", leads: "They mend the lamp together" }, { name: "Close" }];
+  setLevels({ label: "Bond", list, pace: 6 });
+  const all = entriesNow().filter((e) => String(e.comment).endsWith("(reminder)")), levels = levelsOf(bot().fields)!;
+  /** The replies of the bot, each with one message of the user after it. */
+  const says = (...names: string[]) => {
+    const chat = names.flatMap((n) => [`Odile Marsh: Hm.${n && `\n[Bond: ${n}]`}`, "Sam: Hm"]), come = inSillyTavern(all, chat), { at, moment } = momentIn(levels, chat);
+    assert.equal(come.length, 1, `one reminder, never ${come.length}`);
+    const { comment, content } = all.find((e) => e.comment === come[0])!;
+    assert.equal(content, reminderOf(levels, at, undefined, moment), "Try it says the same");
+    return String(comment).replace(/^Odile Marsh, Bond: | \(reminder\)$/g, "");
+  };
+  const S = "Strangers", F = "Friends";
+  assert.deepEqual([[S], [S, S, S], [S, S, S, S]].map((c) => says(...c)), ["Strangers, too early for the next", "Strangers, too early for the next", "Strangers"], "from the start of the chat too");
+  assert.deepEqual([[S, S, S, S, F], [S, F, F, F], [S, F, F, F, F], [S, F, "", "", ""]].map((c) => says(...c)), ["Friends, too early for the next", "Friends, too early for the next", "Friends", "Friends"], "a reply without the line changes nothing");
+  assert.deepEqual([[F, F, S], [F, S, S, S, S]].map((c) => says(...c)), ["Strangers, after a drop, too early for the next", "Strangers, after a drop"]);
+  assert.equal(says(S, S, S, S, F, "Close"), "Close", "the last one waits for nothing");
+
+  const held = reminderOf(levels, 1, undefined, "held"), first = reminderOf(levels, 0, "fr", "held");
+  assert.ok(!held.includes("[Bond: Close]") && held.includes("write [Bond: Strangers] at once"), "a drop does not wait");
+  assert.equal(first, "Il est trop tôt pour monter d'un niveau, quoi qu'il soit arrivé.\nTermine ta réponse par cette ligne seule : [Bond: Strangers]");
+  assert.match(reminderOf(levels, 1, undefined, "fell"), /already counted.*too early/);
+  for (const pace of [0, 1.5, "6", 301]) assert.ok(levelsProblem({ label: "Bond", list, pace }));
+  assert.ok(janitorScript(u, ODILE).notes.some((n) => n.message.includes("cannot count")));
+});
+
+test("the longest pace stays fast on long replies", () => {
+  setLevels({ label: "Bond", list: LEVEL_FIELD.list, pace: 300 });
+  const long = `Odile Marsh: ${"The wreckage [of] a word ".repeat(120)}\n[Bond: Friends]`, entries = entriesNow(), start = performance.now();
+  for (const reply of [long, long.replace("[Bond: Friends]", "")]) assert.equal(inSillyTavern(entries, Array(320).fill(reply) as string[]).filter((n) => n.endsWith("(reminder)")).length, 1);
+  assert.ok(performance.now() - start < 2000, `${performance.now() - start} ms`);
 });

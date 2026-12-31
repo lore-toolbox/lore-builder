@@ -30,7 +30,7 @@ import { LANGUAGES } from "../core/languages.js";
 import { followed, type Link, linksOf } from "../core/links.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
-import { type Level, LEVELS, levelsOf } from "../core/levels.js";
+import { type Level, LEVELS, levelsOf, MAX_PACE } from "../core/levels.js";
 import { LANGUAGE, LANGUAGE_CODES, languageLabel, languageName, languageOf, withoutLanguage } from "../core/bot-language.js";
 import type { BotImage, JanitorFiles } from "../core/janitor-bot.js";
 import type { ScriptNeeds, ScriptResult } from "../core/janitor-script.js";
@@ -1226,20 +1226,21 @@ function levelField(card: CardView): HTMLElement | false {
 /** The levels of a bot: a simple list. A bot that has some always shows them, as its exports have them too. */
 function levelsField(file: string): HTMLElement | false {
   if (!state.experiments && !botAt(file)!.fields[LEVELS]) return false;
-  const bot = botAt(file)!, saved = botValue(bot, LEVELS) as { label?: string; list?: Level[]; start?: string } | "" | undefined;
+  const bot = botAt(file)!, saved = botValue(bot, LEVELS) as { label?: string; list?: Level[]; start?: string; pace?: number } | "" | undefined;
   let list: Level[] = (saved ? saved.list ?? [] : []).map((l) => ({ ...l }));
   const label = h("input", { value: (saved && saved.label) || "Bond" }), rows = h("div", { className: "levels" });
   let start: Level | undefined = list.find((l) => l.name === (saved && saved.start)); // the level itself: its name can change
+  const pace = h("input", { type: "number", min: "1", max: String(MAX_PACE), value: String((saved && saved.pace) || ""), placeholder: "None" });
   const starts = h("select", {}), showStarts = () => {
     starts.replaceChildren(...list.map((l, i) => h("option", { value: String(i) }, l.name || `Level ${i + 1}`)));
     starts.value = String(Math.max(0, start ? list.indexOf(start) : 0));
   };
   const keep = () => {
-    changeBot(file, LEVELS, list.length ? { label: label.value, ...(start && list.indexOf(start) > 0 && { start: start.name }), list } : "");
+    changeBot(file, LEVELS, list.length ? { label: label.value, ...(start && list.indexOf(start) > 0 && { start: start.name }), ...(pace.value && { pace: Number(pace.value) }), list } : "");
     showStarts();
   };
   starts.onchange = () => { start = list[Number(starts.value)]; keep(); };
-  label.oninput = keep;
+  label.oninput = pace.oninput = keep;
   const draw = () => rows.replaceChildren(...list.map((level, i) => {
     const input = (key: keyof Level, name: string, placeholder: string) => {
       const box = h("input", { value: level[key] ?? "", placeholder });
@@ -1254,7 +1255,8 @@ function levelsField(file: string): HTMLElement | false {
   showStarts();
   return h("details", { open: list.length > 0 }, h("summary", {}, "Levels of the story (experimental)"),
     h("div", { className: "form" }, h("p", { className: "hint" }, "The bot ends each reply with a line such as [Bond: Friends], goes up one level at a time, and down after something serious. In a card, you can then choose from which level it comes up. The export to SillyTavern does the rest."),
-      field("Label of the line", label), rows, field("The story starts at", starts),
+      field("Label of the line", label), rows, h("div", { className: "row" }, field("The story starts at", starts), field("Messages before the next level (optional)", pace)),
+      h("p", { className: "hint" }, "With 30, for example, a level holds for 30 messages, yours and those of the bot, before the bot can go up again. It can still drop at any time. Only in SillyTavern: a script of JanitorAI does not see far enough to count."),
       h("div", {}, h("button", { type: "button", onclick: () => { list = [...list, { name: "" }]; keep(); draw(); [...rows.querySelectorAll<HTMLInputElement>(".row")].at(-1)?.querySelector("input")?.focus(); } }, "+ Level"))));
 }
 
