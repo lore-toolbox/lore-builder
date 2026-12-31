@@ -22,6 +22,7 @@ You do not need this page to use Lore Builder. It describes the files, for those
         _drafts/*.md                        exported as disabled
       notes/                                the private notes, at the same path as their card
       bots/*.yaml                           the bots, one file each, and a .png of the same name for their image
+      card-images/characters/*.jpg          the images of the cards, at the same path as their card
       page/page.yaml                        what the page of the world shows, with its pictures next to it
       dist/lorebook.json                    the generated export for JanitorAI
       dist/janitorai/                       its scripts, written by `lore build`, if the world needs them
@@ -95,9 +96,19 @@ Who the culprit is, what a scene is for, what is still undecided: write it in **
 
 Your notes are in a file of their own, in `notes/`, and not in the card. So they are never in an export, in the image of a bot, on the page of a world, or in what is sent to an AI. They do not count in the tokens and trigger nothing. They follow their card when it is moved, deleted or restored, and they are in the backups.
 
-Only **Publish…** can send them: to a private repo, unless you untick **With the private notes**, and to a public one only if you tick it. The links that are only for you follow the same rule.
+Only **Publish…** and the [source of a world](library.md#the-source-of-a-world) can send them: to a private repo, unless you untick **With the private notes**, and to a public one only if you tick it. The links that are only for you follow the same rule.
 
 If you move the file of a card by hand, move the one of its notes too. The checks tell you about notes without a card.
+
+### Images of the cards
+
+A card can have one image. It is a file in `card-images/`, at the same path as its card: `card-images/locations/harbor.jpg` for `world/locations/harbor.md`. You can also put it there yourself.
+
+- **Your picture stays as it is**: a PNG, a JPEG or a WebP of up to 12 MB keeps all its pixels. Another format, or a larger file, becomes a JPEG of at most 4096 pixels.
+- **What is hidden in the file is left out**: where a photo was taken, the camera, the prompt of a generated image.
+- **It follows its card** when it is renamed, moved, deleted or restored. If you move the file of a card by hand, move the one of its image too: the checks tell you about an image without a card.
+- It is in the backups and in the copies of the world. **History** does not keep the earlier images of a card.
+- It is in no export, in no image of a bot, and never sent to an AI. **Publish…** and the [source of a world](library.md#the-source-of-a-world) send it to git.
 
 ### The list of what is inside
 

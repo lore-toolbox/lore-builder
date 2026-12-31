@@ -37,7 +37,8 @@ const settingsOf = (text: string): Meta => {
   try { const read = parse(text, { maxAliasCount: 10 }); return read && typeof read === "object" && !Array.isArray(read) ? read as Meta : {}; }
   catch { return {}; }
 };
-const idIn = (text: string) => { const id = settingsOf(text).share_id; return typeof id === "string" && /^[\w-]{8,64}$/.test(id) ? id : ""; };
+/** The id of a world in its settings. */
+export const idIn = (text: string) => { const id = settingsOf(text).share_id; return typeof id === "string" && /^[\w-]{8,64}$/.test(id) ? id : ""; };
 
 /** The id of a world, empty until it is shared for the first time. */
 export function shareId(universe: Universe): string {
@@ -60,6 +61,9 @@ function giveShareId(universe: Universe, given: NewShareId = { id: randomUUID(),
   if (given.write) writeAtomic(universe.settings, settings);
   return { id, settings };
 }
+
+/** The settings of a world as they are once it has this id. Changes nothing. */
+export const settingsWith = (universe: Universe, id: string) => giveShareId(universe, { id, write: false }).settings;
 
 /** Gives its id to a world that has none yet. */
 export const keepShareId = (universe: Universe, id: string) => { giveShareId(universe, { id, write: true }); };

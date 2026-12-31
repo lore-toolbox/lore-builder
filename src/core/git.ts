@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { LoreError } from "./card.js";
 
-/** Long enough to answer a window that asks to sign in. */
+/** Without a word from git. Long enough to answer a window that asks to sign in. */
 const TIMEOUT = 180_000;
 
 export class GitError extends LoreError {
@@ -16,9 +16,12 @@ const isPrivateEmail = (error: string) => /GH007|email privacy/i.test(error);
 export interface GitOptions { cwd?: string; input?: string | Uint8Array; env?: Record<string, string>; signal?: AbortSignal; /** Exit codes that are an answer, not an error. */ accept?: (code: number) => boolean }
 export interface GitResult { code: number; out: Buffer }
 
+/** What git says while it works. */
+const PROGRESS = /^(remote: )?(Enumerating|Counting|Compressing|Receiving|Resolving|Writing|Updating|Unpacking) [\w ]+: |^(remote: )?Total \d+|^Delta compression/;
+
 /** What went wrong, for someone who does not know the messages of git. */
 function explain(error: string): string {
-  const said = error.split("\n").map((l) => l.trim()).filter((l) => l && !/^(hint|warning):/i.test(l)).slice(-4).join("\n") || "no message";
+  const said = error.split(/[\r\n]/).map((l) => l.trim()).filter((l) => l && !/^(hint|warning):/i.test(l) && !PROGRESS.test(l)).slice(-4).join("\n") || "no message";
   if (isPrivateEmail(error)) return "GitHub refused the changes, and nothing was sent: they are signed with an email that you chose to keep private there. Sign with the address that GitHub gives you instead, then publish again.";
   const help = /could not read (Username|Password)|Authentication failed|Permission denied|access denied|\b40[13]\b|Host key verification failed/i.test(error)
     ? "Git could not sign in to this repo, or your account cannot change it. In a terminal, try git ls-remote with this address: once it works there, it works here."
@@ -44,6 +47,8 @@ export function git(args: string[], { cwd, input, env, signal, accept = (c) => c
     };
     let isLate = false;
     const timer = setTimeout(() => { isLate = true; stop(); }, TIMEOUT);
+    // With --progress, git tells that it still works: many photos can take longer than that.
+    child.stderr.on("data", () => timer.refresh());
     signal?.addEventListener("abort", stop, { once: true });
     child.stdout.on("data", (d) => out.push(d));
     child.stderr.on("data", (d) => errors.push(d));

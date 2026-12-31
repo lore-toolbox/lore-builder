@@ -49,7 +49,7 @@ const HOW = `Each bot is one PNG, which holds the character and its cards. Take 
 const wholeBot = (bot: ShownBot, level: string) => [`${level} ${plainMarkdown(bot.image.name)}`, `![${plainMarkdown(bot.image.name)}](${addressOf(bot.path)})`, getLine(bot), aboutText(bot.image)].filter(Boolean);
 
 /** The README of a world without a page: its bots. */
-export const worldReadme = (name: string, bots: ShownBot[]) => sealed([`# ${plainMarkdown(name) || "Bots without a world"}`, HOW, ...bots.flatMap((b) => wholeBot(b, "##"))].join("\n\n"), "library");
+export const worldReadme = (name: string, bots: ShownBot[]) => sealed([`# ${plainMarkdown(name) || "Bots without a world"}`, bots.length ? HOW : `The whole world is in the folder **source**, to open it in [Lore Builder](${TOOL}).`, ...bots.flatMap((b) => wholeBot(b, "##"))].join("\n\n"), "library");
 
 /** The places for the bots in the page of version 0.7.0, which had none: under the name of each one. */
 function withPlaces(text: string, bots: ShownBot[]): string {

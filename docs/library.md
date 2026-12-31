@@ -118,6 +118,7 @@ Saltmere/
   bots/         Odile Marsh.png, Bram Tillery.png
   images/       the pictures of its page
   page.json     only if the world has a page
+  source/       the whole world, only if you publish its source
 ```
 
 - **The files in `bots` are the ones to download.** Each one holds the character and its cards. The pictures in `images` are only there for the page: the name of a portrait starts with `portrait-`.
@@ -133,6 +134,25 @@ The `README.md` at the root of the repo shows all the images as a gallery. A cli
 They follow each time you publish or take off an image. So do `library.json`, the list of the images, and the small pictures in `thumbnails`: with them, people can look at your library without downloading all of it. If you write or change a `README.md` yourself, Lore Builder leaves it as it is: remove it from the repo to have the automatic one back.
 
 On your computer, the library stays a simple folder of images.
+
+### The source of a world
+
+The PNG of a bot is there to play. It does not have everything: the images of the cards, the page, the other bots and the private notes stay out. The **source** is the whole world, with all its files, to open it again in Lore Builder: a copy for you, or a start for someone who wants to build on it.
+
+Under the name of the world, in **My library…**, click **+ Publish** next to **Its source**. You first see how many files go out, and who can read them.
+
+![My library: under the name of the world, its source, and whether it is on git](images/library-source.png)
+
+- **It is up to you, world by world.** Nothing sends it if you do not ask. Once it is on git, a tick in the window of each bot and of the page sends it along.
+- **Drafts and private notes** only go to a private repo, unless you tick them.
+- **↑ Update** says that the world changed since. **Compare…** says that the source on git is not the one that this computer sent last, for example because your other computer sent it. Nothing is replaced before you say so.
+- **To get the world back**, for example on a new computer, set the same repo in **Settings…**, **Git**, open **My library…**, and click **↓ Import**. It works with a private repo too. You get the world in a new folder.
+- **It only goes one way.** What someone changes on git does not come back by itself. To work on two computers, [Publish…](share.md#publish-with-git) puts both sides together.
+- The small trash can takes it off git. Your world, its bots and its page stay.
+
+In the repo, it is the folder `source`, next to `bots`.
+
+> **In a public library, anyone can read the whole source**, secrets included, and it stays in the history of the repo. To share your bots only, leave it out, and keep your files in a private repo with [Publish…](share.md#publish-with-git).
 
 ### Move a repo of an earlier version
 
@@ -162,6 +182,8 @@ The list at the top goes from one library to another.
 - **A downloaded image says where it comes from**, for example *From Sea tales*.
 - **When its author publishes a new version**, it shows **↑ New version**. Nothing changes until you click. Your former image then goes to the trash can, and your worlds stay as they are.
 - **It stays apart from your own bots**, under **From others**, and has no button to publish it: its author already did.
+
+If its author published [the source of a world](#the-source-of-a-world), **The whole world**, under its name, has a button **↓ Import**: you get your own copy of the world, with all its files, to change as you like.
 
 To look at a library once, without adding it, choose **Get a world from a link** in the **Library** menu.
 

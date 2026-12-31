@@ -21,12 +21,14 @@ import { SETTINGS } from "./core/bot-fields.js";
 import { botForJanitor, filesForJanitor } from "./core/janitor-bot.js";
 import { janitorScript, scriptNeeds } from "./core/janitor-script.js";
 import { buildSillyTavern, exportBot } from "./core/sillytavern.js";
-import { downloadWorld } from "./core/download.js";
+import { downloadWorld, NotPublicError } from "./core/download.js";
 import { GitError } from "./core/git.js";
 import { DemoSource } from "./core/demo.js";
 import { LibraryList, OFFICIAL, RemoteLibraries } from "./core/libraries.js";
 import { Library } from "./core/library.js";
 import { LibraryFolder, type Origin } from "./core/library-folder.js";
+import { SOURCE } from "./core/library-source.js";
+import { checkRepo, samePlace } from "./core/repo-address.js";
 import { type LibraryFile, Publisher } from "./core/publish.js";
 import { cardFromBot } from "./core/bot-cards.js";
 import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "./core/world-info.js";
@@ -263,7 +265,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   /** What is at an address: the list of a library if it has one, or else the whole repo. */
   const lookAt = async (link: unknown, isWhole = false): Promise<Got> => {
     const listed = isWhole ? undefined : await remote.view(link);
-    if (listed) return { worlds: [], library: listed };
+    if (listed) return { worlds: (listed.pages ?? []).flatMap(({ name, source }) => (source !== undefined ? [{ name, folder: source }] : [])), library: listed };
     const got = await downloadWorld(link, { base: remote.sites.archives });
     return "root" in got ? fresh(got.root) : { worlds: got.worlds, ...(got.images && { library: library.open(got.images) }) };
   };
@@ -290,6 +292,20 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       return {};
     },
     "/api/library/page/take-off": async ({ folder: of, id }) => { await publisher.removePage(config.library_repo, String(of), String(id)); return {}; },
+    "/api/library/source/plan": ({ root, options }, signal) => { const universe = worldOf(encodeURIComponent(String(root))); return publisher.sourcePlan(config.library_repo, { id: idOf(universe, true), universe }, options ?? {}, signal); },
+    "/api/library/source/publish": async ({ root, options, id }) => {
+      const universe = worldOf(encodeURIComponent(String(root))), world = { id: idOf(universe, true), universe };
+      keepShareId(universe, world.id);
+      await publisher.publishSource(config.library_repo, world, options ?? {}, String(id));
+      return {};
+    },
+    "/api/library/source/take-off": async ({ folder: of, id }) => { await publisher.removeSource(config.library_repo, String(of), String(id)); return {}; },
+    "/api/library/source/get": async ({ folder: of }): Promise<Got> => arrived(await publisher.getWorld(config.library_repo, defaultFolder(), `${of}/${SOURCE}`)),
+    /** A repo that is not public, or not on GitHub. */
+    "/api/world/get": async ({ link, folder: of }): Promise<Got> => {
+      const address = checkRepo(link), known = [config.git_repo, config.library_repo].find((r) => r && samePlace(r) === samePlace(address)); // it has the sign-in that works
+      return arrived(await publisher.getWorld(known || address, defaultFolder(), typeof of === "string" ? of : undefined, config.git_repo));
+    },
     "/api/library/arrange": async ({ id }) => { await publisher.arrangeLibrary(config.library_repo, String(id)); return {}; },
     "/api/library/refresh": async () => { await publisher.refreshLibrary(config.library_repo); return {}; },
     "/api/library/take-off": async ({ path, id }) => { await publisher.removeImage(config.library_repo, String(path), String(id)); return {}; },
@@ -314,7 +330,9 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   };
   let gitDates: Record<string, number> = {};
   /** A new world has nothing to do with the one that was in its folder before. */
-  const fresh = (root: string) => { publisher.forget(root); folder.forget(root); learnt.forget(root); return { root }; };
+  const fresh = (root: string) => { publisher.forget(root); return arrived({ root }); };
+  /** It comes from a repo, and the publisher knows from which one. */
+  const arrived = (got: Got): Got => { if ("root" in got) { folder.forget(got.root); learnt.forget(got.root); } return got; };
   const shareAs = (u: Universe, write = true): NewShareId | undefined => (shareId(u) ? undefined : { id: folder.shareIdFor(u.root), write });
   /** The library follows a bot that is saved. The bot itself is saved in any case, so an error is only told. */
   const keepInLibrary = (u: Universe, bot: string, isFirst = false): BotSaved["library"] => {
@@ -641,7 +659,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     handle(req, res).catch((e: Error) => {
       const status = e instanceof ConflictError ? 409 : e instanceof NoWorldError ? 404 : e instanceof LoreError ? 400 : 500;
       if (status === 500) console.error(e);
-      if (!res.headersSent) send(res, status, { error: e.message, ...(e instanceof GitError && e.reason && { reason: e.reason }) });
+      if (!res.headersSent) send(res, status, { error: e.message, ...(e instanceof GitError && e.reason && { reason: e.reason }), ...(e instanceof NotPublicError && { reason: "git" }) });
     });
   });
   server.on("close", () => clearInterval(timer));

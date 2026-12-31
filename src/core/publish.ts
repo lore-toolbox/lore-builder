@@ -4,7 +4,7 @@
  * A repo can hold several worlds, one per folder, or only one, at its root.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { backUp } from "./backup.js";
 import { compare, LoreError, parseCard, sameValue } from "./card.js";
@@ -14,6 +14,7 @@ import { git, type GitOptions } from "./git.js";
 import { contentId, describe, type Identified, type Images, imagesIn, type LibraryImage, matchImages, MAX_IMAGE } from "./library.js";
 import { dateText, formatIndex, INDEX, type IndexEntry, isThumbnail, readIndex, thumbnailPath } from "./library-index.js";
 import { isShelf, type Move, nameHere, ownFolder, PICTURES, type RepoFiles, Shelves, titleOf, worldIn } from "./library-layout.js";
+import { filesIn, foldersWithSource, idOfSource, sizeOfSource, SOURCE, type SourceFiles, type SourceInRepo } from "./library-source.js";
 import { formatPageList, type ListedPage, PAGE_LIST, type PageInRepo, plain, readPageList } from "./library-pages.js";
 import { folderName, shortName } from "./names.js";
 import { libraryPageOf, missingOnPage, README_PICTURES, readmeOf } from "./page.js";
@@ -21,7 +22,9 @@ import { galleryReadme, isOurReadme, pageWithBots, README, sealed, type ShownBot
 import { checkRepo, webAddress } from "./repo-address.js";
 import { settingsFolder } from "./settings-folder.js";
 import { thumbnailOf } from "./thumbnail.js";
+import { idIn, settingsWith } from "./shared-world.js";
 import { type Universe, writeAtomic } from "./universe.js";
+import { nameIn, writeWorld } from "./worlds.js";
 import { isBotFile, isDraftFile, isDraftImage, isDraftNotes, isNotesFile, isWorldFile, onDisk, worldFiles } from "./world-files.js";
 
 export type Visibility = "public" | "private" | "unknown";
@@ -34,7 +37,9 @@ interface Published {
   commit: string;
   bots: boolean; drafts: boolean; /** Missing: before version 0.7. */ notes?: boolean; visibility: Visibility;
 }
-interface Known { /** Its own repo, instead of the one of the settings. */ repo?: string; published?: Record<string, Published>; }
+/** What this computer last sent to a library, or got from it, as the source of a world. */
+interface SentSource { id: string; drafts: boolean; notes: boolean; visibility: Visibility }
+interface Known { /** Its own repo, instead of the one of the settings. */ repo?: string; published?: Record<string, Published>; /** By repo of a library. */ sources?: Record<string, SentSource> }
 
 /** What the page chooses. Without a choice, the last one, or a careful one. */
 export interface PublishOptions { folder?: string; bots?: boolean; drafts?: boolean; notes?: boolean; /** For the files that changed on both sides: take those of this computer. */ keepMine?: boolean }
@@ -99,6 +104,8 @@ export interface LibraryState {
   moves: Move[]; /** Identifies these moves. */ movesId: string;
   /** The pages of worlds. `root` is missing if the world is not on this computer. */
   pages: { folder: string; name: string; /** The id of its list. */ id: string; root?: string; isSame?: boolean; /** Why it cannot be made now. */ problem?: string }[];
+  /** The sources of worlds. `other`: it is not the one that this computer sent or got last. */
+  sources: { folder: string; name: string; id: string; files: number; size: number; root?: string; state?: "same" | "behind" | "other"; problem?: string }[];
 }
 
 /** A world with the id that its images have. */
@@ -115,6 +122,24 @@ export interface PagePlan {
   readme: "ours" | "theirs"; gallery: LibraryPlan["gallery"];
   /** How many images of the repo hold this world, with its cards. */
   images: number;
+  id: string;
+}
+
+export interface SourceOptions { drafts?: boolean; notes?: boolean }
+/** What sending the source of a world to the repo of the library does. */
+export interface SourcePlan {
+  repo: string; web?: string; visibility: Visibility; signer?: Signer;
+  /** The folder of the world. */
+  folder: string; was?: string; kind: "added" | "changed" | "same";
+  /** By path in the source. */
+  changes: Change[];
+  /** All that is there afterwards. */
+  files: number; size: number;
+  drafts: boolean; notes: boolean; draftCount: number; notesCount: number; toDrafts: string[];
+  /** What is there is not what this computer sent or got last: another one may have sent it, and it would be replaced. */
+  isOther: boolean;
+  /** Whether it goes to the same kind of repo as the last time, so that nothing has to be chosen again. */
+  isUsual: boolean;
   id: string;
 }
 
@@ -136,6 +161,8 @@ export class LayoutError extends LoreError {}
 
 const isText = (path: string) => /\.(md|yaml)$/.test(path);
 const isReadmeFile = (path: string) => path === README || path.startsWith(README_PICTURES);
+
+const idsOf = (files: SourceFiles): Tree => new Map([...files].map(([path, { id }]) => [path, id]));
 
 function changes(from: Tree, to: Tree): Change[] {
   return [...new Set([...from.keys(), ...to.keys()])].sort(compare).flatMap((path): Change[] => {
@@ -223,7 +250,7 @@ export class Publisher {
         const message = String(note ?? "").trim() || `Update ${universe.name}`;
         // No branch keeps it before the repo has it: after a refusal, the next one is made anew from `tip`.
         commit = (await copy.git(["commit-tree", tree, ...(tip ? ["-p", tip] : []), "-F", "-"], { input: message + "\n" })).toString().trim();
-        await copy.git(["push", "--quiet", copy.repo, `${commit}:refs/heads/${branch}`]);
+        await copy.git(["push", "--progress", copy.repo, `${commit}:refs/heads/${branch}`]);
       }
       let backup: string | undefined;
       if (incoming.length) {
@@ -258,13 +285,25 @@ export class Publisher {
         }
         pages.push(here.find((p) => p.isSame) ?? here[0] ?? known);
       }
+      const sources: LibraryState["sources"] = [];
+      for (const { folder, world, name, id, files: inside } of await this.sourcesIn(copy, files)) {
+        const known = { folder, name, id, files: inside.size, size: sizeOfSource(inside) }, here: LibraryState["sources"] = [];
+        for (const { universe } of worlds.filter((w) => w.id === world)) {
+          try {
+            const mine = idOfSource((await this.sourceHere(copy, { id: world, universe }, this.sourceChoice(copy, universe, visibility), false)).files);
+            here.push({ ...known, root: universe.root, state: mine === id ? "same" : this.sentSource(copy, universe)?.id === id ? "behind" : "other" });
+          } catch (e) { if (!(e instanceof LoreError)) throw e; here.push({ ...known, root: universe.root, problem: e.message }); }
+        }
+        // As for the pages, a world can have a copy.
+        sources.push(here.find((s) => s.state === "same") ?? here.find((s) => s.state === "behind") ?? here[0] ?? known);
+      }
       const matched = new Set([...matches.values()].map((m) => m.path)), idOf = new Map(local.map((l) => [l.path, l.id])), others: Images = [], ids: Record<string, string> = {};
       for (const { path, id } of remote) if (!matched.has(path)) { others.push([path, await copy.blob(id)]); ids[path] = id; }
       return {
         others: imagesIn(others), ids, dates,
         state: {
           repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }),
-          isBehind: !moves.length && differences(files, after).length > 0, pages, moves, movesId: movesId(tip, moves),
+          isBehind: !moves.length && differences(files, after).length > 0, pages, sources, moves, movesId: movesId(tip, moves),
           images: Object.fromEntries([...matches].map(([file, { path, id }]) => [file, { path, id, isSame: idOf.get(file) === id }])),
         },
       };
@@ -331,6 +370,113 @@ export class Publisher {
     });
   }
 
+  /** What sending the source of a world would do now. Changes nothing in the repo, nor in the world. */
+  sourcePlan(library: string, world: IdentifiedWorld, options: SourceOptions = {}, signal?: AbortSignal): Promise<SourcePlan> {
+    return this.open(library, async (copy) => (await this.prepareSource(copy, world, options, signal)).plan);
+  }
+
+  /** Sends the source as a plan said. Refuses if something changed since. */
+  publishSource(library: string, world: IdentifiedWorld, options: SourceOptions, id: string): Promise<void> {
+    return this.open(library, async (copy) => {
+      const { plan, files, sent, tip, branch } = await this.prepareSource(copy, world, options);
+      if (plan.id !== id) throw new LoreError("The world or the repo changed in the meantime. Look at what goes out again, then publish.");
+      if (files.length) await copy.send(tip, branch, files, `${plan.kind === "added" ? "Add" : "Update"} the source of ${world.universe.name}`, plan.signer);
+      this.noteSource(copy, world.universe.root, { id: sent, drafts: plan.drafts, notes: plan.notes, visibility: plan.visibility });
+    });
+  }
+
+  /** Takes a source off the repo, if it is still the one that was shown. What someone added next to its files stays. */
+  removeSource(library: string, folder: string, id: string): Promise<void> {
+    return this.open(library, async (copy) => {
+      const [{ tip, branch }, signer] = await Promise.all([copy.fetch(), signerOf(copy)]), files = await copy.files(tip), source = (await this.sourcesIn(copy, files)).find((s) => s.folder === folder);
+      if (!source) return; // already done, maybe from another computer
+      if (source.id !== id) throw new LoreError("This source changed on git in the meantime. Open the library again to see it.");
+      const { files: after, images } = await this.inOrder(copy, files);
+      for (const path of source.files.keys()) after.delete(`${folder}/${SOURCE}/${path}`);
+      await this.addAround(copy, after, await this.identify(copy, after), tip, images);
+      await copy.send(tip, branch, differences(files, after), `Remove the source of ${source.name}`, signer);
+    });
+  }
+
+  /**
+   * Gets a world with all its files from a repo, with the sign-in of git: the repo can be private.
+   * Without `folder`, gives the list if there are several. Publishing it again from here then goes on from what is there.
+   */
+  getWorld(address: string, into: string, folder?: string, defaultRepo = ""): Promise<{ root: string } | { worlds: { folder: string; name: string }[] }> {
+    return this.open(address, async (copy) => {
+      const [{ tip }, visibility] = await Promise.all([copy.fetch(), copy.look(copy.repo)]), files = await copy.files(tip), worlds: { folder: string; name: string }[] = [];
+      for (const [path, { id, size }] of files) {
+        const at = path === "world.yaml" ? "" : path.endsWith("/world.yaml") ? path.slice(0, -"/world.yaml".length) : undefined;
+        if (at === undefined || (folder !== undefined && at !== folder) || size > MAX_README) continue;
+        worlds.push({ folder: at, name: nameIn((await copy.blob(id)).toString("utf8"), at.replace(new RegExp(`/${SOURCE}$`), "").split("/").at(-1) || "World") });
+      }
+      if (!worlds.length) throw new LoreError(folder === undefined ? "There is no whole world in this repo. A world has a file world.yaml and a folder world, as Lore Builder publishes them." : "This world is no longer in the repo.");
+      if (worlds.length > 1) return { worlds: worlds.sort((a, b) => a.name.localeCompare(b.name)) };
+      const { folder: at, name } = worlds[0]!, inside = filesIn(files, at), contents: [string, Buffer][] = [];
+      for (const [path, { id }] of inside) contents.push([path, await copy.blob(id)]);
+      const root = writeWorld(name, contents, into), has = (of: (path: string) => boolean) => [...inside.keys()].some(of), isPrivate = visibility === "private";
+      const drafts = isPrivate || has(isDraftFile), notes = isPrivate || has(isNotesFile), isSource = foldersWithSource(files).some((f) => `${f}/${SOURCE}` === at);
+      this.forget(root); // of a former world in this folder
+      if (isSource) this.noteSource(copy, root, { id: idOfSource(inside), drafts, notes, visibility });
+      else if (!at || copy.repo === defaultRepo) this.change(root, () => ({ ...(copy.repo !== defaultRepo && { repo: copy.repo }), published: { [copy.repo]: { folder: at, commit: tip, bots: true, drafts, notes, visibility } } }));
+      return { root };
+    });
+  }
+
+  private noteSource(copy: Copy, root: string, sent: SentSource) { this.change(root, (known) => ({ ...known, sources: { ...known.sources, [copy.repo]: sent } })); }
+  private sentSource(copy: Copy, { root }: Universe): SentSource | undefined { return this.read()[root]?.sources?.[copy.repo]; }
+  /** What was chosen for a private repo does not hold once it is public. */
+  private sourceChoice(copy: Copy, universe: Universe, visibility: Visibility, { drafts, notes }: SourceOptions = {}) {
+    const sent = this.sentSource(copy, universe), last = sent?.visibility === visibility ? sent : undefined, isPrivate = visibility === "private";
+    return { drafts: drafts ?? last?.drafts ?? isPrivate, notes: notes ?? last?.notes ?? isPrivate };
+  }
+
+  /** The source of a world as it is on this computer. */
+  private async sourceHere(copy: Copy, { id, universe }: IdentifiedWorld, { drafts, notes }: Required<SourceOptions>, keep = true) {
+    const cards = universe.loadAll(), all = worldFiles(universe); // refuses unreadable cards
+    const ids = await copy.hashes(universe, all.filter((p) => p !== "world.yaml" && (drafts || !(isDraftFile(p) || isDraftNotes(p) || isDraftImage(p))) && (notes || !isNotesFile(p))), keep);
+    const files: SourceFiles = new Map([...ids].map(([path, content]) => [path, { id: content, size: statSync(onDisk(universe, path)).size }]));
+    const settings = Buffer.from(settingsWith(universe, id));
+    files.set("world.yaml", { id: keep ? await copy.store(settings) : contentId(settings), size: settings.length });
+    return { files, all, cards };
+  }
+
+  private async prepareSource(copy: Copy, world: IdentifiedWorld, options: SourceOptions, signal?: AbortSignal) {
+    const [{ branch, tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]), { universe } = world;
+    const there = await copy.files(tip), { files: after, images } = await this.inOrder(copy, there), former = (await this.sourcesIn(copy, after)).find((s) => s.world === world.id);
+    const { drafts, notes } = this.sourceChoice(copy, universe, visibility, options), { files: mine, all, cards } = await this.sourceHere(copy, world, { drafts, notes });
+    const { folder, was } = new Shelves(after, await this.identify(copy, after), await this.anchorsIn(copy, after)).settle(world.id, universe.name), inside = `${folder}/${SOURCE}`;
+    // It can be there without its world being known, if someone put it there.
+    const theirs = filesIn(after, inside), sent = idOfSource(mine), last = this.sentSource(copy, universe), changed = changes(idsOf(theirs), idsOf(mine));
+    for (const path of theirs.keys()) after.delete(`${inside}/${path}`);
+    const names = new Set([...after.keys()].map(plain)), taken = [...mine.keys()].find((p) => names.has(plain(`${inside}/${p}`)));
+    if (taken !== undefined) throw new LoreError(`Someone put another file at ${inside}/${taken} in the repo. Move it first.`);
+    for (const [path, file] of mine) after.set(`${inside}/${path}`, file);
+    await this.addAround(copy, after, await this.identify(copy, after), tip, images);
+    const web = webAddress(copy.repo)?.replace(/\.git$/, "");
+    const plan: Omit<SourcePlan, "id"> = {
+      repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }), folder, ...(was !== undefined && { was }), kind: !theirs.size ? "added" : changed.length ? "changed" : "same",
+      changes: changed, files: mine.size, size: sizeOfSource(mine), drafts, notes, draftCount: all.filter(isDraftFile).length, notesCount: all.filter(isNotesFile).length,
+      toDrafts: drafts ? [] : cards.filter((c) => !c.isDraft && linksOf(c.meta).some((l) => topOf(l.to) === DRAFTS)).map((c) => c.name),
+      isOther: changed.length > 0 && theirs.size > 0 && last?.id !== (former?.id ?? idOfSource(theirs)), isUsual: last?.visibility === visibility,
+    };
+    return { plan: { ...plan, id: createHash("sha256").update(JSON.stringify([plan, tip, sent])).digest("hex").slice(0, 16) }, files: differences(there, after), sent, tip, branch };
+  }
+
+  /** The sources of worlds in a repo. */
+  private async sourcesIn(copy: Copy, files: RepoFiles): Promise<SourceInRepo[]> {
+    const found: SourceInRepo[] = [];
+    for (const folder of foldersWithSource(files)) {
+      const inside = filesIn(files, `${folder}/${SOURCE}`), { id, size } = inside.get("world.yaml")!;
+      if (size > MAX_README) continue;
+      const settings = (await copy.blob(id)).toString("utf8"), world = idIn(settings);
+      if (world) found.push({ folder, world, name: nameIn(settings, folder), files: inside, id: idOfSource(inside) });
+    }
+    return found;
+  }
+  /** The folders that a world has even without any bot. */
+  private async anchorsIn(copy: Copy, files: RepoFiles): Promise<{ folder: string; world: string }[]> { return [...await this.pagesIn(copy, files), ...await this.sourcesIn(copy, files)]; }
+
   /** The pages of worlds in a repo. */
   private async pagesIn(copy: Copy, files: RepoFiles): Promise<PageInRepo[]> {
     const found: PageInRepo[] = [];
@@ -380,7 +526,7 @@ export class Publisher {
       await this.writePageList(copy, files, page.folder, { ...page, files: listed });
     }
     for (const { path } of images) { const own = ownFolder(path); if (own !== undefined && await this.isOurs(copy, files, `${own}/${README}`, "library")) ours.add(`${own}/${README}`); }
-    moves.push(...new Shelves(files, images, await this.pagesIn(copy, files)).arrange((path) => ours.has(path)));
+    moves.push(...new Shelves(files, images, await this.anchorsIn(copy, files)).arrange((path) => ours.has(path)));
     return { files, moves };
   }
 
@@ -410,7 +556,7 @@ export class Publisher {
   /** The repo with the page of a world as it is now. What someone added in its folder stays, and follows it. */
   private async placePage(copy: Copy, there: RepoFiles, { id: world, universe }: IdentifiedWorld) {
     const after: RepoFiles = new Map(there), pages = await this.pagesIn(copy, after), page = pages.find((p) => p.world === world);
-    const { folder, was } = new Shelves(after, await this.identify(copy, after), pages).settle(world, universe.name), start = `${folder}/`, listed: Record<string, string> = {};
+    const { folder, was } = new Shelves(after, await this.identify(copy, after), await this.anchorsIn(copy, after)).settle(world, universe.name), start = `${folder}/`, listed: Record<string, string> = {};
     if (page) this.dropOurs(after, { folder, files: page.files });
     const taken = new Map([...after].filter(([p]) => p.startsWith(start)).map(([p, { id }]) => [plain(p.slice(start.length)), id])), files = libraryPageOf(universe, (name) => taken.get(plain(name)));
     const isTheirs = after.has(start + README) && !await this.isOurs(copy, after, start + README, "page") && !await this.isOurs(copy, after, start + README, "library");
@@ -468,7 +614,7 @@ export class Publisher {
   private readonly notSmall = new Set<string>();
   /** Brings what is made from the images up to date with them. `before` are the images of `tip`, the state of the repo until now. */
   private async addAround(copy: Copy, files: RepoFiles, images: Found[], tip: string, before: Found[]): Promise<LibraryPlan["gallery"]> {
-    const there = files.get(INDEX), small = new Map<string, string>(), shelves = this.shelvesIn(files, images, await this.pagesIn(copy, files));
+    const there = files.get(INDEX), small = new Map<string, string>(), shelves = await this.shelvesIn(copy, files, images);
     // A file that has this name for another reason stays, and people then get the whole repo.
     const listed = there && there.size < MAX_INDEX ? readIndex((await copy.blob(there.id)).toString("utf8")) : undefined;
     if (!there || listed) {
@@ -495,7 +641,7 @@ export class Publisher {
         entries.push({ ...image, ...datesOf(found), path, id, key, size: files.get(path)!.size, ...(files.has(thumbnail) && { thumbnail }) });
       }
       for (const path of [...files.keys()]) if (isThumbnail(path) && !wanted.has(path)) files.delete(path);
-      if (entries.length || shelves.length) { const content = Buffer.from(formatIndex(entries, shelves.flatMap(({ world, name, folder }): ListedPage[] => (world ? [{ world, name, path: folder }] : [])))); files.set(INDEX, { id: await copy.store(content), size: content.length }); }
+      if (entries.length || shelves.length) { const content = Buffer.from(formatIndex(entries, shelves.flatMap(({ world, name, folder, hasSource }): ListedPage[] => (world ? [{ world, name, path: folder, ...(hasSource && { source: true }) }] : [])))); files.set(INDEX, { id: await copy.store(content), size: content.length }); }
       else files.delete(INDEX);
     }
     await this.addReadmes(copy, files, images);
@@ -509,19 +655,20 @@ export class Publisher {
   }
 
   /** The folders of the worlds, with the name of each one. */
-  private shelvesIn(files: RepoFiles, images: Found[], pages: PageInRepo[]) {
-    return new Shelves(files, images, pages).list().map((shelf) => {
+  private async shelvesIn(copy: Copy, files: RepoFiles, images: Found[]) {
+    const pages = await this.pagesIn(copy, files), sources = await this.sourcesIn(copy, files);
+    return new Shelves(files, images, [...pages, ...sources]).list().map((shelf) => {
       const worlds = shelf.bots.map((b) => b.image.world), folder = shelf.folder.slice(shelf.folder.lastIndexOf("/") + 1).replace(/ \d+$/, "");
       // While a world gets another name, some of its bots still have the former one.
-      const name = pages.find((p) => p.folder === shelf.folder)?.name ?? worlds.find((w) => shortName(w) === folder) ?? worlds[0] ?? "";
-      return { ...shelf, name };
+      const name = pages.find((p) => p.folder === shelf.folder)?.name ?? worlds.find((w) => shortName(w) === folder) ?? worlds[0] ?? sources.find((s) => s.folder === shelf.folder)?.name ?? "";
+      return { ...shelf, name, hasSource: sources.some((s) => s.folder === shelf.folder && s.world === shelf.world) };
     });
   }
 
   /** Brings the README of each world up to date with its bots, or only of the one in a folder. Those that someone wrote stay as they are. */
   private async addReadmes(copy: Copy, files: RepoFiles, images: Found[], only?: string) {
     const pages = await this.pagesIn(copy, files), wanted = new Map<string, string>();
-    for (const { name, folder, bots } of this.shelvesIn(files, images, pages)) {
+    for (const { name, folder, bots } of await this.shelvesIn(copy, files, images)) {
       if (only !== undefined && folder !== only) continue;
       const path = `${folder}/${README}`, there = files.get(path), hasPage = pages.some((p) => p.folder === folder);
       const shown = bots.map(({ key, path: at, image }): ShownBot => ({ image, path: at.slice(folder.length + 1), ...(worldIn(key) !== undefined && { file: key.slice(key.indexOf("/") + 1) }) })).sort((a, b) => compare(a.path, b.path));
@@ -544,7 +691,7 @@ export class Publisher {
     const there = await copy.files(tip), { files: after, images } = await this.inOrder(copy, there), was = matchImages(local, images).get(name)?.path, found = describe(name, image);
     if (!found) throw new LoreError("There is no character inside this image.");
     // The image of another world or bot is never replaced, even with the same name.
-    const blob = await copy.store(image), { path, folderWas } = new Shelves(after, images, await this.pagesIn(copy, after)).put(name, found, { id: blob, size: image.length }, was);
+    const blob = await copy.store(image), { path, folderWas } = new Shelves(after, images, await this.anchorsIn(copy, after)).put(name, found, { id: blob, size: image.length }, was);
     const gallery = await this.addAround(copy, after, await this.identify(copy, after), tip, images);
     const web = webAddress(copy.repo)?.replace(/\.git$/, ""), isMoved = was !== undefined && was !== path;
     const plan: Omit<LibraryPlan, "id"> = {
@@ -607,7 +754,7 @@ class Copy {
       if ((await this.git(["ls-remote", "--heads", this.repo], options)).length) throw new LoreError("The main branch of this repo is missing. Choose its default branch in the settings of the repo.");
       return { branch, tip };
     }
-    await this.git(["fetch", "--quiet", "--no-tags", this.repo, `+refs/heads/${branch}:refs/heads/copy`], options);
+    await this.git(["fetch", "--progress", "--no-tags", this.repo, `+refs/heads/${branch}:refs/heads/copy`], options);
     return { branch, tip: (await this.git(["rev-parse", "refs/heads/copy"])).toString().trim() };
   }
 
@@ -651,11 +798,11 @@ class Copy {
     return { first, last };
   }
 
-  /** Copies files of the world, as they are, and gives the id of their content. */
-  async hashes(universe: Universe, paths: string[]): Promise<Tree> {
+  /** Gives the id of the content of files of the world. The copy of the repo gets them too, unless `keep` is false. */
+  async hashes(universe: Universe, paths: string[], keep = true): Promise<Tree> {
     const there = paths.filter((p) => existsSync(onDisk(universe, p)));
     if (!there.length) return new Map();
-    const ids = (await this.git(["hash-object", "-w", "--no-filters", "--stdin-paths"], { input: there.map((p) => onDisk(universe, p) + "\n").join("") })).toString().trim().split("\n");
+    const ids = (await this.git(["hash-object", ...(keep ? ["-w"] : []), "--no-filters", "--stdin-paths"], { input: there.map((p) => onDisk(universe, p) + "\n").join("") })).toString().trim().split("\n");
     return new Map(there.map((p, i) => [p, ids[i]!]));
   }
 
@@ -701,7 +848,7 @@ class Copy {
     if (!signer) throw new LoreError("Choose the name and email that sign the changes first.");
     const tree = await this.put(tip, files);
     const commit = (await this.git(["commit-tree", tree, ...(tip ? ["-p", tip] : []), "-F", "-"], { input: `${message}\n` })).toString().trim();
-    await this.git(["push", "--quiet", this.repo, `${commit}:refs/heads/${branch}`]);
+    await this.git(["push", "--progress", this.repo, `${commit}:refs/heads/${branch}`]);
   }
 }
 

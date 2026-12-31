@@ -260,6 +260,12 @@ export class RecentWorlds {
   }
 }
 
+/** The name in a world.yaml that nobody has checked yet. */
+export function nameIn(settings: string, otherwise: string): string {
+  try { const name = parse(settings, { maxAliasCount: 0 })?.name; return typeof name === "string" && name.trim() ? name.trim() : otherwise; }
+  catch { return otherwise; }
+}
+
 /** Writes the files of a world in a new folder, named after it. Any other file is left out. Returns the folder. */
 export function writeWorld(worldName: string, files: Iterable<readonly [path: string, content: Buffer | string]>, into: string, then = (_: Universe) => {}): string {
   const name = folderName(worldName).slice(0, 100).trim() || "World";

@@ -7,6 +7,7 @@ import { ARCHIVES, type Link, parseLink } from "./download.js";
 import { describe, type LibraryView, MAX_IMAGE } from "./library.js";
 import { byWorld, INDEX, type IndexEntry, readIndex, readListedPages } from "./library-index.js";
 import type { ListedPage } from "./library-pages.js";
+import { SOURCE } from "./library-source.js";
 import { settingsFolder } from "./settings-folder.js";
 import { isJpeg } from "./thumbnail.js";
 import { writeAtomic } from "./universe.js";
@@ -94,7 +95,7 @@ export class RemoteLibraries {
     this.open.delete(id);
     this.open.set(id, { from, entries: new Map(entries.map((e) => [e.path, e])) });
     for (const old of this.open.keys()) if (this.open.size > MAX_OPEN) this.open.delete(old);
-    return { id, hasList: true, ...(pages?.length && { pages: pages.map(({ world, path }) => ({ world, web: `https://github.com/${from.owner}/${from.repo}/tree/${[from.ref, ...path.split("/")].map(encodeURIComponent).join("/")}` })) }), images: entries.map(({ id: content, thumbnail, ...image }) => ({ ...image, content, ...(thumbnail && { hasSmall: true }) })) };
+    return { id, hasList: true, ...(pages?.length && { pages: pages.map(({ world, name, path, source }) => ({ world, name, ...(source && { source: `${path}/${SOURCE}` }), web: `https://github.com/${from.owner}/${from.repo}/tree/${[from.ref, ...path.split("/")].map(encodeURIComponent).join("/")}` })) }), images: entries.map(({ id: content, thumbnail, ...image }) => ({ ...image, content, ...(thumbnail && { hasSmall: true }) })) };
   }
 
   private entry(id: string | null, path: string | null) {

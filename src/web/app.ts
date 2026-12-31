@@ -17,7 +17,7 @@ import type { BotSuggestion } from "../core/bot-ai.js";
 import type { BotAt, Origin, TrashedImage } from "../core/library-folder.js";
 import type { KnownLibrary } from "../core/libraries.js";
 import type { LibraryImage, LibraryView } from "../core/library.js";
-import type { Change, LibraryPlan, PagePlan, PublishOptions, PublishPlan, PublishResult, Signer } from "../core/publish.js";
+import type { Change, LibraryPlan, PagePlan, PublishOptions, PublishPlan, PublishResult, Signer, SourceOptions, SourcePlan } from "../core/publish.js";
 import { forReaders, headingsOf, pageBlocks, type PageItem, type PageSource, type Picture, resolve, toHtml, toMarkdown, TO_ADD } from "../core/page-format.js";
 import type { PageView } from "../core/page.js";
 import type { BotExport, SillyTavernResult } from "../core/sillytavern.js";
@@ -2467,12 +2467,17 @@ async function openWorld() {
 async function getWorld() {
   const link = h("input", { required: true, autofocus: true, spellcheck: false, placeholder: "https://github.com/name/repo" });
   await askUntilDone("Get a world from a link", "Get it", [
-    h("p", {}, "Paste the address of a world, or of a library of images, that someone published on GitHub. You get your own copy, and need no account."),
+    h("p", {}, "Paste the address of a world, or of a library of images, that someone published on GitHub. You get your own copy, and need no account. For a repo of yours that is private, git opens it with the sign-in of this computer."),
     field("Address of the repo", link),
     h("p", { className: "hint" }, "Your copy does not follow the changes of its author. To get them, get the world again: it goes to another folder."),
   ], async () => {
     toast("Getting it…");
-    const got = await api<Got>("world/download", { link: link.value });
+    let isGit = false;
+    const got = await api<Got>("world/download", { link: link.value }).catch((e) => {
+      if (!(e instanceof ApiError && e.reason === "git")) throw e;
+      isGit = true;
+      return api<Got>("world/get", { link: link.value });
+    });
     if ("root" in got) return openInPage(got.root);
     toast("");
     if (got.library) return showLibrary(got.library, got.worlds, link.value);
@@ -2480,12 +2485,14 @@ async function getWorld() {
     await ask("Which world?", "Cancel", h("p", {}, "This repo has several worlds:"),
       h("div", { className: "report" }, ...got.worlds.map((w) => h("button", { type: "button", className: "recent", onclick: () => { chosen = w.folder; dismiss(); } }, w.name, h("small", {}, w.folder || "at the top of the repo")))));
     if (chosen === undefined) return;
-    await getOne(link.value, chosen);
+    await getOne(link.value, chosen, isGit);
   });
 }
 
-async function getOne(link: string, folder: string) {
-  const got = await api<Got>("world/download", { link, folder });
+async function getOne(link: string, folder: string, isGit = false) {
+  toast("Getting the whole world…");
+  let got: Got;
+  try { got = await api<Got>(isGit ? "world/get" : "world/download", { link, folder }); } finally { toast(""); }
   if ("root" in got) openInPage(got.root);
 }
 
@@ -2511,7 +2518,7 @@ async function showLibrary({ id, images, hasList }: LibraryView, worlds: { folde
     filter();
     const dialog = $("dialog"), closed = ask(`Library: ${countOf(images.length, "image")}`, "Close",
       images.length > 8 && search, h("div", { className: "library" }, ...buttons.map((b) => b.element)), none,
-      worlds.length > 0 && h("p", {}, "It also has worlds in folders:"),
+      worlds.length > 0 && h("p", {}, "It also has whole worlds, with all their files. You get your own copy, to change as you like:"),
       worlds.length > 0 && h("div", { className: "report" }, ...worlds.map((w) => h("button", { type: "button", className: "recent", onclick: () => { folder = w.folder; dismiss(); } }, w.name, h("small", {}, w.folder || "at the top of the repo")))),
       h("div", { className: "row" }, h("button", { type: "button", onclick: () => { next = "keep"; dismiss(); } }, "Add it to my libraries…"),
         // Its list only says which images it has.
@@ -2813,15 +2820,30 @@ function pageLine(page: LibraryGit["pages"][number], web: string | undefined) {
     imageTool(trashIcon(), `Take the page of ${name} off git`, () => takePageOff(page), "bin"));
 }
 
+/** The source of a world in the repo of the library, or a button to send it. */
+function sourceLine(source: LibraryGit["sources"][number] | undefined, web: string | undefined, mine?: { root: string; name: string }) {
+  if (!source) return h("div", { className: "world-page" }, "Its source", imageTool("+ Publish", `All the files of ${mine!.name}: not on git. Publish them, for a full import`, () => publishSource(mine!.root, mine!.name)));
+  const { name, folder, root, state: at, problem, files, size } = source, about = `${countOf(files, "file")}, ${sizeText(size)}`;
+  return h("div", { className: "world-page" },
+    web !== undefined ? h("a", { href: `${web}/tree/HEAD/${[...folder.split("/"), "source"].map(encodeURIComponent).join("/")}`, target: "_blank", rel: "noreferrer", title: `The files of ${name} in your repo: ${about}` }, "Its source") : h("span", { title: about }, "Its source"),
+    root === undefined ? imageTool("↓ Import", `Get the whole world ${name}, with its images, on this computer (${about})`, () => importSource(source))
+      : problem !== undefined ? h("span", { className: "hint" }, problem)
+      : at === "same" ? h("span", { className: "same" }, "✓ On git")
+      : at === "behind" ? imageTool("↑ Update", `The source of ${name}: the one on git is not up to date. Publish it again`, () => publishSource(root, name), "changed")
+      : imageTool("Compare…", `The source of ${name} on git is not the one that this computer sent last`, () => publishSource(root, name), "changed"),
+    imageTool(trashIcon(), `Take the source of ${name} off git`, () => takeSourceOff(source), "bin"));
+}
+const sizeText = (size: number) => (size < 1_000_000 ? `${Math.max(1, Math.round(size / 1000))} kB` : `${(size / 1_000_000).toFixed(size < 10_000_000 ? 1 : 0)} MB`);
+
 /** The images under the name of their world. Small groups share a row. */
-function byWorld(tiles: { world: string; key: string; element: HTMLElement }[], heading: "h3" | "h4", pages: OtherLibrary["pages"] = [], under: (world: string) => Child[] = () => []) {
+function byWorld(tiles: { world: string; key: string; element: HTMLElement }[], heading: "h3" | "h4", pages: OtherLibrary["pages"] = [], under: (world: string, web?: string) => Child[] = () => []) {
   const worlds = new Map<string, { world: string; web?: string; elements: HTMLElement[] }>();
   for (const { world, key, element } of tiles) {
     const web = pages.find((p) => key.startsWith(`${p.world}/`))?.web, group = JSON.stringify([world, web]);
     worlds.set(group, { world, ...(web !== undefined && { web }), elements: [...(worlds.get(group)?.elements ?? []), element] });
   }
   return h("div", { className: "library-worlds" }, ...[...worlds.values()].map(({ world, web, elements }) =>
-    h("section", { className: "library-world" }, h(heading, { title: world }, web !== undefined ? h("a", { href: web, target: "_blank", rel: "noreferrer", title: `${world}: read its page on GitHub` }, world) : world || "Without a world"), ...under(world), h("div", {}, ...elements))));
+    h("section", { className: "library-world" }, h(heading, { title: world }, web !== undefined ? h("a", { href: web, target: "_blank", rel: "noreferrer", title: `${world}: read its page on GitHub` }, world) : world || "Without a world"), ...under(world, web), h("div", {}, ...elements))));
 }
 const imageTool = (label: Child, title: string, action: () => Promise<void>, className = "") => h("button", { title, ariaLabel: title, className, onclick: () => void attempt(action) }, label);
 
@@ -2893,7 +2915,7 @@ function renderGuest({ known, view, error }: NonNullable<typeof guest>) {
       shelf!.isHere && !known.isOfficial && h("button", { onclick: () => void attempt(() => removeLibrary(known)) }, "Remove from the list…")),
     h("p", { className: "hint" }, "The library of someone else. What you download goes to yours, on this computer. ", h("a", { href: link, target: "_blank", rel: "noreferrer" }, "See it on GitHub")),
     error !== undefined ? h("div", { className: "banner" }, h("p", {}, error), h("button", { onclick: () => void attempt(() => loadGuest(known)) }, "Try again")) : !view && h("p", { role: "status" }, "Reading this library…"),
-    chips, tiles.length > 0 && byWorld(tiles, "h3", view?.pages), none,
+    chips, tiles.length > 0 && byWorld(tiles, "h3", view?.pages, (_, web) => (view?.pages ?? []).filter((p) => p.web === web && p.source !== undefined).map((p) => h("div", { className: "world-page" }, "The whole world", imageTool("↓ Import", `Get your own copy of ${p.name}, with all its files, to change as you like`, () => getOne(link, p.source!))))), none,
   ], search);
 }
 
@@ -2919,11 +2941,16 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
   // The page of a world is under its name, with the bots that have no image here. A world with a page is there even without any image.
   const pages = git?.pages ?? [], nameOf = (root: string) => mine.find((i) => i.bot?.root === root)?.world ?? missing.find((m) => m.root === root)?.world ?? pages.find((p) => p.root === root)?.name;
   const worldOfPage = (page: LibraryGit["pages"][number]) => (page.root === undefined ? page.name : nameOf(page.root)!);
-  const isShown = (root: string) => mine.some((i) => i.bot?.root === root) || pages.some((p) => p.root === root);
+  const isShown = (root: string) => mine.some((i) => i.bot?.root === root) || pages.some((p) => p.root === root) || (git?.sources ?? []).some((s) => s.root === root);
   const absent = missing.filter((m) => isShown(m.root)).map((m) => emptyTile(m.world, m.name, "Not in your library", tool("+ Add", `Add ${m.name}, of ${m.world}, to the library`, () => addMissing(m))));
-  const empty = (isHere: boolean, shown: { world: string }[]) => pages.filter((p) => (p.root !== undefined) === isHere).map(worldOfPage).filter((w, i, all) => all.indexOf(w) === i && !shown.some((t) => t.world === w))
-    .map((world) => emptyTile(world, "No image", isHere ? "This world has no bot in your library" : "Only its page is on git"));
-  const pagesUnder = (isHere: boolean) => (world: string) => pages.filter((p) => (p.root !== undefined) === isHere && worldOfPage(p) === world).map((page) => pageLine(page, git!.web));
+  const empty = (isHere: boolean, shown: { world: string }[]) => [...pages.filter((p) => (p.root !== undefined) === isHere).map(worldOfPage), ...sources.filter((s) => (s.root !== undefined) === isHere).map(worldOfSource)].filter((w, i, all) => all.indexOf(w) === i && !shown.some((t) => t.world === w))
+    .map((world) => emptyTile(world, "No image", isHere ? "This world has no bot in your library" : "No bot of it is on git"));
+  const sources = git?.sources ?? [], rootsOf = (world: string) => [...new Set([...mine.filter((i) => i.world === world).map((i) => i.bot?.root), ...pages.filter((p) => p.root !== undefined && worldOfPage(p) === world).map((p) => p.root), ...sources.filter((s) => s.root !== undefined && worldOfSource(s) === world).map((s) => s.root)])].filter((r) => r !== undefined);
+  const worldOfSource = ({ root, name }: LibraryGit["sources"][number]) => (root === undefined ? name : nameOf(root) ?? name);
+  const pagesUnder = (isHere: boolean) => (world: string) => [
+    ...pages.filter((p) => (p.root !== undefined) === isHere && worldOfPage(p) === world).map((page) => pageLine(page, git!.web)),
+    ...(!git ? [] : isHere ? rootsOf(world).map((root) => sourceLine(sources.find((s) => s.root === root), git.web, { root, name: world })) : sources.filter((s) => s.root === undefined && s.name === world).map((s) => sourceLine(s, git.web))),
+  ];
   const ours = [...tilesOf(mine), ...absent], awayTiles = away.map((image) => imageTile(image, { picture: pictureAt(remoteUrl(git!.others.id, image)), isAway: true, status: image.publishedAt === undefined ? "" : `Published on ${dateAndTime(image.publishedAt)}`, look: () => lookInside(remoteUrl(git!.others.id, image)) },
       tool("↓ Copy here", `${image.path}: only on git. Copy it to this computer`, () => copyHere([image])),
       tool(trashIcon(), `Take ${image.path} off git`, () => takeOffGit(image, image))));
@@ -3127,11 +3154,92 @@ async function takePageOff({ folder, name, id, root }: LibraryGit["pages"][numbe
   toast(`The page of ${name} is no longer on git`);
 }
 
+async function takeSourceOff({ folder, name, id, root }: LibraryGit["sources"][number]): Promise<void> {
+  if (shelfGit!.moves.length) {
+    const source = await putInOrder(shelfGit) && shelfGit?.sources.find((s) => s.name === name && s.root === root);
+    return source ? takeSourceOff(source) : undefined;
+  }
+  const { visibility, signer } = shelfGit!, title = `Take off git: the source of ${name}`;
+  if (!await choose(title, [{ label: "Take off git", value: true, className: "remove" }],
+    h("p", {}, root === undefined ? "All the files of this world leave the repo. It is not on this computer: import it first if you want to keep it." : "All the files of this world leave the repo. The world stays as it is on this computer."),
+    h("p", {}, "Its bots and its page stay on git."), historyNote(visibility))) return;
+  if (!await signed(title, signer, async () => { toast("Taking it off git…"); await api("library/source/take-off", { folder, id }); return true; })) return;
+  await loadLibrary();
+  toast(`The source of ${name} is no longer on git`);
+}
+
+/** Makes a world on this computer from its source on git. */
+async function importSource({ folder, name, files, size, root }: LibraryGit["sources"][number]) {
+  if (!await choose(`Import world: ${name}`, [{ label: "Import", value: true }],
+    h("p", {}, `You get the whole world, with its bots and its images: ${countOf(files, "file")}, ${sizeText(size)}.`),
+    root !== undefined && h("p", {}, "It goes to a new folder. The one that is here stays as it is."))) return;
+  toast("Getting the whole world…");
+  let got: Got;
+  try { got = await api<Got>("library/source/get", { folder }); } finally { toast(""); }
+  if ("root" in got) openInPage(got.root);
+}
+
+/** A choice for the windows that publish a bot or a page: the source of the world goes along. Ticked once it is on git. */
+function sourceTick(root: string | undefined) {
+  const there = shelfGit?.sources.find((s) => s.root === root);
+  if (root === undefined || !shelfGit) return undefined;
+  const box = h("input", { type: "checkbox", checked: there !== undefined && there.state !== "other" });
+  return { box, line: h("label", { className: "checkbox" }, box, "With the source of the world: all its files, for a full import") };
+}
+
+/** Shows what goes out, then sends all the files of a world to the repo of the library. `isAlong`: only asks if there is something to choose. */
+async function publishSource(root: string, name: string, isAlong = false) {
+  const title = `Publish source: ${name}`;
+  let message = "", options: SourceOptions = {};
+  if (!await putInOrder(libraryOpen ? shelfGit : undefined)) return;
+  for (;;) {
+    toast("Looking at what goes out…");
+    let plan: SourcePlan;
+    try { plan = await api("library/source/plan", { root, options }); } finally { toast(""); }
+    const { visibility, repo, web, folder, was, kind, changes, files, size, signer, isOther } = plan, isDone = kind === "same" && was === undefined;
+    if (isAlong && isDone) return;
+    let again = false;
+    const tick = (label: string, checked: boolean, next: (on: boolean) => SourceOptions) => {
+      const box = h("input", { type: "checkbox", checked });
+      box.onchange = () => { options = { ...options, ...next(box.checked) }; again = true; dismiss(); };
+      return h("label", { className: "checkbox" }, box, label);
+    };
+    const there = shelfGit?.sources.find((s) => s.root === root), reader = visibility === "public" ? "Anyone" : "If this repo is public, anyone";
+    const answer = isAlong && plan.isUsual && !isOther && message === "" ? true : await choose<boolean | "get">(title, isDone ? [{ label: "Close", value: false }]
+      : [{ label: isOther ? "Replace it" : "Publish", value: true, ...(isOther && { className: "remove" }) }, ...(isOther && there ? [{ label: "Import the one on git…", value: "get" as const }] : [])],
+      message !== "" && h("p", { className: "form-error", role: "alert" }, message),
+      h("p", {}, h("strong", {}, visibilityLabel(visibility)), ` · ${repo} `, web !== undefined && h("a", { href: web, target: "_blank", rel: "noreferrer" }, "Open")),
+      h("p", {}, "All the files of the world: its cards, its images, its bots and its page. With them, you or someone else can have the whole world back in Lore Builder."),
+      visibility !== "private" && h("p", { className: "banner" }, `${reader} can read all of it, secrets included. It stays in the history of the repo, even if you take it off later. Without the source, people still get your bots, to play.`),
+      isOther && h("p", { className: "banner" }, "The source on git is not the one that this computer sent or got last. Another computer may have sent it. If you replace it, its changes only stay in the history of the repo. To keep both, import it first: it goes to a new folder."),
+      (plan.draftCount > 0 || plan.notesCount > 0) && h("div", { className: "row" },
+        plan.draftCount > 0 && tick(`With the drafts (${plan.draftCount})`, plan.drafts, (drafts) => ({ drafts })),
+        plan.notesCount > 0 && tick(`With the private notes (${plan.notesCount})`, plan.notes, (notes) => ({ notes }))),
+      plan.toDrafts.length > 0 && h("div", { className: "banner" }, h("p", {}, "These cards have a link to a draft. The draft does not go there, but the words of the link and the name of its file do. To keep them for you, tick “Only for me” on the link:"), messageList(plan.toDrafts)),
+      h("p", {}, isDone ? "It is already on git, as it is now: " : "On git afterwards: ", h("strong", {}, `${countOf(files, "file")}, ${sizeText(size)}`), `, in ${folder}/source`),
+      size > 1_000_000_000 && h("p", { className: "hint" }, "This is a lot for a repo: GitHub advises to stay under 1 GB."),
+      was !== undefined && h("p", {}, `The folder of the world was ${was}. It gets its new name, with everything in it.`),
+      changes.length > 0 && h("details", { open: changes.length <= 12 }, h("summary", {}, `What changes there: ${countOf(changes.length, "file")}`), h("ul", {}, ...changes.map((c) => h("li", { title: c.path }, root === worldRoot ? fileLabel(c.path) : c.path, " ", h("span", { className: "mark" }, CHANGE_LABELS[c.kind]))))),
+      h("p", { className: "hint" }, "It only goes one way: a change made on git does not come back here by itself. The trash can, the backups, the earlier versions and the exports are not sent."),
+      !isDone && signer !== undefined && h("p", {}, "Signed ", h("strong", {}, `${signer.name} <${signer.email}>`)));
+    if (again) continue;
+    if (answer === "get") return importSource(there!);
+    if (!answer) return;
+    try {
+      const done = await signed(title, signer, async () => { toast(size > 20_000_000 ? "Publishing… With many images, it can take a few minutes." : "Publishing…"); await api("library/source/publish", { root, options, id: plan.id }); return true; });
+      if (!done) return;
+      if (libraryOpen) await loadLibrary();
+      return toast(`The source of ${name} is on git`);
+    } catch (e) { message = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message; }
+  }
+}
+
 /** Shows what goes out, then sends the page of a world to the repo of the library. */
 async function publishPage(root: string, name: string) {
   const title = `Publish page: ${name}`;
   let message = "";
   if (!await putInOrder(libraryOpen ? shelfGit : undefined)) return;
+  const source = libraryOpen ? sourceTick(root) : undefined;
   for (;;) {
     toast("Looking at what goes out…");
     let plan: PagePlan;
@@ -3148,11 +3256,13 @@ async function publishPage(root: string, name: string) {
         : h("p", { className: "hint" }, "Only the page and its pictures go out, not the cards."),
       !isDone && visibility !== "private" && h("p", { className: "hint" }, "The page stays in the history of the repo, even if you take it off later."),
       !isDone && h("p", { className: "hint" }, gallery === "ours" ? "In the gallery of the repo, the name of the world will lead to this page." : "The repo has a README.md that you wrote or changed at its root. It stays as it is, so add a link to the page there yourself."),
+      !isDone && source?.line,
       !isDone && signer !== undefined && h("p", {}, "Signed ", h("strong", {}, `${signer.name} <${signer.email}>`)));
     if (!answer) return;
     try {
       const done = await signed(title, signer, async () => { toast("Publishing…"); await api("library/page/publish", { root, id: plan.id }); return true; });
       if (!done) return;
+      if (source?.box.checked) await publishSource(root, name, true);
       if (libraryOpen) await loadLibrary();
       return toast(`The page of ${name} is on git`);
     } catch (e) { message = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message; }
@@ -3184,6 +3294,7 @@ async function publishImage(image: Stored) {
   const title = `Publish image: ${fileTitle(image.path)}`, { path: file } = image;
   let message = "", isSigning = false;
   if (!await putInOrder(shelfGit)) return;
+  const source = sourceTick(image.bot?.root);
   for (;;) {
     toast("Looking at what goes out…");
     let plan: LibraryPlan & { inside: CharacterView };
@@ -3217,6 +3328,7 @@ async function publishImage(image: Stored) {
       inside.notes !== "" && h("details", {}, h("summary", {}, "Creator’s notes"), h("pre", {}, inside.notes)),
       !isDone && h("p", { className: "hint" }, plan.gallery === "ours" ? "README.md, at the root of the repo, shows all its images. The folder of each world has one too. They follow by themselves."
         : "The repo has a README.md that you wrote or changed there. It stays as it is, so it does not show the new images."),
+      !isDone && source?.line,
       !isDone && (canSend
         ? h("p", {}, "Signed ", h("strong", {}, `${signer!.name} <${signer!.email}>`), " ", h("button", { type: "button", onclick: () => { isSigning = true; reload(); } }, "Change…"))
         : h("fieldset", {}, h("legend", {}, "Who signs the changes"), why, ...fields.content, h("button", { type: "button", onclick: saveSigner }, "Sign with these"))));
@@ -3226,6 +3338,7 @@ async function publishImage(image: Stored) {
     toast("Publishing…");
     try {
       await api("library/publish", { file, id: plan.id });
+      if (source?.box.checked) await publishSource(image.bot!.root, image.world, true);
       await loadLibrary();
       return toast(`${fileTitle(path)} is on git`);
     } catch (e) {

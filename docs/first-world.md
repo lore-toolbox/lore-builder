@@ -31,6 +31,14 @@ What matters most:
 
 Click **Save**, or press `Ctrl+S`. A card is not saved by itself.
 
+### Give it an image
+
+Any card can have an image: a face, a place, a coat of arms. Click **+ Image** next to its name, or drop a picture on the card. If the card has a bot, the image of the bot is offered first. The tree then shows it as a small round picture.
+
+![A card with its image, and the small pictures in the tree](images/card-image.png)
+
+It is there for you: it is in no export, and no AI gets it. Click it to see it whole, to choose another one, or to remove it. [More about the images](reference.md#images-of-the-cards)
+
 ## Put cards inside each other
 
 Drag a card onto another one to put it inside: the inn into the harbor, the captain into the guild. The **+** of a card adds a new one directly inside it. To take a card out, drag it onto the name of a section, such as **Locations**.

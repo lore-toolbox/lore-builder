@@ -28,7 +28,7 @@ Both demos come with a page that is already started, with a map and two portrait
 
 ## Pictures
 
-A bot comes with its own image. For the rest, add a picture, or choose **Only keep its place**.
+A bot comes with its own image. If a card has [an image](first-world.md#give-it-an-image), **Its own image** puts a copy of it on the page. Nothing else brings it there, so that an image does not tell a secret. For the rest, add a picture, or choose **Only keep its place**.
 
 ## Take the page
 

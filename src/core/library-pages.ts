@@ -13,7 +13,7 @@ const FORMAT = "lore-builder-page", VERSION = 1;
  */
 export interface PageInRepo { folder: string; world: string; name: string; files: Record<string, string>; isFormer: boolean }
 /** A page as the list of a library tells it. */
-export interface ListedPage { world: string; name: string; path: string }
+export interface ListedPage { world: string; name: string; path: string; /** Whether its source is there too. */ source?: boolean }
 
 /** Two paths that are the same file on Windows and Mac give the same text. */
 export const plain = (path: string) => path.normalize("NFC").toLowerCase();

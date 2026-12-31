@@ -6,4 +6,4 @@ export function crc32(data) {
 }
 const missing = () => { throw new Error("Not in the online demo."); };
 /** Used for the small images of a library on git, and to recognize an image that is only a placeholder. */
-export const inflateSync = missing, gunzipSync = missing, deflateSync = missing;
+export const inflateSync = missing, deflateSync = missing;

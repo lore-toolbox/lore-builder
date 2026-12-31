@@ -16,6 +16,8 @@ Someone gave you the address of a world on GitHub, such as `https://github.com/n
 
 You get your own copy, in a new folder. You need no account. To try it, use the address of Lore Builder itself, `https://github.com/lore-toolbox/lore-builder`: it contains the demo world.
 
+If the repo is yours and private, the same window works on the computer that runs Lore Builder: git opens it, with the sign-in that it already has. Paste the address that you use with git, such as `git@github.com:name/repo.git`.
+
 Your copy does not follow its author. To get their changes, get the world again: it goes to another folder, and yours is not touched.
 
 A link can also open a **library**: a grid of images, each with a world inside. To keep it in your list, see [Open the library of someone](library.md#open-the-library-of-someone).
@@ -66,4 +68,6 @@ Nothing was sent. You asked GitHub to keep your email private, and the changes w
 - The trash can, the backups and the exports are never sent.
 - Drafts are only sent to a private repo, unless you tick **With the drafts**. The [private notes](reference.md#private-notes) follow the same rule. Untick **With the bots** to keep your bots for you.
 - If the repo changed since the last time, for example from your other computer, Lore Builder puts both sides together, after a backup of your world. If the same lines changed on both sides, nothing moves, and it tells you which cards.
-- On a second computer, first copy the latest version of the world there. Otherwise, **Publish…** warns you that it would replace the one that is online.
+- **The images of the cards go along**, and come back with the rest.
+- On a second computer, or a new one, start with [Get a world from a link](#get-a-world-from-a-link) and the address of your repo. **Publish…** then goes on from there, in both directions. If the world came another way, it warns you that it would replace the one that is online.
+- Your library can have [the source of a world](library.md#the-source-of-a-world) too. **To share your bots but keep your files for you**, leave the source out of the library, and use **Publish…** with a private repo.

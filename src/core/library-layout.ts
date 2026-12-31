@@ -4,6 +4,7 @@
  */
 import type { LibraryImage } from "./library.js";
 import { PAGE_LIST, plain } from "./library-pages.js";
+import { SOURCE } from "./library-source.js";
 import { botFile, isFormerBotFile, shortName } from "./names.js";
 
 export type RepoFiles = Map<string, { id: string; size: number }>;
@@ -49,6 +50,7 @@ function nameThere(file: string, { key, image: { name, world } }: Omit<Shelved, 
 export class Shelves {
   /** By world: its id, or else the name of its lorebook and where it is. */
   private readonly folders = new Map<string, string>();
+  /** `pages`: the folders that a world has without any bot, because of its page or its source. */
   constructor(readonly files: RepoFiles, private images: Shelved[], private pages: { folder: string; world: string }[]) {
     for (const { world, folder } of pages) if (!this.folders.has(world)) this.folders.set(world, folder);
     const inBots = images.filter((i) => shelfOf(i.path) !== undefined).sort((a, b) => Number(!worldIn(a.key)) - Number(!worldIn(b.key)) || (a.path < b.path ? -1 : 1));
@@ -76,7 +78,7 @@ export class Shelves {
       if (former !== undefined && path.startsWith(`${former}/`)) continue; // it moves too
       if (plain(path) === plain(folder)) return false;
       // On Windows and Mac, two names with other capitals are the same folder.
-      if (plain(path).startsWith(start) && (!path.startsWith(`${folder}/`) || path === `${folder}/world.yaml` || path === `${folder}/${PAGE_LIST}`)) return false;
+      if (plain(path).startsWith(start) && (!path.startsWith(`${folder}/`) || path === `${folder}/world.yaml` || path === `${folder}/${SOURCE}/world.yaml` || path === `${folder}/${PAGE_LIST}`)) return false;
     }
     return !this.images.some((i) => i.path.startsWith(`${folder}/`) && this.groupOf(i) !== group) && ![...this.folders].some(([g, f]) => g !== group && f === folder);
   }
@@ -123,7 +125,7 @@ export class Shelves {
   arrange(isOurs: (path: string) => boolean): Move[] {
     const moves: Move[] = [], away = this.images.filter((i) => !this.isInPlace(i)).sort((a, b) => (a.path < b.path ? -1 : 1)), all = this.images;
     const from = away.map((image) => ({ image, file: this.files.get(image.path)!, group: this.groupOf(image), around: this.around(image.path) }));
-    const isShared = (folder: string, image: Shelved) => this.files.has(`${folder}/world.yaml`) || this.files.has(`${folder}/${PAGE_LIST}`) || all.some((i) => i !== image && i.path.startsWith(`${folder}/`));
+    const isShared = (folder: string, image: Shelved) => this.files.has(`${folder}/world.yaml`) || this.files.has(`${folder}/${SOURCE}/world.yaml`) || this.files.has(`${folder}/${PAGE_LIST}`) || all.some((i) => i !== image && i.path.startsWith(`${folder}/`));
     const besides = new Map(away.map((image) => { const own = ownFolder(image.path); return [image, own !== undefined && !isShared(own, image) ? own : undefined]; }));
     this.images = all.filter((i) => !away.includes(i));
     for (const { path } of away) this.files.delete(path);

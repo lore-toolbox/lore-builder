@@ -25,6 +25,9 @@ export function checkRepo(address: unknown): string {
   throw new LoreError(`"${text}" is not the address of a repo. It looks like https://github.com/name/repo or git@github.com:name/repo.git`);
 }
 
+/** The same text for the addresses of one repo, with ssh or https. */
+export const samePlace = (repo: string) => (webAddress(repo) ?? repo).replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "").replace(/\.git$/, "").toLowerCase();
+
 /** Where anyone would read this repo on the web, or undefined if it cannot be told. */
 export function webAddress(repo: string): string | undefined {
   if (/^https?:\/\//i.test(repo)) return repo;

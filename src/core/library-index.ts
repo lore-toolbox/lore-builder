@@ -27,7 +27,7 @@ export const formatIndex = (entries: IndexEntry[], pages: ListedPage[] = []) => 
   about: "The images of this library, for Lore Builder. It is made again each time an image is published.", format: FORMAT, version: VERSION,
   images: [...entries].sort(byWorld).map(({ path, id, key, size, thumbnail, added, updated, name, creator, world, cards, hasTree, scenario, tags, language, demo }) =>
     ({ path, id, key, size, ...(thumbnail && { thumbnail }), ...(added && { added }), ...(updated && { updated }), name, ...(creator && { creator }), ...(world && { world }), cards, hasTree, ...(scenario && { scenario }), ...(tags?.length && { tags }), ...(language !== undefined && { language }), ...(demo !== undefined && { demo }) })),
-  ...(pages.length && { worlds: pages.map(({ world, name, path }) => ({ id: world, name, path })) }),
+  ...(pages.length && { worlds: pages.map(({ world, name, path, source }) => ({ id: world, name, path, ...(source && { source }) })) }),
 }, null, 1)}\n`;
 
 const isObject = (v: unknown): v is Meta => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -42,7 +42,7 @@ export function readListedPages(text: string): ListedPage[] {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return []; }
   if (!isObject(raw) || !Array.isArray(raw.worlds)) return [];
-  return raw.worlds.slice(0, MAX_ENTRIES).flatMap((w): ListedPage[] => (isObject(w) && isWorldId(w.id) && isPath(w.path) && line(w.name, 200) ? [{ world: w.id, name: line(w.name, 200), path: w.path }] : []));
+  return raw.worlds.slice(0, MAX_ENTRIES).flatMap((w): ListedPage[] => (isObject(w) && isWorldId(w.id) && isPath(w.path) && line(w.name, 200) ? [{ world: w.id, name: line(w.name, 200), path: w.path, ...(w.source === true && { source: true }) }] : []));
 }
 
 /** Reads the list of a repo, which anyone may have written. Undefined if it is not one, or is newer than this version. */
