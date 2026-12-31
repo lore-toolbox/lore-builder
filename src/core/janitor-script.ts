@@ -11,7 +11,7 @@ import { listBots } from "./bots.js";
 import { type Card, LOGIC } from "./card.js";
 import { isByChance, needsScript, ONCE, repliesOf } from "./chance.js";
 import { isOn, ordered, render } from "./export.js";
-import { indexOfLevel, type Levels, levelsOf, noteWithLevels, reminderOf } from "./levels.js";
+import { indexOfLevel, type Levels, levelsOf, noteWithLevels, reminderOf, startOf } from "./levels.js";
 import { janitorScriptFile } from "./names.js";
 import { type Universe, writeAtomic } from "./universe.js";
 
@@ -69,7 +69,7 @@ function entryOf(card: Card, from: number, text: string) {
 const literal = (v: unknown) => JSON.stringify(v).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
 
 function codeOf(entries: unknown[], levels: Levels | undefined, language?: string): string {
-  const story = levels && { label: levels.label, names: levels.list.map((l) => l.name), behaviors: levels.list.map((l) => l.behavior ?? ""), rule: noteWithLevels("", levels, language), reminders: levels.list.map((_, i) => reminderOf(levels, i, language)), lost: reminderOf(levels, undefined, language) };
+  const story = levels && { label: levels.label, names: levels.list.map((l) => l.name), behaviors: levels.list.map((l) => l.behavior ?? ""), rule: noteWithLevels("", levels, language), start: startOf(levels), reminders: levels.list.map((_, i) => reminderOf(levels, i, language)), dropped: levels.list.map((_, i) => (i < levels.list.length - 1 ? reminderOf(levels, i, language, true) : "")), lost: reminderOf(levels, undefined, language) };
   return `// Made by Lore Builder. Do not change it here: change your cards, and export again.
 // On JanitorAI, this is a script of the type Advanced. It goes with the lorebook.
 (function () {
@@ -113,17 +113,17 @@ const ENGINE = String.raw`
     return [n > 0, n < all, n === 0, n === all][card.logic];
   }
 
-  // The level in the newest line such as [Bond: Friends]. The first message may have no line yet.
-  var level = -1;
+  // The level in the newest line such as [Bond: Friends]. A higher one before it: the story just went down. The first message may have no line yet.
+  var level = -1, highest = -1;
   if (LEVELS) {
-    for (var m = messages.length - 1; m >= 0 && level < 0; m--) {
+    for (var m = messages.length - 1; m >= 0; m--) {
       var line = /\[\s*([^:\]]+?)\s*:\s*([^\]]+?)\s*\]/g, one;
-      while ((one = line.exec(messages[m])) && level < 0) {
+      while ((one = line.exec(messages[m]))) {
         if (one[1].toLowerCase() !== LEVELS.label.toLowerCase()) continue;
-        for (var n = 0; n < LEVELS.names.length; n++) if (LEVELS.names[n].toLowerCase() === one[2].toLowerCase()) level = n;
+        for (var n = 0; n < LEVELS.names.length; n++) if (LEVELS.names[n].toLowerCase() === one[2].toLowerCase()) { if (level < 0) level = n; highest = Math.max(highest, n); }
       }
     }
-    if (level < 0 && count <= 2) level = 0;
+    if (level < 0 && count <= 2) level = highest = LEVELS.start;
   }
 
   // Plays the events again, from the first reply to this one.
@@ -167,7 +167,7 @@ const ENGINE = String.raw`
   // Last, and said to be now: a text in the scenario is far from the end of the chat.
   if (now.length) known.push("This happens right now, and changes the scene:\n" + now.join("\n\n"));
   // The nearest to the end that a script can put it.
-  if (LEVELS) known.push(named(level >= 0 ? LEVELS.reminders[level] : LEVELS.lost));
+  if (LEVELS) known.push(named(level < 0 ? LEVELS.lost : highest > level ? LEVELS.dropped[level] : LEVELS.reminders[level]));
   if (known.length) context.character.scenario = [String(character.scenario || "")].concat(known).join("\n\n");
   console.log("Lore Builder: reply " + reply + (LEVELS ? ", level " + (level < 0 ? "not found" : LEVELS.names[level]) : "") + ", cards: " + (names.join(", ") || "none"));
 `;

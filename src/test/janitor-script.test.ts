@@ -135,7 +135,9 @@ test("a script reminds the bot of its level last, and one reply without the line
   const { script } = janitorScript(u, ODILE), at = (...says: string[]) => run(script, 5, { says });
   for (const says of [["Hello.\n[Bond: Friends]", "Hm"], ["Hello.\n[Bond: Friends]", "Hm", "She nods."]]) {
     assert.ok(at(...says).includes("Odile laughs more."));
-    assert.match(at(...says), /Until now: \[Bond: Friends\]\. The next level is Close\.[^\n]*Odile and Sam[^\n]*\n[^\n]*If not, write \[Bond: Friends\]\.$/);
+    assert.match(at(...says), /Until now: \[Bond: Friends\]\. The next level is Close\.[^\n]*Odile and Sam[^\n]*\nWhat makes the level drop: [^\n]*\n[^\n]*If not, write \[Bond: Friends\]\.$/);
   }
+  assert.ok(at("Hello.\n[Bond: Friends]", "Hm", "Get out.\n[Bond: Strangers]").includes("The level went down not long ago."));
+  assert.ok(!at("Hello.\n[Bond: Strangers]", "Hm", "Ha!\n[Bond: Friends]").includes("went down"));
   assert.match(at("She nods.", "Hm"), /one of these: Strangers, Friends, Close\.$/, "no line in what JanitorAI shows");
 });

@@ -136,10 +136,11 @@ test("searching far stays fast on long replies", () => {
 test("the bot is reminded of its level near the end of the chat, and of what leads to the next one", () => {
   setLevels();
   const reminders = () => (JSON.parse(exportBot(u, ODILE, true).json!).data.character_book.entries as { comment: string; content: string; extensions: Meta }[]).filter((e) => e.comment.endsWith("(reminder)"));
-  const [first, second, last, lost] = reminders();
+  const [first, second, last, afterDrop, , lost] = reminders();
   assert.match(first!.content, /^Until now: \[Bond: Strangers\]\. The next level is Friends\. What leads to it: They mend the lamp together\n[\s\S]*write \[Bond: Friends\]\. If not, write \[Bond: Strangers\]\.$/);
   assert.match(second!.content, /What leads to it: a real moment/);
-  assert.ok(last!.content.endsWith("this line alone: [Bond: Close Friends]"));
+  assert.match(last!.content, /^Until now: \[Bond: Close Friends\]\.\nWhat makes the level drop: [\s\S]*fits: \[Bond: Friends\] or \[Bond: Strangers\]\. If not, write \[Bond: Close Friends\]\.$/);
+  assert.match(afterDrop!.content, /^Until now: \[Bond: Strangers\]\. The level went down not long ago\./);
   assert.ok(lost!.content.includes("one of these: Strangers, Friends, Close Friends."));
   assert.deepEqual([first!.extensions.position, first!.extensions.depth, first!.extensions.ignore_budget, first!.extensions.triggers], [4, 1, true, ["normal", "continue", "swipe", "regenerate"]]);
 
@@ -228,4 +229,47 @@ test("Sella has levels in a demo of its own, and none in the one of everybody", 
   assert.deepEqual(["Customer", "Companion", "Friend", "Confidant"].map(at), [["Sella Quickthorn, Trust: Customer"], ["Sella Quickthorn, Trust: Companion"], ["The Nine Days", "Sella Quickthorn, Trust: Friend"], ["The Nine Days", "Sella Quickthorn, Trust: Confidant"]]);
   assert.ok(entries.every((e) => e.comment === "The Nine Days" || !String(e.content).includes("What really happened")));
   assert.deepEqual((levels as { list: unknown[] }).list.length, 4);
+});
+
+test("a level can drop, and does not come back for what happened before", () => {
+  const list = [{ name: "Rivals" }, { name: "Strangers", leads: "They share a meal" }, { name: "Friends", leads: "They mend the lamp together", drops: "{{user}} breaks a promise" }, { name: "Close" }];
+  setLevels({ label: "Bond", list });
+  const all = () => entriesNow().filter((e) => String(e.comment).startsWith("Odile Marsh, Bond"));
+  const says = (...names: string[]) => {
+    const come = inSillyTavern(all(), [...names.flatMap((n) => [`Odile Marsh: Hm.\n[Bond: ${n}]`, "Sam: Hm"])]);
+    assert.equal(come.length, 1, "one reminder, never two");
+    return all().find((e) => e.comment === come[0])!;
+  };
+  // What makes it drop is the one of the level where the bot is, and it can go down by several.
+  assert.match(String(says("Strangers", "Friends").content), /What makes the level drop: \{\{user\}\} breaks a promise\n.*now fits: \[Bond: Strangers\] or \[Bond: Rivals\]\. If what leads to the next level has happened, write \[Bond: Close\]\. If not, write \[Bond: Friends\]\.$/);
+  assert.match(String(says("Strangers").content), /drop: \{\{user\}\} does something serious[^\n]*as at an earlier level[^\n]*\n.*write \[Bond: Rivals\] at once/);
+  assert.doesNotMatch(String(says("Rivals").content), /drop/, "nothing is below the first one");
+  // After a drop, what led to the level is not said: the model would find it in the chat again.
+  const fell = says("Friends", "Strangers", "Strangers");
+  assert.equal(fell.comment, "Odile Marsh, Bond: Strangers, after a drop (reminder)");
+  assert.doesNotMatch(String(fell.content), /mend the lamp/);
+  assert.match(String(fell.content), /has already counted[\s\S]*truly makes up for it/);
+  assert.equal(says("Friends", "Strangers", "Friends").comment, "Odile Marsh, Bond: Friends (reminder)", "back up: as before");
+  assert.equal(says("Close", "Friends", "Strangers", "Friends").comment, "Odile Marsh, Bond: Friends, after a drop (reminder)", "not yet where it was");
+  assert.equal(says("Friends", ...Array(12).fill("Strangers") as string[]).comment, "Odile Marsh, Bond: Strangers (reminder)", "in the end, it can go up as any other");
+
+  const look = (...lines: string[]) => lookAtTry(u, { provider: "other", url: "http://127.0.0.1:1/v1", key: "", model: "m" }, { file: ODILE, messages: lines.map((l) => ({ isUser: false, text: `Hm.\n[Bond: ${l}]` })) }).prompt.includes("went down not long ago");
+  assert.deepEqual([look("Strangers", "Friends"), look("Friends", "Strangers")], [false, true]);
+});
+
+test("the story can start above the lowest level, and an earlier image still gives back its note", () => {
+  const list = [{ name: "Hostile" }, { name: "Strangers" }, { name: "Friends" }];
+  setLevels({ label: "Bond", list, start: "strangers" });
+  const levels = levelsOf(bot().fields)!, { data } = JSON.parse(exportBot(u, ODILE, true).json!);
+  assert.equal(levels.start, "Strangers");
+  assert.ok(data.first_mes.endsWith("[Bond: Strangers]"));
+  assert.match(data.extensions.depth_prompt.prompt, /Start at Strangers\./);
+  const back = new Universe(worldFromCharacter(readCharacter(Buffer.from(exportBot(u, ODILE, true).png!.data, "base64")), join(root, "back-start"))), there = listBots(back).bots[0]!;
+  assert.deepEqual([there.fields.first_mes, there.fields.character_note, there.fields[LEVELS]], [bot().fields.first_mes, bot().fields.character_note, bot().fields[LEVELS]]);
+  assert.equal(levelsOf({ [LEVELS]: { label: "Bond", list, start: "Gone" } })!.start, undefined);
+
+  const before = levelsOf({ [LEVELS]: LEVEL_FIELD })!, old = "End every reply with one line alone, in this form: [Bond: level]. It says where things stand between {{char}} and {{user}}. The levels, in this order: Strangers, Friends, Close Friends. Start at Strangers. "
+    + "Before you write the line, look again at what just happened: if what leads to the next level has happened, go to that level. If not, keep the same one. Go up one level at a time, never two in the same scene. "
+    + "Write this line even when you stop to wait for {{user}}, and never speak of it in the story.\nWhat leads to a level:\n- Friends: They mend the lamp together\n\nWait for them.";
+  assert.ok(isNoteWithLevels(old, "Wait for them.", before));
 });

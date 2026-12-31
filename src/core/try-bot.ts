@@ -10,7 +10,7 @@ import { listBots, ownCardOf } from "./bots.js";
 import { isByChance, positionOf } from "./chance.js";
 import { type Card, LoreError, tokens } from "./card.js";
 import { isOn, ordered, render } from "./export.js";
-import { greetingWithLevel, LEVEL_DEPTH, levelIn, levelsOf, noteWithLevels, reminderOf } from "./levels.js";
+import { greetingWithLevel, isDroppedIn, LEVEL_DEPTH, levelIn, levelsOf, noteWithLevels, reminderOf } from "./levels.js";
 import { levelSaid, type Reached, simulate } from "./sim.js";
 import type { Universe } from "./universe.js";
 
@@ -75,7 +75,7 @@ function prepare(universe: Universe, settings: AiSettings, request: TryRequest):
   // SillyTavern sends each of these apart. Together, they also suit the models that only take one message of the system.
   const start = [own("system_prompt", MAIN), world((p) => p !== AFTER && p !== AT_DEPTH), fill(String(request.persona ?? "")), field("description"), field("personality"), field("scenario"),
     world((p) => p === AFTER), ...examples, "[Start a new Chat]"].filter(Boolean).join("\n\n");
-  const inside = [...(note ? [{ depth: DEPTH, text: note }] : []), ...(now ? [{ depth: DEPTH, text: fill(now) }] : []), ...(levels ? [{ depth: 1, text: fill(reminderOf(levels, at < 0 ? undefined : at, languageOf(bot.fields))) }] : []), ...found.filter((f) => placeOf(f.card) === AT_DEPTH).map((f) => ({ depth: Number(f.card.sillytavern.depth ?? DEPTH), text: textOf(f.card) }))];
+  const inside = [...(note ? [{ depth: DEPTH, text: note }] : []), ...(now ? [{ depth: DEPTH, text: fill(now) }] : []), ...(levels ? [{ depth: 1, text: fill(reminderOf(levels, at < 0 ? undefined : at, languageOf(bot.fields), isDroppedIn(levels, far))) }] : []), ...found.filter((f) => placeOf(f.card) === AT_DEPTH).map((f) => ({ depth: Number(f.card.sillytavern.depth ?? DEPTH), text: textOf(f.card) }))];
   const messages: Message[] = [{ role: "system", content: start }];
   for (let i = 0; i <= chat.length; i++) {
     const notes = inside.filter((n) => Math.max(0, chat.length - n.depth) === i).map((n) => n.text);

@@ -1226,10 +1226,19 @@ function levelField(card: CardView): HTMLElement | false {
 /** The levels of a bot: a simple list. A bot that has some always shows them, as its exports have them too. */
 function levelsField(file: string): HTMLElement | false {
   if (!state.experiments && !botAt(file)!.fields[LEVELS]) return false;
-  const bot = botAt(file)!, saved = botValue(bot, LEVELS) as { label?: string; list?: Level[] } | "" | undefined;
+  const bot = botAt(file)!, saved = botValue(bot, LEVELS) as { label?: string; list?: Level[]; start?: string } | "" | undefined;
   let list: Level[] = (saved ? saved.list ?? [] : []).map((l) => ({ ...l }));
   const label = h("input", { value: (saved && saved.label) || "Bond" }), rows = h("div", { className: "levels" });
-  const keep = () => changeBot(file, LEVELS, list.length ? { label: label.value, list } : "");
+  let start: Level | undefined = list.find((l) => l.name === (saved && saved.start)); // the level itself: its name can change
+  const starts = h("select", {}), showStarts = () => {
+    starts.replaceChildren(...list.map((l, i) => h("option", { value: String(i) }, l.name || `Level ${i + 1}`)));
+    starts.value = String(Math.max(0, start ? list.indexOf(start) : 0));
+  };
+  const keep = () => {
+    changeBot(file, LEVELS, list.length ? { label: label.value, ...(start && list.indexOf(start) > 0 && { start: start.name }), list } : "");
+    showStarts();
+  };
+  starts.onchange = () => { start = list[Number(starts.value)]; keep(); };
   label.oninput = keep;
   const draw = () => rows.replaceChildren(...list.map((level, i) => {
     const input = (key: keyof Level, name: string, placeholder: string) => {
@@ -1238,13 +1247,14 @@ function levelsField(file: string): HTMLElement | false {
       return field(name, box, key === "name" ? undefined : "wide");
     };
     return h("div", { className: "row" }, input("name", `Level ${i + 1}`, ["Strangers", "Regular", "Friends", "Close"][i] ?? ""),
-      input("leads", "What leads to it", i ? "They trust each other with something" : "Nothing: the story starts here"), input("behavior", "How {{char}} is then (optional)", "Teases, and asks more questions"),
+      input("leads", "What leads to it", i ? "They trust each other with something" : "Nothing: it is the lowest"), i > 0 && input("drops", "What makes it drop (optional)", "A promise broken, or a serious insult"), input("behavior", "How {{char}} is then (optional)", "Teases, and asks more questions"),
       h("button", { type: "button", title: "Remove this level", ariaLabel: `Remove level ${i + 1}`, onclick: () => { list = list.filter((_, j) => j !== i); keep(); draw(); } }, "✕"));
   }));
   draw();
+  showStarts();
   return h("details", { open: list.length > 0 }, h("summary", {}, "Levels of the story (experimental)"),
-    h("div", { className: "form" }, h("p", { className: "hint" }, "The bot ends each reply with a line such as [Bond: Friends], and goes up one level at a time. In a card, you can then choose from which level it comes up. The export to SillyTavern does the rest."),
-      field("Label of the line", label), rows,
+    h("div", { className: "form" }, h("p", { className: "hint" }, "The bot ends each reply with a line such as [Bond: Friends], goes up one level at a time, and down after something serious. In a card, you can then choose from which level it comes up. The export to SillyTavern does the rest."),
+      field("Label of the line", label), rows, field("The story starts at", starts),
       h("div", {}, h("button", { type: "button", onclick: () => { list = [...list, { name: "" }]; keep(); draw(); [...rows.querySelectorAll<HTMLInputElement>(".row")].at(-1)?.querySelector("input")?.focus(); } }, "+ Level"))));
 }
 

@@ -7,8 +7,8 @@ import { languageName } from "./bot-language.js";
 
 export const LEVELS = "levels";
 
-export interface Level { name: string; /** What leads to it. */ leads?: string; /** How the character is once there. */ behavior?: string }
-export interface Levels { label: string; list: Level[] }
+export interface Level { name: string; /** What leads to it. */ leads?: string; /** What makes the story go back from it to a lower one. */ drops?: string; /** How the character is once there. */ behavior?: string }
+export interface Levels { label: string; list: Level[]; /** The name of the level where the story starts. Missing: the first one. */ start?: string }
 /** On a card: only from this level of this bot. */
 export interface FromLevel { bot: string; from: string }
 
@@ -25,7 +25,7 @@ export function levelsProblem(v: unknown): string | undefined {
   if (!clean(label) || UNSAFE.test(clean(label)) || clean(label).includes(":")) return "Give the levels a label, such as Bond, without brackets or a colon.";
   if (names.some((n) => !n || UNSAFE.test(n))) return "Give each level a name, without brackets.";
   if (names.some((n, i) => names.findIndex((o) => same(o, n)) !== i)) return "Two levels have the same name.";
-  if (list.some((l) => ["leads", "behavior"].some((k) => l[k] !== undefined && typeof l[k] !== "string"))) return "The sentences of a level must be texts.";
+  if (list.some((l) => ["leads", "drops", "behavior"].some((k) => l[k] !== undefined && typeof l[k] !== "string"))) return "The sentences of a level must be texts.";
   return undefined;
 }
 
@@ -33,11 +33,13 @@ export function levelsProblem(v: unknown): string | undefined {
 export function levelsOf(fields: Record<string, unknown>): Levels | undefined {
   const v = fields[LEVELS];
   if (v === undefined || v === null || levelsProblem(v)) return undefined;
-  const { label, list } = v as { label: string; list: Level[] };
-  return { label: clean(label), list: list.map((l) => ({ name: clean(l.name), ...(clean(l.leads) && { leads: clean(l.leads) }), ...(clean(l.behavior) && { behavior: clean(l.behavior) }) })) };
+  const { label, list, start } = v as { label: string; list: Level[]; start?: unknown }, at = list.findIndex((l) => same(l.name, clean(start)));
+  return { label: clean(label), ...(at > 0 && { start: clean(list[at]!.name) }), list: list.map((l) => ({ name: clean(l.name), ...(clean(l.leads) && { leads: clean(l.leads) }), ...(clean(l.drops) && { drops: clean(l.drops) }), ...(clean(l.behavior) && { behavior: clean(l.behavior) }) })) };
 }
 
 export const indexOfLevel = ({ list }: Levels, name: string) => list.findIndex((l) => same(l.name, name));
+/** Where the story starts. */
+export const startOf = (levels: Levels) => (levels.start === undefined ? 0 : Math.max(0, indexOfLevel(levels, levels.start)));
 export const statusLine = ({ label, list }: Levels, i: number) => `[${label}: ${list[i]!.name}]`;
 
 // A slash ends a key of SillyTavern that is a regular expression, so it is written another way.
@@ -54,6 +56,11 @@ export const LEVEL_DEPTH = 20;
 
 /** The key of SillyTavern for a level: that one or a later one, or only that one. */
 export const levelKey = (levels: Levels, i: number, only = false) => `/^${gate(levels, i, only ? i : undefined)}/i`;
+/** After this level, the newest one, a higher one further back: the story went down from it. */
+const fallen = (levels: Levels, i: number) => `${gate(levels, i, i)}[\\s\\S]*${line(levels, i + 1)}`;
+/** The keys of SillyTavern for this level only, when the story went down to it within the messages that are searched, and when it did not. */
+export const droppedKey = (levels: Levels, i: number) => `/^${fallen(levels, i)}/i`;
+export const notDroppedKey = (levels: Levels, i: number) => (i === levels.list.length - 1 ? levelKey(levels, i, true) : `/^(?!${fallen(levels, i)})${gate(levels, i, i)}/i`);
 /** The key of SillyTavern for a chat where no line says the level. */
 export const noLevelKey = (levels: Levels) => `/^(?![\\s\\S]*${line(levels)})/i`;
 
@@ -81,16 +88,34 @@ export function levelIn(levels: Levels, messages: string[]): number {
   return levels.list.findIndex((_, i) => new RegExp(`^${gate(levels, i, i)}`, "i").test(text));
 }
 
+/** Whether the story went down to its level within these messages, given from the oldest to the newest. */
+export function isDroppedIn(levels: Levels, messages: string[]): boolean {
+  const at = levelIn(levels, messages);
+  return at >= 0 && at < levels.list.length - 1 && new RegExp(`^${fallen(levels, at)}`, "i").test(messages.toReversed().join("\n"));
+}
+
 /**
  * What the bot is told, in its language when it is one of these: an order in another language can change the one of its reply.
  * The rule is in the bot. The reminder comes near the end of the chat at each reply: without it, a model forgets the line, or copies the last one.
  */
 interface Sentences {
   rule(label: string, names: string, first: string): string;
+  /** The rule of versions 0.9 and 0.10, in the images that people have. */
+  before(label: string, names: string, first: string): string;
   leads: string;
   /** What leads to a level when its author does not say it. */
   moment: string;
-  next(now: string, name: string, leads: string, then: string): string;
+  /** What makes a level drop when its author does not say it. */
+  harm: string;
+  /** What leads back up after a drop. */
+  amends: string;
+  now(line: string): string;
+  /** For the replies after a drop: neither what came before it nor what caused it counts any more. */
+  dropped: string;
+  next(name: string, leads: string): string;
+  drops(what: string): string;
+  /** What to write. `up` and `downs` are lines, the nearest one first. */
+  end(now: string, up: string | undefined, downs: string[]): string;
   last(now: string): string;
   lost(label: string, names: string): string;
 }
@@ -99,9 +124,22 @@ const ENGLISH: Sentences = {
   rule: (label, names, first) => `End every reply with one line alone, in this form: [${label}: level]. It says where things stand between {{char}} and {{user}}. `
     + `The levels, in this order: ${names}. Start at ${first}. Before you write the line, look again at what just happened: if what leads to the next level has happened, go to that level. If not, keep the same one. `
     + "Go up one level at a time, never two in the same scene. "
+    + "Something serious that {{user}} does to {{char}} makes the level drop at once, by one or more. Teasing, a small quarrel or a bad mood does not. After a drop, what happened before it no longer counts. "
+    + "Write this line even when you stop to wait for {{user}}, and never speak of it in the story.",
+  before: (label, names, first) => `End every reply with one line alone, in this form: [${label}: level]. It says where things stand between {{char}} and {{user}}. `
+    + `The levels, in this order: ${names}. Start at ${first}. Before you write the line, look again at what just happened: if what leads to the next level has happened, go to that level. If not, keep the same one. `
+    + "Go up one level at a time, never two in the same scene. "
     + "Write this line even when you stop to wait for {{user}}, and never speak of it in the story.",
   leads: "What leads to a level:", moment: "a real moment between {{char}} and {{user}} brings them there",
-  next: (now, name, leads, then) => `Until now: ${now}. The next level is ${name}. What leads to it: ${leads}\nEnd your reply with one line alone. Before you write it, reread what just happened, your reply included. If this has happened, write ${then}. If not, write ${now}.`,
+  harm: "{{user}} does something serious to {{char}}, such as violence, a grave insult or a betrayal, or treats {{char}} again as at an earlier level, as if nothing had changed between them. Not teasing, a small quarrel or a bad mood",
+  amends: "{{user}} truly makes up for it, by acts. A few words of apology are not enough",
+  now: (line) => `Until now: ${line}.`,
+  dropped: "The level went down not long ago. What made it drop has already counted: only something new can lower it again. What happened before the drop no longer counts.",
+  next: (name, leads) => `The next level is ${name}. What leads to it: ${leads}`,
+  drops: (what) => `What makes the level drop: ${what}`,
+  end: (now, up, downs) => "End your reply with one line alone. Before you write it, reread what just happened, your reply included. "
+    + (downs.length ? `If what makes the level drop has happened, ${downs.length > 1 ? `write at once the one that now fits: ${downs.join(" or ")}` : `write ${downs[0]} at once`}. ` : "")
+    + (up ? `If ${downs.length ? "what leads to the next level" : "this"} has happened, write ${up}. ` : "") + `If not, write ${now}.`,
   last: (now) => `End your reply with this line alone: ${now}`,
   lost: (label, names) => `End your reply with one line alone, in this form: [${label}: level]. Choose the level that fits what already happened in the story, one of these: ${names}.`,
 };
@@ -109,9 +147,22 @@ const FRENCH: Sentences = {
   rule: (label, names, first) => `Finis chacune de tes réponses par une ligne à part, sous cette forme : [${label}: niveau]. Elle dit où en sont {{char}} et {{user}}. `
     + `Les niveaux, dans cet ordre : ${names}. Commence à ${first}. Avant d'écrire la ligne, relis ce qui vient de se passer : si ce qui mène au niveau suivant est arrivé, passe à ce niveau. Sinon, garde le même. `
     + "Monte d'un seul niveau à la fois, jamais deux dans la même scène. "
+    + "Un acte grave de {{user}} envers {{char}} fait baisser le niveau aussitôt, d'un ou de plusieurs. Une taquinerie, une petite dispute ou une mauvaise humeur, non. Après une baisse, ce qui s'est passé avant ne compte plus. "
+    + "Écris cette ligne même quand tu t'arrêtes pour attendre {{user}}, et n'en parle jamais dans l'histoire.",
+  before: (label, names, first) => `Finis chacune de tes réponses par une ligne à part, sous cette forme : [${label}: niveau]. Elle dit où en sont {{char}} et {{user}}. `
+    + `Les niveaux, dans cet ordre : ${names}. Commence à ${first}. Avant d'écrire la ligne, relis ce qui vient de se passer : si ce qui mène au niveau suivant est arrivé, passe à ce niveau. Sinon, garde le même. `
+    + "Monte d'un seul niveau à la fois, jamais deux dans la même scène. "
     + "Écris cette ligne même quand tu t'arrêtes pour attendre {{user}}, et n'en parle jamais dans l'histoire.",
   leads: "Ce qui mène à un niveau :", moment: "un vrai moment entre {{char}} et {{user}} les y amène",
-  next: (now, name, leads, then) => `Jusqu'ici : ${now}. Le niveau suivant est ${name}. Ce qui y mène : ${leads}\nTermine ta réponse par une ligne seule. Avant de l'écrire, relis ce qui vient de se passer, ta réponse comprise. Si c'est arrivé, écris ${then}. Sinon, écris ${now}.`,
+  harm: "{{user}} commet un acte grave envers {{char}}, comme une violence, une insulte grave ou une trahison, ou traite de nouveau {{char}} comme à un niveau d'avant, comme si rien n'avait changé entre eux. Pas une taquinerie, une petite dispute ou une mauvaise humeur",
+  amends: "{{user}} se rattrape vraiment, par des actes. Quelques mots d'excuse ne suffisent pas",
+  now: (line) => `Jusqu'ici : ${line}.`,
+  dropped: "Le niveau a baissé il y a peu. Ce qui l'a fait baisser a déjà compté : seul un nouvel acte peut le faire baisser encore. Ce qui s'est passé avant la baisse ne compte plus.",
+  next: (name, leads) => `Le niveau suivant est ${name}. Ce qui y mène : ${leads}`,
+  drops: (what) => `Ce qui fait baisser le niveau : ${what}`,
+  end: (now, up, downs) => "Termine ta réponse par une ligne seule. Avant de l'écrire, relis ce qui vient de se passer, ta réponse comprise. "
+    + (downs.length ? `Si ce qui fait baisser le niveau est arrivé, écris aussitôt ${downs.length > 1 ? `celle qui convient maintenant : ${downs.join(" ou ")}` : downs[0]}. ` : "")
+    + (up ? `Si ${downs.length ? "ce qui mène au niveau suivant est" : "c'est"} arrivé, écris ${up}. ` : "") + `Sinon, écris ${now}.`,
   last: (now) => `Termine ta réponse par cette ligne seule : ${now}`,
   lost: (label, names) => `Termine ta réponse par une ligne seule, sous cette forme : [${label}: niveau]. Choisis le niveau qui correspond à ce qui s'est déjà passé dans l'histoire, parmi : ${names}.`,
 };
@@ -120,11 +171,17 @@ const namesOf = ({ list }: Levels) => list.map((l) => l.name).join(", ");
 /** An order in English must not make the bot leave its own language. */
 const staysIn = (language?: string) => (!language || language === "en" || language === "fr" ? "" : ` The rest of your reply stays in ${languageName(language)}.`);
 
-/** What the bot is told when it is at a level. Without one, no line says it yet, or any more. */
-export function reminderOf(levels: Levels, i: number | undefined, language?: string): string {
-  const say = sentencesIn(language), after = i === undefined ? undefined : levels.list[i + 1];
-  return (i === undefined ? say.lost(levels.label, namesOf(levels)) : after ? say.next(statusLine(levels, i), after.name, after.leads ?? `${say.moment}.`, statusLine(levels, i + 1)) : say.last(statusLine(levels, i)))
-    + staysIn(language);
+/** What the bot is told when it is at a level. Without one, no line says it yet, or any more. `isDropped`: it was higher not long ago, see droppedKey. */
+export function reminderOf(levels: Levels, i: number | undefined, language?: string, isDropped = false): string {
+  const say = sentencesIn(language), { list } = levels;
+  if (i === undefined) return say.lost(levels.label, namesOf(levels)) + staysIn(language);
+  const now = statusLine(levels, i), next = list[i + 1], lower = list.slice(0, i).map((_, n) => statusLine(levels, n)).reverse();
+  if (!next && !lower.length) return say.last(now) + staysIn(language);
+  return [
+    [say.now(now), isDropped && say.dropped, next && say.next(next.name, isDropped ? `${say.amends}.` : next.leads ?? `${say.moment}.`)].filter(Boolean).join(" "),
+    ...(lower.length ? [say.drops(list[i]!.drops ?? `${say.harm}.`)] : []),
+    say.end(now, next && statusLine(levels, i + 1), lower),
+  ].join("\n") + staysIn(language);
 }
 
 const withRule = (rule: string, title: string, note: string, { list }: Levels) => {
@@ -134,17 +191,18 @@ const withRule = (rule: string, title: string, note: string, { list }: Levels) =
 /** The Character's Note with what the bot has to do. It comes first, so that what the note says last, often to leave the floor, stays last. */
 export function noteWithLevels(note: string, levels: Levels, language?: string): string {
   const say = sentencesIn(language);
-  return withRule(say.rule(levels.label, namesOf(levels), levels.list[0]!.name) + staysIn(language), say.leads, note, levels);
+  return withRule(say.rule(levels.label, namesOf(levels), levels.list[startOf(levels)]!.name) + staysIn(language), say.leads, note, levels);
 }
-/** Whether this note is the one of the author with the rule, also as version 0.8 wrote it in the images that people have. */
+/** Whether this note is the one of the author with the rule, also as an earlier version wrote it in the images that people have. */
 export function isNoteWithLevels(text: string, note: string, levels: Levels, language?: string): boolean {
   const old = `End every reply with one line alone, in this form: [${levels.label}: level]. It says where things stand between {{char}} and {{user}}. `
     + `The levels, in this order: ${namesOf(levels)}. Start at ${levels.list[0]!.name}, then keep the level of your previous reply. `
     + "Go to the next one only after a real moment between {{char}} and {{user}}, one level at a time, never two in the same scene. "
     + "Write this line even when you stop to wait for {{user}}, and never speak of it in the story.";
-  return text === noteWithLevels(note, levels, language) || text === withRule(old, ENGLISH.leads, note, levels);
+  const say = sentencesIn(language), before = say.before(levels.label, namesOf(levels), levels.list[0]!.name) + staysIn(language);
+  return text === noteWithLevels(note, levels, language) || text === withRule(before, say.leads, note, levels) || text === withRule(old, ENGLISH.leads, note, levels);
 }
 
-/** A first message with the line of the first level, unless its author wrote one: the bot goes on from there. */
+/** A first message with the line of the level where the story starts, unless its author wrote one: the bot goes on from there. */
 export const greetingWithLevel = (text: string, levels: Levels) =>
-  !text.trim() || new RegExp(START(levels.label), "i").test(text) ? text : `${text.trimEnd()}\n\n${statusLine(levels, 0)}`;
+  !text.trim() || new RegExp(START(levels.label), "i").test(text) ? text : `${text.trimEnd()}\n\n${statusLine(levels, startOf(levels))}`;
