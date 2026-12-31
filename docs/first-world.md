@@ -75,7 +75,7 @@ Write the name of another card in a text, and Lore Builder links them. Under the
 - **The trash can** deletes the world. A line on the page then says how many deleted worlds there are: click it to see them in the trash can, where **Restore** brings them back.
 - **Open another folder…** is for a world that you keep elsewhere. Once opened, it stays on this page.
 
-The picture is the one of [its page](page.md), or else the image of its first bot. If you keep your worlds on git, each one says whether it is there as it is now: see [Publish with git](share.md#then-each-time).
+The picture is the image of its World card, such as a map. Without one, it is the picture of [its page](page.md), or else the image of its first bot. If you keep your worlds on git, each one says whether it is there as it is now: see [Publish with git](share.md#then-each-time).
 
 ## Try things without breaking anything
 

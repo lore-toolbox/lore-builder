@@ -323,6 +323,10 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 /* The page My worlds, which looks like a library */
 .worlds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
 .worlds .library-image img, .no-picture { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 20%; margin-bottom: 6px; background: var(--soft); }
+.whole-picture { position: relative; display: block; overflow: hidden; aspect-ratio: 16 / 9; margin-bottom: 6px; background: var(--soft); }
+.worlds .whole-picture img { position: absolute; inset: 0; height: 100%; margin: 0; object-fit: contain; object-position: center; background: none; }
+/* The same picture, blurred, fills what is left on the sides */
+.worlds .whole-picture img:first-child { object-fit: cover; filter: blur(14px); transform: scale(1.15); opacity: .7; }
 .no-picture { display: grid; place-items: center; font-size: 34px; }
 .worlds .library-image .warning { color: var(--warning); }
 #library h3 { margin: 8px 0 0; }

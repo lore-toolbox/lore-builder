@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { setCardImage } from "../core/card-images.js";
 import { deleteWorld, listDeleted, restoreWorld } from "../core/deleted.js";
 import { listWorlds } from "../core/my-worlds.js";
 import { Universe } from "../core/universe.js";
@@ -35,6 +36,12 @@ test("the page has the worlds of the usual folder and those opened from elsewher
   assert.deepEqual([saltmere.cards, saltmere.bots, saltmere.picture?.of], [new Universe(saltmere.root).paths().length, ["Bram Tillery", "Ines Corran", "Odile Marsh"], "page"]);
   assert.ok(existsSync(join(saltmere.root, "page", saltmere.picture!.file)));
   assert.equal(worlds.find((w) => w.name === "Isle")!.picture, undefined);
+});
+
+test("the image of the World card is the picture of the world", () => {
+  cpSync(demo, join(folder, "Saltmere"), { recursive: true });
+  setCardImage(new Universe(join(folder, "Saltmere")), "_index.md", { bot: "bram-tillery.yaml" });
+  assert.deepEqual([listWorlds(recent, folder)[0]!.picture?.of, listWorlds(recent, folder)[0]!.picture?.file], ["card", "_index.md"]);
 });
 
 test("without a page, a world has the image of its first bot", () => {

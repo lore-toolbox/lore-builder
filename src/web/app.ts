@@ -2710,8 +2710,10 @@ function worldOnGit({ root, name }: WorldTile, own?: WorldOnGit, source?: Librar
 function worldTile(world: WorldTile, all: WorldTile[], onGit?: WorldOnGit, source?: LibrarySource): HTMLElement {
   const { root, name, cards, bots, picture, problem, isElsewhere } = world, isOpen = worldOpen() && root === state.root;
   const open = () => (isOpen ? closeLibrary() : openInPage(root));
-  const src = picture && `api/${picture.of === "page" ? "page/picture" : "bot/image"}?${new URLSearchParams({ world: root, file: picture.file, version: picture.version })}`;
-  const inside = [src ? pictureAt(src) : h("div", { className: "no-picture", ariaHidden: "true" }, "🗺️"), h("strong", {}, name), h("small", {}, `${countOf(cards, "card")}, ${countOf(bots.length, "bot")}`),
+  const src = picture && `api/${{ card: "card/image", page: "page/picture", bot: "bot/image" }[picture.of]}?${new URLSearchParams({ world: root, [picture.of === "card" ? "path" : "file"]: picture.file, version: picture.version })}`;
+  // A map is shown whole: cut, it loses its title and its edges. A portrait fills the frame.
+  const shown = src && (picture.of === "bot" ? pictureAt(src) : h("span", { className: "whole-picture" }, pictureAt(src), pictureAt(src)));
+  const inside = [shown ? shown : h("div", { className: "no-picture", ariaHidden: "true" }, "🗺️"), h("strong", {}, name), h("small", {}, `${countOf(cards, "card")}, ${countOf(bots.length, "bot")}`),
     h("small", {}, isOpen ? "Open now" : editedOn(world)), (isElsewhere || folderNote(world, all) !== "") && h("small", {}, isElsewhere ? root : folderNote(world, all)), problem !== undefined && h("small", { className: "warning" }, `It cannot be opened: ${problem}`)];
   return h("div", { className: "stored" },
     problem === undefined ? h("button", { className: "library-image", title: bots.length ? `Bots: ${bots.join(", ")}` : root, ariaLabel: `Open ${name}`, onclick: () => void attempt(async () => open()) }, ...inside) : h("div", { className: "library-image" }, ...inside),
