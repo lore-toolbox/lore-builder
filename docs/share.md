@@ -1,8 +1,6 @@
 ---
 title: Share a world, or get one
 description: Copy a world that someone shared, or publish your own with git
-since: "0.3"
-menus: true
 ---
 
 # Share a world, or get one

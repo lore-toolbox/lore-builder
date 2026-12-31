@@ -1,8 +1,6 @@
 ---
 title: Open it on your phone
 description: Open Lore Builder from a phone or another computer at home
-since: "0.3"
-menus: true
 ---
 
 # Open it on your phone, or on another computer

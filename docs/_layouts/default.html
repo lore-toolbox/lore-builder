@@ -29,11 +29,10 @@
       <script>if (innerWidth <= 860) document.querySelector("nav details").open = false;</script>
     </nav>
     <main id="content">
-      {% if page.since %}<p class="since">This page needs version {{ page.since }} or later. To see yours, choose <strong>Help</strong>, then <strong>About…</strong>, or look at the top right in version 0.3 and earlier. If the latest download is older, this is coming soon.</p>{% endif %}
-      {% if page.menus %}<p class="since">In version 0.3 and earlier, there is no <strong>File</strong>, <strong>Library</strong> or <strong>Help</strong> menu: everything is in one menu, under the name of the world, at the top left.</p>{% endif %}
       {{ content }}
       {% for item in site.menu %}{% if item.url == page.url %}{% assign next = site.menu[forloop.index] %}{% if next %}<p class="next">Next: <a href="{{ next.url | relative_url }}">{{ next.title }}</a></p>{% endif %}{% endif %}{% endfor %}
       <footer>
+        <p>This guide is for the latest version{% if site.data.release %}, {{ site.data.release.version }}{% endif %}. Something in it is missing in yours? <a href="{{ '/install.html#updating' | relative_url }}">Update it</a>, or see <a href="https://github.com/lore-toolbox/lore-builder/releases">what is new in each version</a>.</p>
         <p>Something is unclear or wrong? <a href="https://github.com/lore-toolbox/lore-builder/issues">Tell us</a>. Lore Builder is a free, unofficial tool, not affiliated with JanitorAI or SillyTavern.</p>
       </footer>
     </main>

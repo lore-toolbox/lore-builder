@@ -70,7 +70,7 @@ When you rename a card, the editor shows where the former name still is in the o
 
 ### Links that you write
 
-*From version 0.7.* The tree says what is inside what. To say that two characters are sisters, or that one owes money to the other, open **Links to other cards**, under the text: choose the other card, and say in a few words what ties them. Write it on one of the two cards only. The other one shows it too, as **Linked from**.
+The tree says what is inside what. To say that two characters are sisters, or that one owes money to the other, open **Links to other cards**, under the text: choose the other card, and say in a few words what ties them. Write it on one of the two cards only. The other one shows it too, as **Linked from**.
 
 The model gets each link as one sentence, at the end of the text of the card where you wrote it. It counts in its tokens. The words come after the name of the card, so start with a verb:
 
@@ -175,13 +175,13 @@ They are in the folder `.lore-builder` of your home folder, which is hidden on m
 - `demo/`: the newest demo world, if the library of Lore Builder has a newer one than your version.
 - `learned/`: for each world, what AI said of it. How far each chat was read, the proposals with the passages of the chat they come from, its last 40 answers, and the contradictions it found.
 
-In the git repo of the library, each world has a folder: its images are `<world>/bots/<bot>.png`, or `Without a world/bots/<bot>.png`, with a `README.md` for the world, and one at the root for all of them. If the world has a page, its pictures are in `<world>/images`, and `<world>/page.json` has the id of the world and of these pictures. Before version 0.7.1, each image had a folder of its own. `library.json` lists the images: for each one, its path, the id of its content in git, its size, what it holds, when it was added and last updated, and its small picture, `thumbnails/<id>.jpg`. Anyone can read a library with it, one file at a time. If the repo has another file with this name, Lore Builder leaves it alone, and makes no list. A README made by Lore Builder ends with a comment that holds a checksum: if someone changes the file, it no longer matches, and Lore Builder leaves the file alone. The page of a world works the same way in the repo of the world.
+In the git repo of the library, each world has a folder: its images are `<world>/bots/<bot>.png`, or `Without a world/bots/<bot>.png`, with a `README.md` for the world, and one at the root for all of them. If the world has a page, its pictures are in `<world>/images`, and `<world>/page.json` has the id of the world and of these pictures. `library.json` lists the images: for each one, its path, the id of its content in git, its size, what it holds, when it was added and last updated, and its small picture, `thumbnails/<id>.jpg`. Anyone can read a library with it, one file at a time. If the repo has another file with this name, Lore Builder leaves it alone, and makes no list. A README made by Lore Builder ends with a comment that holds a checksum: if someone changes the file, it no longer matches, and Lore Builder leaves the file alone. The page of a world works the same way in the repo of the world.
 
-Until version 0.2, `config.yaml` was next to the start script. If you changed it, copy it next to the new one before you start it: Lore Builder brings it over, once.
+In version 0.2 and earlier, `config.yaml` was next to the start script. If you changed it there, copy it next to the new one before you start it: Lore Builder brings it over, once.
 
 ### Experimental features
 
-*From version 0.7.* They work, but they may still change. To see them, open **File**, **Settings…**, **Experimental**, tick **Show the experimental features**, and save. `--experimental` shows them for one time. `--dev` does not: it is only for the debugging tools. Tell us what you think in [an issue](https://github.com/lore-toolbox/lore-builder/issues).
+These features work, but they may still change. To see them, open **File**, **Settings…**, **Experimental**, tick **Show the experimental features**, and save. `--experimental` shows them for one time. `--dev` does not: it is only for the debugging tools. Tell us what you think in [an issue](https://github.com/lore-toolbox/lore-builder/issues).
 
 **Levels of a story**. A bot goes from stranger to friend, and tells its secret only then:
 
@@ -191,14 +191,14 @@ Until version 0.2, `config.yaml` was next to the start script. If you changed it
 
 The bot then ends each reply with a line such as `[Bond: Friends]`, and SillyTavern, or the script on JanitorAI, reads the last one. There is nothing to set, and no Author's Note to write.
 
-- **The bot is reminded at each reply** of its level, and of what leads to the next one (from version 0.9). This is in the lorebook that goes with the bot, near the end of the chat. It is in French for a bot in French, and in English for the others.
-- **If it forgets the line**, it keeps its level: SillyTavern looks for the last one in 20 messages (from version 0.9). On JanitorAI, a script only sees the last 3 messages. If none has the line, the cards that wait for a level stay out until the bot writes it again.
+- **The bot is reminded at each reply** of its level, and of what leads to the next one. This is in the lorebook that goes with the bot, near the end of the chat. It is in French for a bot in French, and in English for the others.
+- **If it forgets the line**, it keeps its level: SillyTavern looks for the last one in 20 messages. On JanitorAI, a script only sees the last 3 messages. If none has the line, the cards that wait for a level stay out until the bot writes it again.
 - **If it goes too fast or too slowly**, correct the line yourself, by editing the reply. It depends on the model.
 - **In a chat that you already started**, [update the bot](sillytavern.md#update-a-bot-that-is-already-there) in SillyTavern, with **Import Card Lore** too. The chat stays. If you wrote an Author's Note for the levels, empty it.
 
 **Brackenhold with levels**, in **Try a demo…**, [shows them at work](examples.md#levels-of-a-story).
 
-If you turn the experimental features off, nothing is lost. A bot that has levels keeps them and still shows them, its cards still wait, and the exports stay the same. You can only no longer add levels to another bot. Before version 0.9, the fields were hidden too.
+If you turn the experimental features off, nothing is lost. A bot that has levels keeps them and still shows them, its cards still wait, and the exports stay the same. You can only no longer add levels to another bot.
 
 ### Network
 
@@ -230,7 +230,7 @@ The same tool, without the page. `<world>` is the folder that contains `world.ya
 
 ### A separate copy, to try things
 
-*From version 0.9.* With `--folder`, Lore Builder uses another folder for everything: the worlds, the library, the trash can, the settings, the AI key and the git repos. What you do there does not touch your usual worlds, and it does not know the repos where you publish them.
+With `--folder`, Lore Builder uses another folder for everything: the worlds, the library, the trash can, the settings, the AI key and the git repos. What you do there does not touch your usual worlds, and it does not know the repos where you publish them.
 
     ./start.sh --folder ~/lore-tries              # Linux
     ./start.command --folder ~/lore-tries         # Mac

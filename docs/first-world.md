@@ -1,12 +1,11 @@
 ---
 title: Make your first world
 description: Create a world, write cards, and see which ones a message triggers
-menus: true
 ---
 
 # Make your first world
 
-To look around first, choose **Try a demo…** on the start screen, then **Saltmere**. You get your own copy of this small foggy island, so try anything. It is then a world like the others, that you can open again or delete. The pictures of this guide come from it. It also has a bot, in the **Bots** tab: Odile Marsh, the keeper of the lighthouse. *From version 0.7*, there is a second one for those who prefer fantasy: **Brackenhold**, a town that keeps its dragon asleep. In version 0.6 and earlier, the button is **Load the demo world**. If the demo changed in a later version, the same button offers the new one, and your copy goes to the trash can. To come back to the start screen, choose **Close current world** in the **File** menu.
+To look around first, choose **Try a demo…** on the start screen, then **Saltmere**. You get your own copy of this small foggy island, so try anything. It is then a world like the others, that you can open again or delete. The pictures of this guide come from it. It also has a bot, in the **Bots** tab: Odile Marsh, the keeper of the lighthouse. There is a second one for those who prefer fantasy: **Brackenhold**, a town that keeps its dragon asleep. If the demo changed in a later version, the same button offers the new one, and your copy goes to the trash can. To come back to the start screen, choose **Close current world** in the **File** menu.
 
 ## Create it
 
@@ -28,7 +27,7 @@ What matters most:
 - **Text sent to the model**: what the AI learns. Write short facts, not a story. **Insert sections** under it adds headings to fill in, such as Appearance or Atmosphere, so that you do not start from a blank page.
 - **Short description**: a few words shown in the list of the place that contains this card.
 
-*From version 0.7*, **Private notes**, under the text, is for you alone: a secret, or what is still undecided. It never goes to the AI. [More about them](reference.md#private-notes)
+**Private notes**, under the text, is for you alone: a secret, or what is still undecided. It never goes to the AI. [More about them](reference.md#private-notes)
 
 Click **Save**, or press `Ctrl+S`. A card is not saved by itself.
 
@@ -46,9 +45,9 @@ Type a message in the **Simulator**, on the right, as if you were in the chat. I
 
 ![The simulator lists the cards that a message triggers, with the words that called them](images/simulator.png)
 
-You already chatted in this world with SillyTavern? **Replay a chat…**, under the simulator, plays the whole chat: see [Replay a chat](replay.md) (from version 0.6).
+You already chatted in this world with SillyTavern? **Replay a chat…**, under the simulator, plays the whole chat: see [Replay a chat](replay.md).
 
-At the top right, next to **Import JSON…**, the icon with a number is the **Checks**. Click it to see what could go wrong: a card without keys, a text that is too long, a word too common to be a key. If a warning is fine for you, click **Hide** (from version 0.9). It stays under **Hidden**, at the end of the list, and comes back if what causes it changes. An error stops the export, so it cannot be hidden. Before version 0.9, the checks are under the simulator.
+At the top right, next to **Import JSON…**, the icon with a number is the **Checks**. Click it to see what could go wrong: a card without keys, a text that is too long, a word too common to be a key. If a warning is fine for you, click **Hide**. It stays under **Hidden**, at the end of the list, and comes back if what causes it changes. An error stops the export, so it cannot be hidden.
 
 ![The list of checks, opened from its icon at the top right](images/checks.png)
 
@@ -58,7 +57,7 @@ Write the name of another card in a text, and Lore Builder links them. Under the
 
 ## All your worlds
 
-*From version 0.9.* **My worlds**, on the start screen or in the **File** menu, shows every world of your computer. The one that you changed last comes first.
+**My worlds**, on the start screen or in the **File** menu, shows every world of your computer. The one that you changed last comes first.
 
 ![My worlds: a tile for each world, with its picture, its cards and its bots](images/my-worlds.png)
 
@@ -74,16 +73,16 @@ The picture is the one of [its page](page.md), or else the image of its first bo
 
 - **Drafts** are cards that are not ready. The AI never gets them. Drag a card there, or use its **+**.
 - The **Enabled** switch turns a card off without moving it, and everything inside it too.
-- **History**, on the right, lists the earlier versions of the open card or bot (from version 0.9). See [below](#go-back-to-an-earlier-version).
-- Removed cards go to the **Trash can**, at the bottom left, where you can restore them. A deleted world goes there too: **Delete this world…**, in the menu under its name, or at the bottom of **World settings…** before version 0.8. **Empty trash can** erases all of it for good.
-- **Duplicate this world…**, in the menu under the name of the world, makes a second world with the same cards, private notes, bots and page. Change anything there, the first one stays as it is. If you like the result, make the same changes in the first one: the two are never put together. This is there since version 0.8.
-- **Backup**, in the menu under the name of the world, at the top left, has **Save backup**, which copies everything, and **Load backup…**, which goes back to a copy. In version 0.3 and earlier, they are **Back up world** and **Restore backup…**. Do it before a big change.
+- **History**, on the right, lists the earlier versions of the open card or bot. See [below](#go-back-to-an-earlier-version).
+- Removed cards go to the **Trash can**, at the bottom left, where you can restore them. A deleted world goes there too: **Delete this world…** is in the menu under its name. **Empty trash can** erases all of it for good.
+- **Duplicate this world…**, in the menu under the name of the world, makes a second world with the same cards, private notes, bots and page. Change anything there, the first one stays as it is. If you like the result, make the same changes in the first one: the two are never put together.
+- **Backup**, in the menu under the name of the world, at the top left, has **Save backup**, which copies everything, and **Load backup…**, which goes back to a copy. Do it before a big change.
 
 ![The menu of the world, at the top left](images/menu.png)
 
 ### Go back to an earlier version
 
-*From version 0.9.* Each time you save a card or a bot, Lore Builder keeps the version before it. You do not need git for that, and there is nothing to turn on.
+Each time you save a card or a bot, Lore Builder keeps the version before it. You do not need git for that, and there is nothing to turn on.
 
 1. Open the card or the bot. Its versions are on the right, in **History**, under the simulator.
 2. Click a date. Only what is different from now is shown, and the differences are underlined.
@@ -92,7 +91,7 @@ The picture is the one of [its page](page.md), or else the image of its first bo
 ![The history of a card: the text as it was, next to the text of now](images/history.png)
 
 - It also has what an AI, an import or another card changed.
-- It starts with version 0.9: what you changed before that is not in it.
+- What you changed with version 0.8 or earlier is not in it.
 - Up to 50 versions are kept for each card. Then, the ones that lasted the least go first.
 - The place, the type and the private notes of a card stay as they are now, and so does the image of a bot.
 - It follows a card that you rename, move, delete or restore. **Empty trash can** also erases the history of what was in it.

@@ -1,8 +1,6 @@
 ---
 title: Worlds inside an image
 description: Keep and share worlds as images, in a library on your computer
-since: "0.4"
-menus: true
 ---
 
 # Worlds inside an image
@@ -13,7 +11,7 @@ To see some, look at the [official library](https://github.com/lore-toolbox/lore
 
 ## Make one
 
-1. In the **Bots** tab, open a bot. Give it an image, or it gets a drawing with a question mark (before version 0.5, it needs one).
+1. In the **Bots** tab, open a bot. Give it an image, or it gets a drawing with a question mark.
 2. Click **Export bot…**, choose **Image (PNG)**, keep **Include the lorebook**, and choose **Download**.
 
 SillyTavern reads this file as usual. Lore Builder also finds the world in it, with its tree.
@@ -36,13 +34,13 @@ The drafts and the cards that are off stay out, unless you tick the box that inc
 
 The character of someone else, made without Lore Builder, works too. Its lorebook has no tree, so its cards arrive in the inbox: drag each one to its section. A JSON file of a character works the same way.
 
-A `.charx` file works too (*from version 0.8*): some sites, such as [Illarin](https://illarin.com), give their characters this way. If Lore Builder made the character, its world comes back with its tree. The other pictures of the file, such as expressions, are left out.
+A `.charx` file works too: some sites, such as [Illarin](https://illarin.com), give their characters this way. If Lore Builder made the character, its world comes back with its tree. The other pictures of the file, such as expressions, are left out.
 
 For a lorebook alone, see [Bring a lorebook here](sillytavern.md#bring-a-lorebook-here).
 
 ## Play one
 
-*From version 0.9.* In **My library…**, each image has a download button, next to its trash can. Choose where you want to play:
+In **My library…**, each image has a download button, next to its trash can. Choose where you want to play:
 
 - **SillyTavern** gets one PNG, with the lorebook inside.
 - **JanitorAI** takes the bot from the PNG, but not the lorebook. You get [each file with its step](janitorai.md#bring-your-bot-there), also for the image of someone else.
@@ -51,10 +49,10 @@ If the author wrote recommended settings for SillyTavern, you see them there.
 
 ## Keep a library
 
-*From version 0.5.* Your library is a folder of images on your computer: **Library**, next to your worlds. You need no account, and nothing is sent.
+Your library is a folder of images on your computer: **Library**, next to your worlds. You need no account, and nothing is sent.
 
 - **Your bots go there when you save them.** The new version takes the place of the former one. When you change the cards of the world, the images follow the next time you open the library.
-- **The name of a file** is the one of the world, then the one of the bot: `Saltmere - Odile Marsh.png`. The bots of a world are then together in the folder too. If you rename one of them, the file follows. In version 0.5, the bot came first: opening **My library…** renames these files.
+- **The name of a file** is the one of the world, then the one of the bot: `Saltmere - Odile Marsh.png`. The bots of a world are then together in the folder too. If you rename one of them, the file follows.
 - **The bots that you already have** get there when you open **My library…**, if their world is in **Recent worlds**. Those that are not there have an empty place under the name of their world, or are named above the images: click **Add** to put one there.
 - **My library…** shows your bots first, then the images from others, then those that are only on git, if you use it. In each part, the images are grouped by world. If two images have the same bot and the same world, each says in which folder its world is: you probably have two copies of that world.
 - **Add an image that someone sent you**: open **My library…**, in the **Library** menu, and drop the PNG on the page. You can also put it in the folder yourself.
@@ -63,13 +61,13 @@ If the author wrote recommended settings for SillyTavern, you see them there.
 - **Click an image from someone else** to see what is inside, and import it.
 - **Change a bot that you imported**, or one of its cards: your version appears among your bots, marked **Your version**, the next time you open the library. The original stays with the images from others. Click it, then **Open your copy**, to go to yours.
 - **Send one to a friend**: click it, then **Export bot…**, and **SillyTavern**. You can also click **Open the folder**, and take the file.
-- **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder. Saving the bot does not bring it back, but **Add**, in its empty place, does. In version 0.6 and earlier, it is **Save to library**, on the bot.
+- **Remove one** with its small trash can. You can restore it from the trash can of Lore Builder. Saving the bot does not bring it back, but **Add**, in its empty place, does.
 
 ![My library: an image for each bot, with its tags and its language](images/library.png)
 
 ### Tags
 
-*From version 0.7.* In the **Bots** tab, click **+ Tag**, and choose those that fit the bot: Fantasy, Slow burn, Slice of life… The list is the same for everybody, so that a tag means the same in every library.
+In the **Bots** tab, click **+ Tag**, and choose those that fit the bot: Fantasy, Slow burn, Slice of life… The list is the same for everybody, so that a tag means the same in every library.
 
 In the library, yours or the one of someone else, click a tag to only see the bots that have it. Click a second one for those that have both. The search field, which is there from nine images on, finds them too.
 
@@ -79,7 +77,7 @@ SillyTavern shows the same tags. The model does not get them. If a bot that you 
 
 ### Language
 
-*From version 0.8.* In the **Bots** tab, choose the **Language** that the bot speaks, which is mostly the one of its **First message**. A new bot starts with the one of the other bots of its world. If it is the first one, it takes the language that AI writes in there, if you chose one. In the library, a small mark such as **FR** on its image says it. When there are at least two languages, a list lets you see only the bots of one. **Not specified** has those that do not say it.
+In the **Bots** tab, choose the **Language** that the bot speaks, which is mostly the one of its **First message**. A new bot starts with the one of the other bots of its world. If it is the first one, it takes the language that AI writes in there, if you chose one. In the library, a small mark such as **FR** on its image says it. When there are at least two languages, a list lets you see only the bots of one. **Not specified** has those that do not say it.
 
 It is only there to find the bot: the model does not get it. If the bot should always reply in this language, write so in the bot itself.
 
@@ -112,7 +110,7 @@ When you remove an image that is on git, a box lets you take it off git too. It 
 
 ### One folder for each world
 
-*From version 0.7.1.* In the repo, each world has a folder:
+In the repo, each world has a folder:
 
 ```
 Saltmere/
@@ -148,11 +146,9 @@ Before version 0.7.1, each bot had a folder at the root of the repo, or was ther
 
 Update Lore Builder on all your computers. If one of them still publishes with an earlier version, it uses the former folders again. **My library…** then shows a button that puts everything back in its place.
 
-**In version 0.4**, there is no folder: **Publish to library…**, on a bot, sends its image straight to the repo, and **My library…** shows what is there.
-
 ## Open the library of someone
 
-*From version 0.6.* **My library…** can show the libraries of other people too. The [official one](https://github.com/lore-toolbox/lore-library), with the demo worlds, is already in the list.
+**My library…** can show the libraries of other people too. The [official one](https://github.com/lore-toolbox/lore-library), with the demo worlds, is already in the list.
 
 1. In **My library…**, click **Add a library…**, and paste its address on GitHub. You need no account.
 2. Look around. Only small pictures are downloaded, so a large library opens fast too.
@@ -167,9 +163,9 @@ The list at the top goes from one library to another.
 - **When its author publishes a new version**, it shows **↑ New version**. Nothing changes until you click. Your former image then goes to the trash can, and your worlds stay as they are.
 - **It stays apart from your own bots**, under **From others**, and has no button to publish it: its author already did.
 
-To look at a library once, without adding it, choose **Get a world from a link** in the **Library** menu. In version 0.5 and earlier, it is the only way.
+To look at a library once, without adding it, choose **Get a world from a link** in the **Library** menu.
 
-Lore Builder asks GitHub for these files when you open such a library, when you open yours and it has downloaded images, and when you load the demo world. GitHub then sees your internet address, as for any page that you open there. A library made with version 0.5 or earlier has no list of its images yet: the whole repo is downloaded, up to 100 MB.
+Lore Builder asks GitHub for these files when you open such a library, when you open yours and it has downloaded images, and when you load the demo world. GitHub then sees your internet address, as for any page that you open there. If a library has no list of its images, the whole repo is downloaded, up to 100 MB.
 
 ## You changed it in SillyTavern
 

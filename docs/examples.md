@@ -1,7 +1,6 @@
 ---
 title: Learn from the demo worlds
 description: Links, random events and levels, on cards that you can open and change
-since: "0.8"
 ---
 
 # Learn from the demo worlds

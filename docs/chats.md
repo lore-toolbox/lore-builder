@@ -1,7 +1,6 @@
 ---
 title: Learn from a chat
 description: Let AI find what your world should remember of a chat, and choose what goes in
-since: "0.5"
 ---
 
 # Learn from a chat

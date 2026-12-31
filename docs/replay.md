@@ -1,7 +1,6 @@
 ---
 title: Replay a chat
 description: See which cards each reply of a real chat had with it, and which ones never came up
-since: "0.6"
 ---
 
 # Replay a chat

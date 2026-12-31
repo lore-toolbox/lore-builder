@@ -1,7 +1,6 @@
 ---
 title: Let things happen by chance
 description: Events that come up by themselves while you play, such as a storm that nobody expects
-since: "0.8"
 ---
 
 # Let things happen by chance

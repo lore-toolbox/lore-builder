@@ -1,7 +1,6 @@
 ---
 title: Check a whole world
 description: Find the names without a card, the cards that never come up, and the contradictions
-since: "0.5"
 ---
 
 # Check a whole world
@@ -37,7 +36,7 @@ AI misses some, above all in a large world: it is read in parts, and each card i
 
 ## See the world as a map
 
-*From version 0.7.* Open the menu under the name of the world, and choose **Map of the world…**. Each card is a ball:
+Open the menu under the name of the world, and choose **Map of the world…**. Each card is a ball:
 
 - A line between two balls: the text of one card names the other.
 - A dashed line: one card is inside the other.

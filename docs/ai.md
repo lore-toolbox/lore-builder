@@ -1,8 +1,6 @@
 ---
 title: Write with AI
 description: Get an API key, set up AI, and know what it costs and what is sent
-since: "0.3"
-menus: true
 ---
 
 # Write with AI
@@ -57,7 +55,7 @@ It depends on the model, and prices change, so look at the [list of models](http
 
 ### Start a chat
 
-*From version 0.7.* AI can also draft how a chat starts. Open a bot, and click **Write with AI…** above its **Scenario** or its **First message**. If the field is empty and the bot has a description, you can leave the idea empty too.
+AI can also draft how a chat starts. Open a bot, and click **Write with AI…** above its **Scenario** or its **First message**. If the field is empty and the bot has a description, you can leave the idea empty too.
 
 The AI is asked to agree with the bot and the world, and to leave your own words and actions to you. A model can still slip, so read it first. As on a card, you see it next to your text, and nothing changes before you click **Use this**.
 

@@ -1,8 +1,6 @@
 ---
 title: Bring your notes from Obsidian
 description: Turn a vault of Obsidian, or any folder of Markdown notes, into the cards of a world
-since: "0.7"
-menus: true
 ---
 
 # Bring your notes from Obsidian
