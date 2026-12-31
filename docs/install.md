@@ -57,6 +57,6 @@ Your worlds are in another folder, so they stay, and so do your settings. Only i
 
 Lore Builder tells you when a new version is out: a line at the top of the page, with a link to what changed and to the download. Close it, and it does not come back for that version. To look yourself, choose **Check for updates…** in the **Help** menu.
 
-For this, it asks GitHub for the number of the latest version when it starts, at most once a day: nothing about you or your worlds is sent. GitHub sees your internet address, as any site does. Nothing is downloaded or installed by itself. To turn it off, untick the box in **File**, **Settings…**, **Updates**.
+For this, it asks GitHub for the number of the latest version when it starts, at most once a day: nothing about you or your worlds is sent. GitHub sees your internet address, as any site does. Nothing is downloaded or installed by itself. To turn it off, untick the box in **Settings**, **Updates**.
 
 The version you have is in **Help**, **About…**.

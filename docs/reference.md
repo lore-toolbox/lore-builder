@@ -192,7 +192,7 @@ In version 0.2 and earlier, `config.yaml` was next to the start script. If you c
 
 ### Experimental features
 
-These features work, but they may still change. To see them, open **File**, **Settings…**, **Experimental**, tick **Show the experimental features**, and save. `--experimental` shows them for one time. `--dev` does not: it is only for the debugging tools. Tell us what you think in [an issue](https://github.com/lore-toolbox/lore-builder/issues).
+These features work, but they may still change. To see them, open **Settings**, **Experimental**, tick **Show the experimental features**, and save. `--experimental` shows them for one time. `--dev` does not: it is only for the debugging tools. Tell us what you think in [an issue](https://github.com/lore-toolbox/lore-builder/issues).
 
 **Levels of a story**. A bot goes from stranger to friend, and tells its secret only then:
 

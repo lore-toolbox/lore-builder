@@ -153,3 +153,25 @@ test("the source in a public library comes from its archive, and only that folde
     await assert.rejects(downloadWorld("https://github.com/a/cut", { folder: "Saltmere/source", into, base }), /damaged/);
   } finally { server.close(); }
 });
+
+test("the state of each world on git, with one look at each repo", async () => {
+  const { u, repo, into, p, computer } = start(), alone = start(), lost = start(), all = [u, alone.u, lost.u];
+  assert.deepEqual(await p.worldsState(all, ""), { worlds: {}, repos: [], errors: [] }); // git is an extra
+  const publish = async (from: Publisher, of: Universe) => { const plan = await from.plan(of, repo); await from.publish(of, repo, {}, plan.id); };
+  const state = async () => { const { worlds, repos, errors } = await p.worldsState(all, repo); return [all.map((w) => worlds[w.root]?.state), repos.length, errors.length]; };
+  p.setOwnRepo(lost.u.root, join(dir, "nowhere.git"));
+  assert.deepEqual(await state(), [["new", "new", undefined], 1, 1]);
+  await publish(p, u);
+  assert.deepEqual(await state(), [["same", "new", undefined], 1, 1]);
+  setCardImage(u, "locations/harbor.md", { data: null });
+  assert.deepEqual((await state())[0], ["behind", "new", undefined]);
+  await publish(p, u);
+  const other = computer(), copy = rootOf(await other.getWorld(repo, into, undefined, repo));
+  setCardImage(copy, "characters/bram-tillery.md", { data: PIXEL });
+  await publish(other, copy);
+  assert.deepEqual((await state())[0], ["ahead", "new", undefined]);
+  setCardImage(u, "characters/odile-marsh.md", { data: null });
+  assert.deepEqual((await state())[0], ["both", "new", undefined]);
+  await publish(p, u);
+  assert.deepEqual((await state())[0], ["same", "new", undefined]);
+});

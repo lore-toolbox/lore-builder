@@ -37,8 +37,8 @@ config.yaml, copy it from the old folder to the new one before you start it.
 Before a big change, open the menu under the world's name, at the top left, then
 "Backup", and click "Save backup". "Load backup" brings a copy back.
 
-To open the editor from your phone, or to use AI with your own API key, open the
-"File" menu, then "Settings".
+To open the editor from your phone, or to use AI with your own API key, open
+"Settings", at the top.
 
 Lore Builder only runs on your computer, and only that computer can open it
 unless you change the settings. Your texts are not sent anywhere, except to the

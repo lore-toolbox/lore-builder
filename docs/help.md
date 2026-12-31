@@ -62,7 +62,7 @@ Small models miss more, and propose more trivia. Try another one first, then **R
 
 If it stays bad, help us to improve it:
 
-1. In **File**, **Settings…**, **Debugging**, tick **Show debugging tools**, and save.
+1. In **Settings**, **Debugging**, tick **Show debugging tools**, and save.
 2. In the menu under the name of the world, choose **Learn from a chat…**, then **Export as JSON…** at the top. There is no need to read the chat again.
 3. Attach the file to [an issue](https://github.com/lore-toolbox/lore-builder/issues), and say what you expected.
 

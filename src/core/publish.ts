@@ -72,6 +72,14 @@ export interface PublishPlan {
   /** Identifies this plan, so that only what was shown is sent. */
   id: string;
 }
+/** A world of this computer, next to the repo where it goes. `both`: it changed here and there. `ahead`: only there. */
+export interface WorldOnGit { state: "new" | "same" | "behind" | "ahead" | "both"; /** Why it cannot be compared. */ problem?: string }
+export interface WorldsOnGit {
+  /** By root. Those without a repo, or whose repo cannot be read, are missing. */
+  worlds: Record<string, WorldOnGit>;
+  repos: { repo: string; web?: string; visibility: Visibility }[];
+  errors: string[];
+}
 export interface PublishResult { sent: number; received: number; /** The copy made before changing the world. */ backup?: string; web?: string }
 
 /** What goes to the repo of the library: one image, with its world inside. */
@@ -266,6 +274,29 @@ export class Publisher {
       if (commit) this.change(universe.root, (known) => ({ ...known, published: { ...known.published, [copy.repo]: { folder, commit, bots, drafts, notes, visibility } } }));
       return { sent: plan.outgoing.length, received: incoming.length, ...(backup && { backup }), ...(plan.web && { web: plan.web }) };
     });
+  }
+
+  /** Which worlds are on git as they are now. Each repo is only asked once. Changes nothing. */
+  async worldsState(universes: Universe[], defaultRepo: string, signal?: AbortSignal): Promise<WorldsOnGit> {
+    const found: WorldsOnGit = { worlds: {}, repos: [], errors: [] }, byRepo = new Map<string, Universe[]>();
+    for (const u of universes) { const repo = this.ownRepo(u.root) || checkRepo(defaultRepo); if (repo) byRepo.set(repo, [...byRepo.get(repo) ?? [], u]); }
+    await Promise.all([...byRepo].map(async ([repo, inside]) => {
+      try {
+        await this.open(repo, async (copy) => {
+          const now = await stateOf(copy, signal), web = webAddress(repo)?.replace(/\.git$/, "");
+          found.repos.push({ repo, ...(web && { web }), visibility: now.visibility });
+          for (const universe of inside) {
+            const known = this.read()[universe.root]?.published?.[repo];
+            if (!known || !now.tip || !await copy.has(known.commit, now.tip)) { found.worlds[universe.root] = { state: "new" }; continue; }
+            try {
+              const { plan } = await prepare(copy, { universe, isOwn: this.ownRepo(universe.root) !== "" && repo !== defaultRepo, known }, {}, signal, now), isIn = plan.incoming.length > 0, isOut = plan.outgoing.length > 0;
+              found.worlds[universe.root] = { state: plan.conflicts.length || (isIn && isOut) ? "both" : isIn ? "ahead" : isOut ? "behind" : "same" };
+            } catch (e) { if (!(e instanceof LoreError)) throw e; found.worlds[universe.root] = { state: "behind", problem: e.message }; }
+          }
+        });
+      } catch (e) { if (!(e instanceof LoreError)) throw e; found.errors.push(e.message); }
+    }));
+    return found;
   }
 
   /** What is in the repo of the library, compared with the images of this computer. `others` are only in the repo, with their ids. */
@@ -857,10 +888,16 @@ function checkFolder(folder: string): string {
   return folder;
 }
 
-async function prepare(copy: Copy, { universe, isOwn, known }: World, options: PublishOptions, signal?: AbortSignal) {
+/** What a repo has now. */
+async function stateOf(copy: Copy, signal?: AbortSignal) {
+  const [{ branch, tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]);
+  return { branch, tip, visibility, signer };
+}
+
+async function prepare(copy: Copy, { universe, isOwn, known }: World, options: PublishOptions, signal?: AbortSignal, now?: Awaited<ReturnType<typeof stateOf>>) {
   const { repo } = copy;
   const cards = universe.loadAll(); // refuses unreadable cards
-  const [{ branch, tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(repo), signerOf(copy)]);
+  const { branch, tip, visibility, signer } = now ?? await stateOf(copy, signal);
   const isNew = !known || !tip || !await copy.has(known.commit, tip);
   const paths = isOwn || !isNew ? [] : [...(await copy.files(tip)).keys()], isTaken = (name: string) => isShelf(name, paths);
   /** The same repo can be the one of the library, where the world has a folder with its bots. */

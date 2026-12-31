@@ -17,7 +17,7 @@ import type { BotSuggestion } from "../core/bot-ai.js";
 import type { BotAt, Origin, TrashedImage } from "../core/library-folder.js";
 import type { KnownLibrary } from "../core/libraries.js";
 import type { LibraryImage, LibraryView } from "../core/library.js";
-import type { Change, LibraryPlan, PagePlan, PublishOptions, PublishPlan, PublishResult, Signer, SourceOptions, SourcePlan } from "../core/publish.js";
+import type { Change, LibraryPlan, PagePlan, PublishOptions, PublishPlan, PublishResult, Signer, SourceOptions, SourcePlan, WorldOnGit, WorldsOnGit } from "../core/publish.js";
 import { forReaders, headingsOf, pageBlocks, type PageItem, type PageSource, type Picture, resolve, toHtml, toMarkdown, TO_ADD } from "../core/page-format.js";
 import type { PageView } from "../core/page.js";
 import type { BotExport, SillyTavernResult } from "../core/sillytavern.js";
@@ -2651,19 +2651,47 @@ async function showWorldsPage() {
 async function loadWorlds() {
   const load = ++shelfLoads, page = await api<WorldsPage>("worlds");
   if (!worldsOpen || load !== shelfLoads) return;
-  const { worlds, deleted, folder } = page, places = [{ title: "", of: worlds.filter((w) => !w.isElsewhere) }, { title: "In other folders", of: worlds.filter((w) => w.isElsewhere) }];
+  const show = (git?: WorldsOnGit, error?: string) => showWorlds(page, git, error);
+  show();
+  if (!page.isHere || !page.withRepo.length) return;
+  let git: WorldsOnGit | undefined, error: string | undefined;
+  try { git = await api<WorldsOnGit>("worlds/git", {}); } catch (e) { error = (e as Error).message; }
+  if (worldsOpen && load === shelfLoads) show(git, error);
+}
+
+/** `git` comes later: the worlds do not wait for it. */
+function showWorlds({ worlds, deleted, folder, withRepo, isHere }: WorldsPage, git?: WorldsOnGit, error?: string) {
+  const errors = [...new Set([...(error === undefined ? [] : [error]), ...git?.errors ?? []])], count = (...states: WorldOnGit["state"][]) => Object.values(git?.worlds ?? {}).filter((w) => states.includes(w.state)).length;
+  const places = [{ title: "", of: worlds.filter((w) => !w.isElsewhere) }, { title: "In other folders", of: worlds.filter((w) => w.isElsewhere) }];
   showInLibrary([
     h("div", { className: "library-tools" }, h("h2", {}, `My worlds: ${countOf(worlds.length, "world")}`),
       h("button", { className: "primary", onclick: () => void attempt(() => newWorld()) }, "Create new world"), h("button", { onclick: () => void attempt(chooseImport) }, "Import…"),
       h("button", { title: "For a world that is kept elsewhere", onclick: () => void attempt(openWorld) }, "Open another folder…")),
+    // Git is an extra: without it, one quiet line offers it.
+    isHere && worlds.length > 0 && !withRepo.length && h("p", { className: "hint" }, "They are only on this computer. ", h("button", { className: "link", onclick: () => void attempt(() => openSettings("Git")) }, "Keep a copy on git…")),
+    ...(git?.repos ?? []).map(({ repo, web, visibility }) => h("p", {}, h("strong", {}, visibilityLabel(visibility)), ` · ${repo} `, web !== undefined && h("a", { href: web, target: "_blank", rel: "noreferrer" }, "Open"))),
+    git && git.repos.length > 0 && h("p", { className: "hint" }, `${[count("new") && `${count("new")} not on git`, count("behind", "both") && `${count("behind", "both")} changed since`, count("ahead", "both") && `${count("ahead", "both")} changed on git`].filter(Boolean).join(", ") || "All of them are there"}.`),
+    isHere && withRepo.length > 0 && !git && !errors.length && h("p", { role: "status" }, "Looking at what is on git…"),
+    errors.length > 0 && h("div", { className: "banner" }, ...errors.map((e) => h("p", {}, `Your worlds are here, but a repo cannot be read. ${e}`)), h("button", { onclick: () => void attempt(loadWorlds) }, "Try again"), " ", h("button", { onclick: () => void attempt(() => openSettings("Git")) }, "Settings")),
     !worlds.length && h("p", { className: "empty" }, "No world yet. Create one, or import what you have."),
-    ...places.filter((p) => p.of.length).flatMap(({ title, of }) => [title !== "" && h("h3", {}, title), h("div", { className: "worlds" }, ...of.map((w) => worldTile(w, worlds)))]),
+    ...places.filter((p) => p.of.length).flatMap(({ title, of }) => [title !== "" && h("h3", {}, title), h("div", { className: "worlds" }, ...of.map((w) => worldTile(w, worlds, git?.worlds[w.root])))]),
     deleted.length > 0 && h("p", { className: "see-deleted" }, `There ${deleted.length === 1 ? "is" : "are"} ${countOf(deleted.length, "deleted world")}, `, h("button", { className: "link", onclick: openTrashFromShelf }, `click here to see ${deleted.length === 1 ? "it" : "them"}`), "."),
     h("div", { className: "path" }, folder),
   ], undefined);
 }
 
-function worldTile(world: WorldTile, all: WorldTile[]): HTMLElement {
+/** Whether a world is on git as it is here, or a button to send it. */
+function worldOnGit({ root, name }: WorldTile, { state: at, problem }: WorldOnGit) {
+  const publish = () => publishWorld({ root, name }), button = (label: string, title: string, className = "changed") => imageTool(label, title, publish, className);
+  return h("div", { className: "world-git" }, problem !== undefined ? h("small", { className: "warning" }, problem)
+    : at === "new" ? button("+ Publish", `${name}: not on git. Publish it`, "")
+    : at === "same" ? h("span", { className: "same" }, "✓ On git")
+    : at === "behind" ? button("↑ Update", `${name}: it changed since it was sent. Publish it again`)
+    : at === "ahead" ? button("↓ Get the changes", `${name}: it changed on git. Bring the changes here`)
+    : button("↑↓ Compare…", `${name}: it changed here and on git. See how to put both together`));
+}
+
+function worldTile(world: WorldTile, all: WorldTile[], onGit?: WorldOnGit): HTMLElement {
   const { root, name, cards, bots, picture, problem, isElsewhere } = world, isOpen = worldOpen() && root === state.root;
   const open = () => (isOpen ? closeLibrary() : openInPage(root));
   const src = picture && `api/${picture.of === "page" ? "page/picture" : "bot/image"}?${new URLSearchParams({ world: root, file: picture.file, version: picture.version })}`;
@@ -2671,6 +2699,7 @@ function worldTile(world: WorldTile, all: WorldTile[]): HTMLElement {
     h("small", {}, isOpen ? "Open now" : editedOn(world)), (isElsewhere || folderNote(world, all) !== "") && h("small", {}, isElsewhere ? root : folderNote(world, all)), problem !== undefined && h("small", { className: "warning" }, `It cannot be opened: ${problem}`)];
   return h("div", { className: "stored" },
     problem === undefined ? h("button", { className: "library-image", title: bots.length ? `Bots: ${bots.join(", ")}` : root, ariaLabel: `Open ${name}`, onclick: () => void attempt(async () => open()) }, ...inside) : h("div", { className: "library-image" }, ...inside),
+    onGit && problem === undefined && worldOnGit(world, onGit),
     h("div", { className: "stored-tools" },
       ...(problem === undefined ? [imageTool("Open", `Open ${name}`, async () => open()), imageTool("Duplicate…", `Duplicate ${name}`, () => duplicateWorld(world))] : []),
       ...(problem === undefined && cards ? [imageTool(downloadIcon(), `Export the lorebook of ${name}, for SillyTavern or JanitorAI`, () => exportWorld(world), "end")] : []),
@@ -2966,6 +2995,7 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
       search, addLibraryButton(),
       isHere && h("button", { onclick: () => void attempt(() => api("tool/folder", { of: "library" })) }, "Open the folder"),
       trashed > 0 && h("button", { onclick: openTrashFromShelf }, `Trash can (${trashed})`)),
+    h("p", {}, "Your finished bots, ready to play or share."),
     h("p", { className: "hint" }, "Each image holds a character, often with its whole world. They stay on this computer. Drop here the PNG that someone sent you, or put it in the folder."),
     ...(!isHere || !repo ? [] // git is an extra: without it, nothing here speaks of it
       : shelfError ? [h("div", { className: "banner" }, h("p", {}, `Your images are here, but the repo cannot be read. ${shelfError}`), h("button", { onclick: () => void attempt(loadLibrary) }, "Try again"), h("button", { onclick: () => void attempt(() => openSettings("Git")) }, "Settings"))]
@@ -3696,7 +3726,7 @@ async function deleteWorld(world?: { root: string; name: string; cards: number; 
     drafts.clear();
     botDrafts.clear();
     await ask("World deleted", "OK",
-      h("p", {}, `${name} is in the trash can${alsoImages.checked ? `, and so ${images.length === 1 ? "is its image" : "are its images"}` : ""}. You can restore ${alsoImages.checked ? "them" : "it"} from there: it is at the bottom of My worlds, in the File menu.`),
+      h("p", {}, `${name} is in the trash can${alsoImages.checked ? `, and so ${images.length === 1 ? "is its image" : "are its images"}` : ""}. You can restore ${alsoImages.checked ? "them" : "it"} from there: it is in the Worlds menu.`),
       ...left);
     location.assign(worldsOpen ? "./?view=worlds" : "./");
   }, "remove");
@@ -3740,20 +3770,26 @@ function submenu(label: string, ...items: HTMLElement[]): HTMLElement[] {
   return [button, content];
 }
 
-function renderFileMenu({ recent, deleted, deletedImages }: Pick<Home, "recent" | "deleted" | "deletedImages">) {
+function openTrash() {
+  if (document.body.classList.contains("in-settings")) closeSettings();
+  if (libraryOpen || worldsOpen || !worldOpen()) openTrashFromShelf();
+  else showTrash();
+}
+
+function renderWorldsMenu({ recent, deleted, deletedImages }: Pick<Home, "recent" | "deleted" | "deletedImages">) {
   const removed = deleted.length + deletedImages.length;
   const others = recent.filter((w) => w.root !== state.root);
-  $("file-menu").replaceChildren(
+  $("worlds-menu").replaceChildren(
     menuItem("New world…", () => newWorld()), menuItem("My worlds…", openMyWorlds),
     ...(others.length ? submenu("Recent worlds", ...others.map((w) => menuItem(w.name, () => openInPage(w.root), folderNote(w, recent)))) : []),
-    ...(worldOpen() ? [menuItem("Close current world", closeWorld)] : []),
+    menuItem("Get a world from a link…", getWorld),
     h("hr"),
-    ...(worldOpen() ? [] : [menuItem(`Trash can${removed ? ` (${removed})` : ""}`, worldTrash)]),
-    menuItem("Settings…", () => openSettings()));
+    menuItem(`Trash can${removed && !worldOpen() ? ` (${removed})` : ""}`, openTrash),
+    ...(worldOpen() ? [menuItem("Close current world", closeWorld)] : []));
 }
 
 function renderLibraryMenu() {
-  $("library-menu").replaceChildren(menuItem("My library…", openMyLibrary), menuItem("Get a world from a link…", getWorld), menuItem("Import from an image…", importImage));
+  $("library-menu").replaceChildren(menuItem("My library…", openMyLibrary), menuItem("Import from an image…", importImage));
 }
 
 function renderWorldMenu() {
@@ -3769,7 +3805,7 @@ function renderWorldMenu() {
 /** What the menus show, as of the last time one was opened. */
 let lastHome: Pick<Home, "recent" | "deleted" | "deletedImages"> = { recent: [], deleted: [], deletedImages: [] };
 const MENU_CONTENT: Record<string, () => void> = {
-  "file-menu": () => renderFileMenu(lastHome), "library-menu": renderLibraryMenu, "world-menu": renderWorldMenu,
+  "worlds-menu": () => renderWorldsMenu(lastHome), "library-menu": renderLibraryMenu, "world-menu": renderWorldMenu,
 };
 
 for (const menu of document.querySelectorAll<HTMLElement>(".menu")) {
@@ -3801,6 +3837,8 @@ for (const menu of document.querySelectorAll<HTMLElement>(".menu")) {
   button.addEventListener("keydown", move);
   menu.addEventListener("keydown", move);
 }
+
+$("open-settings").onclick = () => void attempt(() => openSettings());
 
 $("about").onclick = () => {
   $("help-menu").hidePopover();
@@ -3932,9 +3970,11 @@ function signerFields(signer: Signer, fallback?: Signer) {
   return { content: [h("div", { className: "row" }, field("Name", name), field("Email", email)), about], values: () => ({ name: name.value, email: email.value }), email };
 }
 
-async function publishWorld() {
-  if (!state.ai.canSetUp) return void await ask("Publish", "OK", h("p", {}, document.body.dataset.guest ?? "A world can only be published from the computer that runs Lore Builder."));
-  if (!state.git.repo) {
+/** From its menu, or from My worlds, where it is often not the open one. */
+async function publishWorld({ root, name }: { root: string; name: string } = state) {
+  const isOpen = worldOpen() && root === state.root, label = (path: string) => (isOpen ? fileLabel(path) : path), ofIt = <T>(path: string, body: unknown) => api<T>(path, body, undefined, root);
+  if (isOpen && !state.ai.canSetUp) return void await ask("Publish", "OK", h("p", {}, document.body.dataset.guest ?? "A world can only be published from the computer that runs Lore Builder."));
+  if (isOpen && !state.git.repo) {
     const where = await choose("Publish", [{ label: "Choose a repo", value: "settings" }, { label: "One only for this world", value: "world" }, { label: "Not now", value: "" }],
       h("p", {}, "Send this world to a git repo, for example on GitHub, to keep a copy elsewhere or to share it."),
       h("p", {}, "This is for those who know git a little: it must be installed on this computer, and you create the repo yourself."));
@@ -3942,14 +3982,14 @@ async function publishWorld() {
     if (where === "world") await worldSettings();
     return;
   }
-  if (!await settleUnsaved("Go on without them", "Only what is saved is published. These changes are not:")) return;
+  if (isOpen && !await settleUnsaved("Go on without them", "Only what is saved is published. These changes are not:")) return;
 
   let options: PublishOptions = {}, plan: PublishPlan | undefined, looks = 0, isRefusedEmail = false;
   const error = h("p", { className: "form-error", role: "alert" }), body = h("div", { className: "publish" });
-  const note = h("input", { placeholder: `Update ${state.name}` });
+  const note = h("input", { placeholder: `Update ${name}` });
   const submit = () => $("dialog").querySelector<HTMLButtonElement>("button.push")!;
   const list = (title: string, changes: Change[]) => changes.length > 0 && h("details", { open: true }, h("summary", {}, `${title}: ${countOf(changes.length, "file")}`),
-    h("ul", {}, ...changes.map((c) => h("li", { title: c.path }, fileLabel(c.path), " ", h("span", { className: "mark" }, CHANGE_LABELS[c.kind])))));
+    h("ul", {}, ...changes.map((c) => h("li", { title: c.path }, label(c.path), " ", h("span", { className: "mark" }, CHANGE_LABELS[c.kind])))));
   const look = async (next: PublishOptions = {}) => {
     const turn = ++looks;
     options = { ...options, ...next };
@@ -3958,12 +3998,12 @@ async function publishWorld() {
     for (const el of body.querySelectorAll("input")) el.disabled = true;
     if (!body.childElementCount) body.replaceChildren(h("p", {}, "Looking at the repo…"));
     try {
-      const found = await api<PublishPlan>("publish/plan", options);
+      const found = await ofIt<PublishPlan>("publish/plan", options);
       if (turn === looks && body.isConnected) show(found);
     } catch (e) {
       if (turn !== looks || !body.isConnected) return;
       error.textContent = (e as Error).message;
-      body.replaceChildren(h("div", { className: "path" }, state.git.repo), h("button", { type: "button", onclick: () => { error.textContent = ""; body.replaceChildren(); void look({ folder: undefined }); } }, "Try again"));
+      body.replaceChildren(isOpen ? h("div", { className: "path" }, state.git.repo) : "", h("button", { type: "button", onclick: () => { error.textContent = ""; body.replaceChildren(); void look({ folder: undefined }); } }, "Try again"));
     }
   };
   const tick = (label: string, checked: boolean, onchange: (on: boolean) => void) => {
@@ -4013,7 +4053,7 @@ async function publishWorld() {
       found.notesCount > 0 && found.notes && visibility !== "private" && h("p", { className: "banner" }, "Your private notes and the links that are only for you go with it: anyone who can open the repo can read them."),
       conflicts.length > 0 && h("div", { className: "banner" },
         h("p", {}, "These files changed both here and in the repo, and cannot be put together. Nothing was sent, and nothing changes here:"),
-        messageList(conflicts.map(fileLabel)),
+        messageList(conflicts.map(label)),
         h("p", {}, "Make the same change on one side, or send yours: the version of the repo then stays only in its history."),
         h("button", { type: "button", onclick: () => void look({ keepMine: true }) }, "Take mine for these files")),
       nothing && h("p", {}, "Everything is already there."),
@@ -4029,7 +4069,7 @@ async function publishWorld() {
     if (outgoing.length && (!signer || isRefusedEmail)) editSigner();
   };
   for (;;) {
-    const answer = choose(`Publish ${state.name}`, [{ label: "Publish", value: true }], error, body);
+    const answer = choose(`Publish ${name}`, [{ label: "Publish", value: true }], error, body);
     void look();
     if (!await answer) return void looks++;
     const sent = plan;
@@ -4037,8 +4077,9 @@ async function publishWorld() {
     toast("Publishing…");
     try {
       const { folder, bots, drafts, notes } = sent;
-      const done = await api<PublishResult>("publish", { options: { ...(folder && { folder }), bots, drafts, notes, ...(options.keepMine && { keepMine: true }) }, id: sent.id, note: note.value });
-      if (done.received) { await refresh(); renderEditor(); }
+      const done = await ofIt<PublishResult>("publish", { options: { ...(folder && { folder }), bots, drafts, notes, ...(options.keepMine && { keepMine: true }) }, id: sent.id, note: note.value });
+      if (done.received && isOpen) { await refresh(); renderEditor(); }
+      if (worldsOpen) void attempt(loadWorlds);
       return toast([done.sent && `${countOf(done.sent, "file")} sent`, done.received && `${countOf(done.received, "file")} received`].filter(Boolean).join(", ") || "Everything is already there");
     } catch (e) {
       error.textContent = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message;
@@ -5220,6 +5261,7 @@ function closeSettings() {
   $("settings").hidden = true;
   $("settings").replaceChildren();
   if (libraryOpen) void attempt(loadLibrary); // it may have a repo now
+  if (worldsOpen) void attempt(loadWorlds);
   if (worldOpen()) void attempt(async () => { await refresh(); renderEditor(); }); // AI may be ready now
   else if (!libraryOpen) void attempt(showHome); // there may be another demo
 }

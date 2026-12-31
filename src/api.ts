@@ -47,7 +47,7 @@ export interface Home {
 }
 
 /** The page My worlds. */
-export interface WorldsPage { worlds: WorldTile[]; deleted: TrashedWorld[]; folder: string }
+export interface WorldsPage { worlds: WorldTile[]; deleted: TrashedWorld[]; folder: string; /** The roots of those that have a repo: all of them, if there is one in the settings. */ withRepo: string[]; /** Whether the page is on the computer that runs the tool: only there can it publish. */ isHere: boolean }
 
 export interface CardView {
   path: string;

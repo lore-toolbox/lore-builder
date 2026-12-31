@@ -388,6 +388,10 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .stored-tools > span { padding: 4px 8px; font-size: 13px; }
 .library-tools select { flex: 0 1 auto; width: auto; max-width: 240px; }
 .stored-tools .changed { color: var(--warning); }
+.world-git { display: flex; align-items: center; min-height: 40px; padding: 0 10px 8px; font-size: 13px; }
+.world-git button { padding: 4px 8px; font-size: 13px; }
+.world-git .same { color: var(--accent); }
+.world-git .changed { color: var(--warning); }
 
 /* What AI learnt from a chat */
 .proposals, .proposals details { display: flex; flex-direction: column; gap: 14px; }
@@ -521,6 +525,6 @@ dialog.with-map { width: min(1300px, 96vw); max-height: 94vh; }
 .report > .proposal + .proposal { margin-top: 12px; }
 #apart { margin-left: 8px; padding: 2px 8px; align-self: center; border-radius: 10px; font-size: 12px; background: light-dark(#fdf0c8, #4a3c12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #apart[hidden] { display: none; }
-.see-deleted .link { text-decoration: underline; }
+.see-deleted .link, #library .hint .link { text-decoration: underline; }
 /* On a phone, the name of the world needs the room. */
 @media (max-width: 480px) { #import span { display: none; } }

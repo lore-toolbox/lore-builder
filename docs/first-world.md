@@ -5,7 +5,7 @@ description: Create a world, write cards, and see which ones a message triggers
 
 # Make your first world
 
-To look around first, choose **Try a demo…** on the start screen, then **Saltmere**. You get your own copy of this small foggy island, so try anything. It is then a world like the others, that you can open again or delete. The pictures of this guide come from it. It also has a bot, in the **Bots** tab: Odile Marsh, the keeper of the lighthouse. There is a second one for those who prefer fantasy: **Brackenhold**, a town that keeps its dragon asleep. If the demo changed in a later version, the same button offers the new one, and your copy goes to the trash can. To come back to the start screen, choose **Close current world** in the **File** menu.
+To look around first, choose **Try a demo…** on the start screen, then **Saltmere**. You get your own copy of this small foggy island, so try anything. It is then a world like the others, that you can open again or delete. The pictures of this guide come from it. It also has a bot, in the **Bots** tab: Odile Marsh, the keeper of the lighthouse. There is a second one for those who prefer fantasy: **Brackenhold**, a town that keeps its dragon asleep. If the demo changed in a later version, the same button offers the new one, and your copy goes to the trash can. To come back to the start screen, choose **Close current world** in the **Worlds** menu.
 
 ## Create it
 
@@ -65,7 +65,7 @@ Write the name of another card in a text, and Lore Builder links them. Under the
 
 ## All your worlds
 
-**My worlds**, on the start screen or in the **File** menu, shows every world of your computer. The one that you changed last comes first.
+**My worlds**, on the start screen or in the **Worlds** menu, shows every world of your computer. The one that you changed last comes first.
 
 ![My worlds: a tile for each world, with its picture, its cards and its bots](images/my-worlds.png)
 
@@ -75,7 +75,7 @@ Write the name of another card in a text, and Lore Builder links them. Under the
 - **The trash can** deletes the world. A line on the page then says how many deleted worlds there are: click it to see them in the trash can, where **Restore** brings them back.
 - **Open another folder…** is for a world that you keep elsewhere. Once opened, it stays on this page.
 
-The picture is the one of [its page](page.md), or else the image of its first bot.
+The picture is the one of [its page](page.md), or else the image of its first bot. If you keep your worlds on git, each one says whether it is there as it is now: see [Publish with git](share.md#then-each-time).
 
 ## Try things without breaking anything
 

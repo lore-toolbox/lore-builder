@@ -9,7 +9,7 @@ description: Copy a world that someone shared, or publish your own with git
 
 Someone gave you the address of a world on GitHub, such as `https://github.com/name/repo`:
 
-1. On the start screen, choose **Import…**, then **A link**. When a world is open, it is **Get a world from a link…**, in the **Library** menu.
+1. On the start screen, choose **Import…**, then **A link**. When a world is open, it is **Get a world from a link…**, in the **Worlds** menu.
 2. Paste the address, and click **Get it**.
 
 ![The window to get a world from a link](images/get-world.png)
@@ -39,12 +39,20 @@ This part is for people who know **git** a little. It keeps a copy of your world
 1. Install [git](https://git-scm.com).
 2. Create an empty repo, on GitHub or elsewhere.
 3. Check that git can sign in: `git ls-remote` with the address of your repo must end without an error. Lore Builder signs in the same way, and never sees your password.
-4. In Lore Builder, open **File**, **Settings…**, **Git**, and paste the address.
+4. In Lore Builder, open **Settings**, **Git**, and paste the address.
 5. Under it, choose the **name and email** that sign what you publish. Every reader of the repo sees them. GitHub gives you an address that hides yours: copy it from [your email settings](https://github.com/settings/emails). It ends with `users.noreply.github.com`. If git already has your name, you can leave both empty.
 
 ### Then, each time
 
-Choose **Publish…** in the menu under the name of the world. The window shows each file that goes out, and whether the repo is public. Nothing is sent before you click **Publish**.
+Open **My worlds…**, in the **Worlds** menu. Each world says whether it is on git:
+
+- **+ Publish**: it is not there. Click to send it.
+- **✓ On git**: it is there, and the same.
+- **↑ Update**: it changed here since you sent it.
+- **↓ Get the changes**: it changed there, for example from your other computer.
+- **↑↓ Compare…**: it changed on both sides.
+
+For the open world, **Publish…** is also in the menu under its name. The window shows each file that goes out, and whether the repo is public. Nothing is sent before you click **Publish**.
 
 ![The Publish window: the repo is public, and the files that go out are listed](images/publish.png)
 

@@ -93,7 +93,7 @@ A world without a bot has no image: make a bot first, or [publish its folder](sh
 
 Optional, for people who know **git** a little. [Publish with git](share.md#publish-with-git) explains how to install it, sign in, and choose the name that signs.
 
-Create an empty repo for your library. In Lore Builder, open **File**, **Settings…**, **Git**, and paste its address under **Git repo for your library of images**. It can be private.
+Create an empty repo for your library. In Lore Builder, open **Settings**, **Git**, and paste its address under **Git repo for your library of images**. It can be private.
 
 **My library…** then shows the state of each image, and you choose which ones go out:
 
@@ -146,7 +146,7 @@ Under the name of the world, in **My library…**, click **+ Publish** next to *
 - **It is up to you, world by world.** Nothing sends it if you do not ask. Once it is on git, a tick in the window of each bot and of the page sends it along.
 - **Drafts and private notes** only go to a private repo, unless you tick them.
 - **↑ Update** says that the world changed since. **Compare…** says that the source on git is not the one that this computer sent last, for example because your other computer sent it. Nothing is replaced before you say so.
-- **To get the world back**, for example on a new computer, set the same repo in **Settings…**, **Git**, open **My library…**, and click **↓ Import**. It works with a private repo too. You get the world in a new folder.
+- **To get the world back**, for example on a new computer, set the same repo in **Settings**, **Git**, open **My library…**, and click **↓ Import**. It works with a private repo too. You get the world in a new folder.
 - **It only goes one way.** What someone changes on git does not come back by itself. To work on two computers, [Publish…](share.md#publish-with-git) puts both sides together.
 - The small trash can takes it off git. Your world, its bots and its page stay.
 
@@ -185,7 +185,7 @@ The list at the top goes from one library to another.
 
 If its author published [the source of a world](#the-source-of-a-world), **The whole world**, under its name, has a button **↓ Import**: you get your own copy of the world, with all its files, to change as you like.
 
-To look at a library once, without adding it, choose **Get a world from a link** in the **Library** menu.
+To look at a library once, without adding it, choose **Get a world from a link…** in the **Worlds** menu.
 
 Lore Builder asks GitHub for these files when you open such a library, when you open yours and it has downloaded images, and when you load the demo world. GitHub then sees your internet address, as for any page that you open there. If a library has no list of its images, the whole repo is downloaded, up to 100 MB.
 

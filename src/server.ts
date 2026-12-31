@@ -29,7 +29,7 @@ import { Library } from "./core/library.js";
 import { LibraryFolder, type Origin } from "./core/library-folder.js";
 import { SOURCE } from "./core/library-source.js";
 import { checkRepo, samePlace } from "./core/repo-address.js";
-import { type LibraryFile, Publisher } from "./core/publish.js";
+import { type LibraryFile, Publisher, type WorldsOnGit } from "./core/publish.js";
 import { cardFromBot } from "./core/bot-cards.js";
 import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "./core/world-info.js";
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
@@ -279,6 +279,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       gitDates = dates;
       return { ...state, others: { id: view.id, images: view.images.map((i) => ({ ...i, id: ids[i.path]!, ...(dates[i.path] !== undefined && { publishedAt: dates[i.path]! }) })) } };
     },
+    "/api/worlds/git": (_, signal): Promise<WorldsOnGit> => publisher.worldsState(worldFolders(recent).map((root) => new Universe(root)), config.git_repo, signal),
     "/api/library/plan": async ({ file }, signal) => {
       const image = folder.read(file);
       return { ...await publisher.libraryPlan(config.library_repo, { name: String(file), image }, folder.list().identified, signal), inside: viewOf(readCharacter(image)) };
@@ -551,7 +552,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
         refused.add(ip);
         console.log(`Refused a device: ${ip} (to allow it, open Settings, then Network, and start again)`);
       }
-      return refuse(req, res, `This device is not allowed. Its address is ${ip}\nTo allow it, on the computer that runs Lore Builder, open File, then Settings, then Network. Add this address, and start Lore Builder again.`);
+      return refuse(req, res, `This device is not allowed. Its address is ${ip}\nTo allow it, on the computer that runs Lore Builder, open Settings, then Network. Add this address, and start Lore Builder again.`);
     }
     // Other websites open in the same browser must not reach the cards (DNS rebinding, cross-site requests).
     // Rebinding needs a name, so an IP address is safe.
@@ -582,7 +583,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     }
     if (req.method !== "GET") return send(res, 404, { error: "not found" });
     if (path === "/api/home") return send(res, 200, home());
-    if (path === "/api/worlds") return send(res, 200, { worlds: listWorlds(recent), deleted: listDeleted(recent), folder: defaultFolder() } satisfies WorldsPage);
+    if (path === "/api/worlds") return send(res, 200, { worlds: listWorlds(recent), deleted: listDeleted(recent), folder: defaultFolder(), withRepo: worldFolders(recent).filter((root) => publisher.ownRepo(root) || config.git_repo), isHere } satisfies WorldsPage);
     if (path === "/api/library") {
       refreshLibrary();
       const { images, others } = folder.list();

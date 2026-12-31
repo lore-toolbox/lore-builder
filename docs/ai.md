@@ -23,7 +23,7 @@ We suggest [OpenRouter](https://openrouter.ai), because one key gives access to 
 
 ## Set it up
 
-In Lore Builder, open **File**, then **Settings…**, then **AI**.
+In Lore Builder, open **Settings**, then **AI**.
 
 ![The AI settings: the provider, the key and the model](images/ai-settings.png)
 
