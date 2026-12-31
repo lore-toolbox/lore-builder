@@ -79,7 +79,10 @@ export interface WorldsOnGit {
   worlds: Record<string, WorldOnGit>;
   repos: { repo: string; web?: string; visibility: Visibility }[];
   errors: string[];
+  /** The library, where a world can have its source. Missing if there is none, or if it cannot be read. */
+  library?: SourcesOnGit;
 }
+export interface SourcesOnGit { repo: string; web?: string; visibility: Visibility; sources: LibraryState["sources"] }
 export interface PublishResult { sent: number; received: number; /** The copy made before changing the world. */ backup?: string; web?: string }
 
 /** What goes to the repo of the library: one image, with its world inside. */
@@ -299,6 +302,32 @@ export class Publisher {
     return found;
   }
 
+  /** Which worlds of this computer have their source in the library on git. Changes nothing. */
+  sourcesState(library: string, worlds: IdentifiedWorld[], signal?: AbortSignal): Promise<SourcesOnGit> {
+    return this.open(library, async (copy) => {
+      const { tip, visibility } = await stateOf(copy, signal), web = webAddress(copy.repo)?.replace(/\.git$/, "");
+      const sources = await this.comparedSources(copy, await copy.files(tip), worlds, visibility);
+      return { repo: copy.repo, ...(web && { web }), visibility, sources: sources.filter((s) => s.root !== undefined) };
+    });
+  }
+
+  /** The sources in a repo, next to the worlds of this computer. */
+  private async comparedSources(copy: Copy, files: RepoFiles, worlds: IdentifiedWorld[], visibility: Visibility): Promise<LibraryState["sources"]> {
+    const sources: LibraryState["sources"] = [];
+    for (const { folder, world, name, id, files: inside } of await this.sourcesIn(copy, files)) {
+      const known = { folder, name, id, files: inside.size, size: sizeOfSource(inside) }, here: LibraryState["sources"] = [];
+      for (const { universe } of worlds.filter((w) => w.id === world)) {
+        try {
+          const mine = idOfSource((await this.sourceHere(copy, { id: world, universe }, this.sourceChoice(copy, universe, visibility), false)).files);
+          here.push({ ...known, root: universe.root, state: mine === id ? "same" : this.sentSource(copy, universe)?.id === id ? "behind" : "other" });
+        } catch (e) { if (!(e instanceof LoreError)) throw e; here.push({ ...known, root: universe.root, problem: e.message }); }
+      }
+      // As for the pages, a world can have a copy.
+      sources.push(here.find((s) => s.state === "same") ?? here.find((s) => s.state === "behind") ?? here[0] ?? known);
+    }
+    return sources;
+  }
+
   /** What is in the repo of the library, compared with the images of this computer. `others` are only in the repo, with their ids. */
   libraryState(library: string, local: Identified[], signal?: AbortSignal, worlds: IdentifiedWorld[] = []): Promise<{ state: LibraryState; others: Images; ids: Record<string, string>; dates: Record<string, number> }> {
     return this.open(library, async (copy) => {
@@ -316,18 +345,7 @@ export class Publisher {
         }
         pages.push(here.find((p) => p.isSame) ?? here[0] ?? known);
       }
-      const sources: LibraryState["sources"] = [];
-      for (const { folder, world, name, id, files: inside } of await this.sourcesIn(copy, files)) {
-        const known = { folder, name, id, files: inside.size, size: sizeOfSource(inside) }, here: LibraryState["sources"] = [];
-        for (const { universe } of worlds.filter((w) => w.id === world)) {
-          try {
-            const mine = idOfSource((await this.sourceHere(copy, { id: world, universe }, this.sourceChoice(copy, universe, visibility), false)).files);
-            here.push({ ...known, root: universe.root, state: mine === id ? "same" : this.sentSource(copy, universe)?.id === id ? "behind" : "other" });
-          } catch (e) { if (!(e instanceof LoreError)) throw e; here.push({ ...known, root: universe.root, problem: e.message }); }
-        }
-        // As for the pages, a world can have a copy.
-        sources.push(here.find((s) => s.state === "same") ?? here.find((s) => s.state === "behind") ?? here[0] ?? known);
-      }
+      const sources = await this.comparedSources(copy, files, worlds, visibility);
       const matched = new Set([...matches.values()].map((m) => m.path)), idOf = new Map(local.map((l) => [l.path, l.id])), others: Images = [], ids: Record<string, string> = {};
       for (const { path, id } of remote) if (!matched.has(path)) { others.push([path, await copy.blob(id)]); ids[path] = id; }
       return {

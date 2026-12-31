@@ -175,3 +175,16 @@ test("the state of each world on git, with one look at each repo", async () => {
   await publish(p, u);
   assert.deepEqual((await state())[0], ["same", "new", undefined]);
 });
+
+test("My worlds knows the sources in the library, without a repo for the worlds", async () => {
+  const { u, repo, p, world, send } = start(), other = start().world;
+  const state = async (...worlds: { id: string; universe: Universe }[]) => (await p.sourcesState(repo, worlds)).sources.map((s) => [s.root, s.state]);
+  assert.deepEqual(await state(world, other), []);
+  await send();
+  assert.deepEqual(await state(world, other), [[u.root, "same"]]);
+  setCardImage(u, "characters/bram-tillery.md", { data: PIXEL });
+  assert.deepEqual(await state(world, other), [[u.root, "behind"]]);
+  await send();
+  assert.deepEqual(await state(world, other), [[u.root, "same"]]);
+  assert.deepEqual(await state(other), []); // the source of a world that is not here
+});

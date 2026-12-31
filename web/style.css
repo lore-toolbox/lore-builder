@@ -388,7 +388,7 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .stored-tools > span { padding: 4px 8px; font-size: 13px; }
 .library-tools select { flex: 0 1 auto; width: auto; max-width: 240px; }
 .stored-tools .changed { color: var(--warning); }
-.world-git { display: flex; align-items: center; min-height: 40px; padding: 0 10px 8px; font-size: 13px; }
+.world-git { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 10px 4px; font-size: 13px; }
 .world-git button { padding: 4px 8px; font-size: 13px; }
 .world-git .same { color: var(--accent); }
 .world-git .changed { color: var(--warning); }

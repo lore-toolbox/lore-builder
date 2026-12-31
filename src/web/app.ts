@@ -2653,45 +2653,61 @@ async function loadWorlds() {
   if (!worldsOpen || load !== shelfLoads) return;
   const show = (git?: WorldsOnGit, error?: string) => showWorlds(page, git, error);
   show();
-  if (!page.isHere || !page.withRepo.length) return;
+  if (!page.isHere || !(page.withRepo.length || page.hasLibrary)) return;
   let git: WorldsOnGit | undefined, error: string | undefined;
   try { git = await api<WorldsOnGit>("worlds/git", {}); } catch (e) { error = (e as Error).message; }
   if (worldsOpen && load === shelfLoads) show(git, error);
 }
 
 /** `git` comes later: the worlds do not wait for it. */
-function showWorlds({ worlds, deleted, folder, withRepo, isHere }: WorldsPage, git?: WorldsOnGit, error?: string) {
-  const errors = [...new Set([...(error === undefined ? [] : [error]), ...git?.errors ?? []])], count = (...states: WorldOnGit["state"][]) => Object.values(git?.worlds ?? {}).filter((w) => states.includes(w.state)).length;
+function showWorlds({ worlds, deleted, folder, withRepo, hasLibrary, isHere }: WorldsPage, git?: WorldsOnGit, error?: string) {
+  const errors = [...new Set([...(error === undefined ? [] : [error]), ...git?.errors ?? []])];
+  // A world is on git in the repo of the worlds, or with its source in the library.
+  const sources = git?.library?.sources ?? [], sourceOf = (root: string) => sources.find((s) => s.root === root), ownOf = (root: string) => git?.worlds[root];
+  const isNowhere = ({ root }: WorldTile) => !sourceOf(root) && (withRepo.includes(root) ? ownOf(root)?.state === "new" : true) && (!hasLibrary || git?.library !== undefined);
+  const nowhere = git || !(withRepo.length || hasLibrary) ? worlds.filter(isNowhere) : [], alone = nowhere.filter((w) => !withRepo.includes(w.root));
+  const count = (own: WorldOnGit["state"], source: LibrarySource["state"]) => worlds.filter(({ root }) => [own, "both"].includes(ownOf(root)?.state ?? "") || sourceOf(root)?.state === source).length;
+  const changed = count("behind", "behind"), changedThere = count("ahead", "other"), hasProblem = errors.length > 0 || worlds.some(({ root }) => ownOf(root)?.problem !== undefined || sourceOf(root)?.problem !== undefined);
+  const summary = [nowhere.length && `${nowhere.length} not on git`, changed && `${changed} changed since`, changedThere && `${changedThere} changed on git`].filter(Boolean).join(", ") || (hasProblem ? "" : "All of them are there");
+  const repoLine = ({ repo, web, visibility }: WorldsOnGit["repos"][number], label: string) => h("p", {}, label, h("strong", {}, visibilityLabel(visibility)), ` · ${repo} `, web !== undefined && h("a", { href: web, target: "_blank", rel: "noreferrer" }, "Open"));
   const places = [{ title: "", of: worlds.filter((w) => !w.isElsewhere) }, { title: "In other folders", of: worlds.filter((w) => w.isElsewhere) }];
   showInLibrary([
     h("div", { className: "library-tools" }, h("h2", {}, `My worlds: ${countOf(worlds.length, "world")}`),
       h("button", { className: "primary", onclick: () => void attempt(() => newWorld()) }, "Create new world"), h("button", { onclick: () => void attempt(chooseImport) }, "Import…"),
       h("button", { title: "For a world that is kept elsewhere", onclick: () => void attempt(openWorld) }, "Open another folder…")),
     // Git is an extra: without it, one quiet line offers it.
-    isHere && worlds.length > 0 && !withRepo.length && h("p", { className: "hint" }, "They are only on this computer. ", h("button", { className: "link", onclick: () => void attempt(() => openSettings("Git")) }, "Keep a copy on git…")),
-    ...(git?.repos ?? []).map(({ repo, web, visibility }) => h("p", {}, h("strong", {}, visibilityLabel(visibility)), ` · ${repo} `, web !== undefined && h("a", { href: web, target: "_blank", rel: "noreferrer" }, "Open"))),
-    git && git.repos.length > 0 && h("p", { className: "hint" }, `${[count("new") && `${count("new")} not on git`, count("behind", "both") && `${count("behind", "both")} changed since`, count("ahead", "both") && `${count("ahead", "both")} changed on git`].filter(Boolean).join(", ") || "All of them are there"}.`),
-    isHere && withRepo.length > 0 && !git && !errors.length && h("p", { role: "status" }, "Looking at what is on git…"),
+    isHere && alone.length > 0 && h("p", { className: "hint" }, alone.length === worlds.length ? "They are only on this computer. " : `Only on this computer: ${alone.map((w) => w.name).join(", ")}. `, h("button", { className: "link", onclick: () => void attempt(() => openSettings("Git")) }, "Keep a copy on git…")),
+    ...(git?.repos ?? []).map((repo) => repoLine(repo, sources.length ? "Worlds: " : "")),
+    git?.library && sources.length > 0 && repoLine(git.library, "Library: "),
+    git && (git.repos.length > 0 || sources.length > 0) && summary !== "" && h("p", { className: "hint" }, `${summary}.`),
+    isHere && (withRepo.length > 0 || hasLibrary) && !git && !errors.length && h("p", { role: "status" }, "Looking at what is on git…"),
     errors.length > 0 && h("div", { className: "banner" }, ...errors.map((e) => h("p", {}, `Your worlds are here, but a repo cannot be read. ${e}`)), h("button", { onclick: () => void attempt(loadWorlds) }, "Try again"), " ", h("button", { onclick: () => void attempt(() => openSettings("Git")) }, "Settings")),
     !worlds.length && h("p", { className: "empty" }, "No world yet. Create one, or import what you have."),
-    ...places.filter((p) => p.of.length).flatMap(({ title, of }) => [title !== "" && h("h3", {}, title), h("div", { className: "worlds" }, ...of.map((w) => worldTile(w, worlds, git?.worlds[w.root])))]),
+    ...places.filter((p) => p.of.length).flatMap(({ title, of }) => [title !== "" && h("h3", {}, title), h("div", { className: "worlds" }, ...of.map((w) => worldTile(w, worlds, ownOf(w.root), sourceOf(w.root))))]),
     deleted.length > 0 && h("p", { className: "see-deleted" }, `There ${deleted.length === 1 ? "is" : "are"} ${countOf(deleted.length, "deleted world")}, `, h("button", { className: "link", onclick: openTrashFromShelf }, `click here to see ${deleted.length === 1 ? "it" : "them"}`), "."),
     h("div", { className: "path" }, folder),
   ], undefined);
 }
 
-/** Whether a world is on git as it is here, or a button to send it. */
-function worldOnGit({ root, name }: WorldTile, { state: at, problem }: WorldOnGit) {
-  const publish = () => publishWorld({ root, name }), button = (label: string, title: string, className = "changed") => imageTool(label, title, publish, className);
-  return h("div", { className: "world-git" }, problem !== undefined ? h("small", { className: "warning" }, problem)
-    : at === "new" ? button("+ Publish", `${name}: not on git. Publish it`, "")
-    : at === "same" ? h("span", { className: "same" }, "✓ On git")
-    : at === "behind" ? button("↑ Update", `${name}: it changed since it was sent. Publish it again`)
-    : at === "ahead" ? button("↓ Get the changes", `${name}: it changed on git. Bring the changes here`)
-    : button("↑↓ Compare…", `${name}: it changed here and on git. See how to put both together`));
+type LibrarySource = LibraryGit["sources"][number];
+
+/** Whether a world is on git as it is here, or a button to send it. One that has its source in the library is not asked for more. */
+function worldOnGit({ root, name }: WorldTile, own?: WorldOnGit, source?: LibrarySource) {
+  const line = (label: string, { state: at, problem }: { state?: WorldOnGit["state"] | LibrarySource["state"]; problem?: string }, publish: () => Promise<void>) => {
+    const button = (text: string, title: string, className = "changed") => imageTool(text, `${name}: ${title}`, publish, className);
+    return h("div", { className: "world-git" }, label, problem !== undefined ? h("small", { className: "warning" }, problem)
+      : at === "new" ? button("+ Publish", "not on git. Publish it", "")
+      : at === "same" ? h("span", { className: "same" }, "✓ On git")
+      : at === "behind" ? button("↑ Update", "it changed since it was sent. Publish it again")
+      : at === "ahead" ? button("↓ Get the changes", "it changed on git. Bring the changes here")
+      : at === "both" ? button("↑↓ Compare…", "it changed here and on git. See how to put both together")
+      : button("Compare…", "its source on git is not the one that this computer sent last"));
+  };
+  const isOwnShown = own !== undefined && (source === undefined || own.state !== "new");
+  return h("div", { className: "world-gits" }, isOwnShown && line(source ? "In its repo" : "", own, () => publishWorld({ root, name })), source && line("In the library", source, () => publishSource(root, name, false, source)));
 }
 
-function worldTile(world: WorldTile, all: WorldTile[], onGit?: WorldOnGit): HTMLElement {
+function worldTile(world: WorldTile, all: WorldTile[], onGit?: WorldOnGit, source?: LibrarySource): HTMLElement {
   const { root, name, cards, bots, picture, problem, isElsewhere } = world, isOpen = worldOpen() && root === state.root;
   const open = () => (isOpen ? closeLibrary() : openInPage(root));
   const src = picture && `api/${picture.of === "page" ? "page/picture" : "bot/image"}?${new URLSearchParams({ world: root, file: picture.file, version: picture.version })}`;
@@ -2699,7 +2715,7 @@ function worldTile(world: WorldTile, all: WorldTile[], onGit?: WorldOnGit): HTML
     h("small", {}, isOpen ? "Open now" : editedOn(world)), (isElsewhere || folderNote(world, all) !== "") && h("small", {}, isElsewhere ? root : folderNote(world, all)), problem !== undefined && h("small", { className: "warning" }, `It cannot be opened: ${problem}`)];
   return h("div", { className: "stored" },
     problem === undefined ? h("button", { className: "library-image", title: bots.length ? `Bots: ${bots.join(", ")}` : root, ariaLabel: `Open ${name}`, onclick: () => void attempt(async () => open()) }, ...inside) : h("div", { className: "library-image" }, ...inside),
-    onGit && problem === undefined && worldOnGit(world, onGit),
+    problem === undefined && (onGit || source) && worldOnGit(world, onGit, source),
     h("div", { className: "stored-tools" },
       ...(problem === undefined ? [imageTool("Open", `Open ${name}`, async () => open()), imageTool("Duplicate…", `Duplicate ${name}`, () => duplicateWorld(world))] : []),
       ...(problem === undefined && cards ? [imageTool(downloadIcon(), `Export the lorebook of ${name}, for SillyTavern or JanitorAI`, () => exportWorld(world), "end")] : []),
@@ -2850,7 +2866,7 @@ function pageLine(page: LibraryGit["pages"][number], web: string | undefined) {
 }
 
 /** The source of a world in the repo of the library, or a button to send it. */
-function sourceLine(source: LibraryGit["sources"][number] | undefined, web: string | undefined, mine?: { root: string; name: string }) {
+function sourceLine(source: LibrarySource | undefined, web: string | undefined, mine?: { root: string; name: string }) {
   if (!source) return h("div", { className: "world-page" }, "Its source", imageTool("+ Publish", `All the files of ${mine!.name}: not on git. Publish them, for a full import`, () => publishSource(mine!.root, mine!.name)));
   const { name, folder, root, state: at, problem, files, size } = source, about = `${countOf(files, "file")}, ${sizeText(size)}`;
   return h("div", { className: "world-page" },
@@ -2975,7 +2991,7 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
   const empty = (isHere: boolean, shown: { world: string }[]) => [...pages.filter((p) => (p.root !== undefined) === isHere).map(worldOfPage), ...sources.filter((s) => (s.root !== undefined) === isHere).map(worldOfSource)].filter((w, i, all) => all.indexOf(w) === i && !shown.some((t) => t.world === w))
     .map((world) => emptyTile(world, "No image", isHere ? "This world has no bot in your library" : "No bot of it is on git"));
   const sources = git?.sources ?? [], rootsOf = (world: string) => [...new Set([...mine.filter((i) => i.world === world).map((i) => i.bot?.root), ...pages.filter((p) => p.root !== undefined && worldOfPage(p) === world).map((p) => p.root), ...sources.filter((s) => s.root !== undefined && worldOfSource(s) === world).map((s) => s.root)])].filter((r) => r !== undefined);
-  const worldOfSource = ({ root, name }: LibraryGit["sources"][number]) => (root === undefined ? name : nameOf(root) ?? name);
+  const worldOfSource = ({ root, name }: LibrarySource) => (root === undefined ? name : nameOf(root) ?? name);
   const pagesUnder = (isHere: boolean) => (world: string) => [
     ...pages.filter((p) => (p.root !== undefined) === isHere && worldOfPage(p) === world).map((page) => pageLine(page, git!.web)),
     ...(!git ? [] : isHere ? rootsOf(world).map((root) => sourceLine(sources.find((s) => s.root === root), git.web, { root, name: world })) : sources.filter((s) => s.root === undefined && s.name === world).map((s) => sourceLine(s, git.web))),
@@ -3184,7 +3200,7 @@ async function takePageOff({ folder, name, id, root }: LibraryGit["pages"][numbe
   toast(`The page of ${name} is no longer on git`);
 }
 
-async function takeSourceOff({ folder, name, id, root }: LibraryGit["sources"][number]): Promise<void> {
+async function takeSourceOff({ folder, name, id, root }: LibrarySource): Promise<void> {
   if (shelfGit!.moves.length) {
     const source = await putInOrder(shelfGit) && shelfGit?.sources.find((s) => s.name === name && s.root === root);
     return source ? takeSourceOff(source) : undefined;
@@ -3199,7 +3215,7 @@ async function takeSourceOff({ folder, name, id, root }: LibraryGit["sources"][n
 }
 
 /** Makes a world on this computer from its source on git. */
-async function importSource({ folder, name, files, size, root }: LibraryGit["sources"][number]) {
+async function importSource({ folder, name, files, size, root }: LibrarySource) {
   if (!await choose(`Import world: ${name}`, [{ label: "Import", value: true }],
     h("p", {}, `You get the whole world, with its bots and its images: ${countOf(files, "file")}, ${sizeText(size)}.`),
     root !== undefined && h("p", {}, "It goes to a new folder. The one that is here stays as it is."))) return;
@@ -3218,7 +3234,7 @@ function sourceTick(root: string | undefined) {
 }
 
 /** Shows what goes out, then sends all the files of a world to the repo of the library. `isAlong`: only asks if there is something to choose. */
-async function publishSource(root: string, name: string, isAlong = false) {
+async function publishSource(root: string, name: string, isAlong = false, known?: LibrarySource) {
   const title = `Publish source: ${name}`;
   let message = "", options: SourceOptions = {};
   if (!await putInOrder(libraryOpen ? shelfGit : undefined)) return;
@@ -3234,7 +3250,7 @@ async function publishSource(root: string, name: string, isAlong = false) {
       box.onchange = () => { options = { ...options, ...next(box.checked) }; again = true; dismiss(); };
       return h("label", { className: "checkbox" }, box, label);
     };
-    const there = shelfGit?.sources.find((s) => s.root === root), reader = visibility === "public" ? "Anyone" : "If this repo is public, anyone";
+    const there = known ?? shelfGit?.sources.find((s) => s.root === root), reader = visibility === "public" ? "Anyone" : "If this repo is public, anyone";
     const answer = isAlong && plan.isUsual && !isOther && message === "" ? true : await choose<boolean | "get">(title, isDone ? [{ label: "Close", value: false }]
       : [{ label: isOther ? "Replace it" : "Publish", value: true, ...(isOther && { className: "remove" }) }, ...(isOther && there ? [{ label: "Import the one on git…", value: "get" as const }] : [])],
       message !== "" && h("p", { className: "form-error", role: "alert" }, message),
@@ -3259,6 +3275,7 @@ async function publishSource(root: string, name: string, isAlong = false) {
       const done = await signed(title, signer, async () => { toast(size > 20_000_000 ? "Publishing… With many images, it can take a few minutes." : "Publishing…"); await api("library/source/publish", { root, options, id: plan.id }); return true; });
       if (!done) return;
       if (libraryOpen) await loadLibrary();
+      if (worldsOpen) await loadWorlds();
       return toast(`The source of ${name} is on git`);
     } catch (e) { message = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message; }
   }

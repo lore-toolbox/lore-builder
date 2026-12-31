@@ -279,7 +279,12 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       gitDates = dates;
       return { ...state, others: { id: view.id, images: view.images.map((i) => ({ ...i, id: ids[i.path]!, ...(dates[i.path] !== undefined && { publishedAt: dates[i.path]! }) })) } };
     },
-    "/api/worlds/git": (_, signal): Promise<WorldsOnGit> => publisher.worldsState(worldFolders(recent).map((root) => new Universe(root)), config.git_repo, signal),
+    "/api/worlds/git": async (_, signal): Promise<WorldsOnGit> => {
+      const worlds = worldFolders(recent).map((root) => new Universe(root)), identified = worlds.map((universe) => ({ id: idOf(universe), universe })).filter((w) => w.id);
+      const inLibrary = !config.library_repo ? undefined : publisher.sourcesState(config.library_repo, identified, signal).catch((e: unknown) => { if (!(e instanceof LoreError)) throw e; return e.message; });
+      const [own, library] = await Promise.all([publisher.worldsState(worlds, config.git_repo, signal), inLibrary]);
+      return typeof library === "string" ? { ...own, errors: [...own.errors, library] } : { ...own, ...(library && { library }) };
+    },
     "/api/library/plan": async ({ file }, signal) => {
       const image = folder.read(file);
       return { ...await publisher.libraryPlan(config.library_repo, { name: String(file), image }, folder.list().identified, signal), inside: viewOf(readCharacter(image)) };
@@ -583,7 +588,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     }
     if (req.method !== "GET") return send(res, 404, { error: "not found" });
     if (path === "/api/home") return send(res, 200, home());
-    if (path === "/api/worlds") return send(res, 200, { worlds: listWorlds(recent), deleted: listDeleted(recent), folder: defaultFolder(), withRepo: worldFolders(recent).filter((root) => publisher.ownRepo(root) || config.git_repo), isHere } satisfies WorldsPage);
+    if (path === "/api/worlds") return send(res, 200, { worlds: listWorlds(recent), deleted: listDeleted(recent), folder: defaultFolder(), withRepo: worldFolders(recent).filter((root) => publisher.ownRepo(root) || config.git_repo), hasLibrary: config.library_repo !== "", isHere } satisfies WorldsPage);
     if (path === "/api/library") {
       refreshLibrary();
       const { images, others } = folder.list();
