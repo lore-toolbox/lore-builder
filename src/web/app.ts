@@ -2648,15 +2648,17 @@ async function showWorldsPage() {
   await loadWorlds();
 }
 
-async function loadWorlds() {
+let worldsGit: WorldsOnGit | undefined;
+/** `keepMarks`: until git answers, each world keeps what was said about it. */
+async function loadWorlds(keepMarks = false) {
   const load = ++shelfLoads, page = await api<WorldsPage>("worlds");
   if (!worldsOpen || load !== shelfLoads) return;
   const show = (git?: WorldsOnGit, error?: string) => showWorlds(page, git, error);
-  show();
+  show(keepMarks ? worldsGit : undefined);
   if (!page.isHere || !(page.withRepo.length || page.hasLibrary)) return;
   let git: WorldsOnGit | undefined, error: string | undefined;
   try { git = await api<WorldsOnGit>("worlds/git", {}); } catch (e) { error = (e as Error).message; }
-  if (worldsOpen && load === shelfLoads) show(git, error);
+  if (worldsOpen && load === shelfLoads) show(worldsGit = git, error);
 }
 
 /** `git` comes later: the worlds do not wait for it. */
@@ -2681,7 +2683,7 @@ function showWorlds({ worlds, deleted, folder, withRepo, hasLibrary, isHere }: W
     git?.library && sources.length > 0 && repoLine(git.library, "Library: "),
     git && (git.repos.length > 0 || sources.length > 0) && summary !== "" && h("p", { className: "hint" }, `${summary}.`),
     isHere && (withRepo.length > 0 || hasLibrary) && !git && !errors.length && h("p", { role: "status" }, "Looking at what is on git…"),
-    errors.length > 0 && h("div", { className: "banner" }, ...errors.map((e) => h("p", {}, `Your worlds are here, but a repo cannot be read. ${e}`)), h("button", { onclick: () => void attempt(loadWorlds) }, "Try again"), " ", h("button", { onclick: () => void attempt(() => openSettings("Git")) }, "Settings")),
+    errors.length > 0 && h("div", { className: "banner" }, ...errors.map((e) => h("p", {}, `Your worlds are here, but a repo cannot be read. ${e}`)), h("button", { onclick: () => void attempt(() => loadWorlds()) }, "Try again"), " ", h("button", { onclick: () => void attempt(() => openSettings("Git")) }, "Settings")),
     !worlds.length && h("p", { className: "empty" }, "No world yet. Create one, or import what you have."),
     ...places.filter((p) => p.of.length).flatMap(({ title, of }) => [title !== "" && h("h3", {}, title), h("div", { className: "worlds" }, ...of.map((w) => worldTile(w, worlds, ownOf(w.root), sourceOf(w.root))))]),
     deleted.length > 0 && h("p", { className: "see-deleted" }, `There ${deleted.length === 1 ? "is" : "are"} ${countOf(deleted.length, "deleted world")}, `, h("button", { className: "link", onclick: openTrashFromShelf }, `click here to see ${deleted.length === 1 ? "it" : "them"}`), "."),
@@ -2693,8 +2695,8 @@ type LibrarySource = LibraryGit["sources"][number];
 
 /** Whether a world is on git as it is here, or a button to send it. One that has its source in the library is not asked for more. */
 function worldOnGit({ root, name }: WorldTile, own?: WorldOnGit, source?: LibrarySource) {
-  const line = (label: string, { state: at, problem }: { state?: WorldOnGit["state"] | LibrarySource["state"]; problem?: string }, publish: () => Promise<void>) => {
-    const button = (text: string, title: string, className = "changed") => imageTool(text, `${name}: ${title}`, publish, className);
+  const line = (label: string, { state: at, problem }: { state?: WorldOnGit["state"] | LibrarySource["state"]; problem?: string }, publish: () => Promise<void>, what: string) => {
+    const button = (text: string, title: string, className = "changed") => sendTool(what, text, `${name}: ${title}`, publish, className);
     return h("div", { className: "world-git" }, label, problem !== undefined ? h("small", { className: "warning" }, problem)
       : at === "new" ? button("+ Publish", "not on git. Publish it", "")
       : at === "same" ? h("span", { className: "same" }, "✓ On git")
@@ -2704,7 +2706,7 @@ function worldOnGit({ root, name }: WorldTile, own?: WorldOnGit, source?: Librar
       : button("Compare…", "its source on git is not the one that this computer sent last"));
   };
   const isOwnShown = own !== undefined && (source === undefined || own.state !== "new");
-  return h("div", { className: "world-gits" }, isOwnShown && line(source ? "In its repo" : "", own, () => publishWorld({ root, name })), source && line("In the library", source, () => publishSource(root, name, false, source)));
+  return h("div", { className: "world-gits" }, isOwnShown && line(source ? "In its repo" : "", own, () => publishWorld({ root, name }), `world ${root}`), source && line("In the library", source, () => publishSource(root, name, false, source), `source ${root}`));
 }
 
 function worldTile(world: WorldTile, all: WorldTile[], onGit?: WorldOnGit, source?: LibrarySource): HTMLElement {
@@ -2863,21 +2865,21 @@ function pageLine(page: LibraryGit["pages"][number], web: string | undefined) {
     root === undefined ? h("span", { className: "hint" }, "Its world is not on this computer")
       : problem !== undefined ? h("span", { className: "hint" }, problem)
       : isSame ? h("span", { className: "same" }, "✓ On git")
-      : imageTool("↑ Update", `The page of ${name}: the one on git is not up to date. Publish it again`, () => publishPage(root, name), "changed"),
+      : sendTool(`page ${root}`, "↑ Update", `The page of ${name}: the one on git is not up to date. Publish it again`, () => publishPage(root, name), "changed"),
     imageTool(trashIcon(), `Take the page of ${name} off git`, () => takePageOff(page), "bin"));
 }
 
 /** The source of a world in the repo of the library, or a button to send it. */
 function sourceLine(source: LibrarySource | undefined, web: string | undefined, mine?: { root: string; name: string }) {
-  if (!source) return h("div", { className: "world-page" }, "Its source", imageTool("+ Publish", `All the files of ${mine!.name}: not on git. Publish them, for a full import`, () => publishSource(mine!.root, mine!.name)));
+  if (!source) return h("div", { className: "world-page" }, "Its source", sendTool(`source ${mine!.root}`, "+ Publish", `All the files of ${mine!.name}: not on git. Publish them, for a full import`, () => publishSource(mine!.root, mine!.name)));
   const { name, folder, root, state: at, problem, files, size } = source, about = `${countOf(files, "file")}, ${sizeText(size)}`;
   return h("div", { className: "world-page" },
     web !== undefined ? h("a", { href: `${web}/tree/HEAD/${[...folder.split("/"), "source"].map(encodeURIComponent).join("/")}`, target: "_blank", rel: "noreferrer", title: `The files of ${name} in your repo: ${about}` }, "Its source") : h("span", { title: about }, "Its source"),
     root === undefined ? imageTool("↓ Import", `Get the whole world ${name}, with its images, on this computer (${about})`, () => importSource(source))
       : problem !== undefined ? h("span", { className: "hint" }, problem)
       : at === "same" ? h("span", { className: "same" }, "✓ On git")
-      : at === "behind" ? imageTool("↑ Update", `The source of ${name}: the one on git is not up to date. Publish it again`, () => publishSource(root, name), "changed")
-      : imageTool("Compare…", `The source of ${name} on git is not the one that this computer sent last`, () => publishSource(root, name), "changed"),
+      : at === "behind" ? sendTool(`source ${root}`, "↑ Update", `The source of ${name}: the one on git is not up to date. Publish it again`, () => publishSource(root, name), "changed")
+      : sendTool(`source ${root}`, "Compare…", `The source of ${name} on git is not the one that this computer sent last`, () => publishSource(root, name), "changed"),
     imageTool(trashIcon(), `Take the source of ${name} off git`, () => takeSourceOff(source), "bin"));
 }
 const sizeText = (size: number) => (size < 1_000_000 ? `${Math.max(1, Math.round(size / 1000))} kB` : `${(size / 1_000_000).toFixed(size < 10_000_000 ? 1 : 0)} MB`);
@@ -2893,6 +2895,34 @@ function byWorld(tiles: { world: string; key: string; element: HTMLElement }[], 
     h("section", { className: "library-world" }, h(heading, { title: world }, web !== undefined ? h("a", { href: web, target: "_blank", rel: "noreferrer", title: `${world}: read its page on GitHub` }, world) : world || "Without a world"), ...under(world, web), h("div", {}, ...elements))));
 }
 const imageTool = (label: Child, title: string, action: () => Promise<void>, className = "") => h("button", { title, ariaLabel: title, className, onclick: () => void attempt(action) }, label);
+
+/** What goes to git now, by what it is, with what to say. Its button is a spinner meanwhile, also on a page that is drawn again. */
+const sending = new Map<string, string>();
+const drawSending = (place: HTMLElement) => {
+  const said = sending.get(place.dataset.sends!), [button, wait] = [...place.children] as HTMLElement[];
+  button!.hidden = said !== undefined;
+  wait!.hidden = said === undefined;
+  wait!.lastElementChild!.textContent = said ?? "";
+};
+async function whileSending<T>(what: string, run: () => Promise<T>, said = "Publishing…"): Promise<T> {
+  const draw = () => { for (const place of document.querySelectorAll<HTMLElement>("[data-sends]")) if (place.dataset.sends === what) drawSending(place); };
+  sending.set(what, said);
+  draw();
+  try { return await run(); } finally { sending.delete(what); draw(); }
+}
+/** A button that sends something to git. A second click does nothing while the first one is looked at. */
+function sendTool(what: string, label: Child, title: string, action: () => Promise<void>, className = "") {
+  let isBusy = false;
+  const button = imageTool(label, title, async () => {
+    if (isBusy) return;
+    isBusy = true;
+    try { await action(); } finally { isBusy = false; }
+  }, className);
+  const place = h("span", { className: "sends" }, button, h("span", { className: "sending", role: "status" }, h("span", { className: "spinner", ariaHidden: "true" }), h("span", {})));
+  place.dataset.sends = what;
+  drawSending(place);
+  return place;
+}
 
 /** A field that hides the images without its text, a list of their languages, and buttons that only leave the images with a tag. */
 function searchOf(tiles: { words: string; tags: string[]; language: string; isEmpty: boolean; element: HTMLElement }[]) {
@@ -2979,9 +3009,9 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
     const { origin } = image, from = origin && (libraries.find((l) => l.link === origin.link)?.name ?? origin.link.replace("https://github.com/", "")), news = shelfNews[image.path];
     return imageTile(image, { picture: pictureAt(storedUrl(image)), status: `Last updated on ${dateAndTime(image.updatedAt)}`, note: [image.hasOther && "Your version", from !== undefined && `From ${from}`, difference(image, group)].filter(Boolean).join(" · "), look: () => lookAtImage(image) },
       news && tool("↑ New version", `${name}: its library has a new version. The one here goes to the trash can`, () => downloadImage(news.link, news.id, news.path, true), "changed"),
-      git && (!there ? image.isOurs ? tool("+ Publish", `${name}: not on git. Publish it`, () => publishImage(image)) : !origin && tool("Publish…", `${name}: it does not come from your worlds. Publish it anyway`, () => publishImage(image), "quiet")
+      git && (!there ? image.isOurs ? sendTool(`image ${image.path}`, "+ Publish", `${name}: not on git. Publish it`, () => publishImage(image)) : !origin && sendTool(`image ${image.path}`, "Publish…", `${name}: it does not come from your worlds. Publish it anyway`, () => publishImage(image), "quiet")
         : there.isSame ? tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
-        : tool("↑ Update", `${name}: the one on git is not up to date. Publish it again`, () => publishImage(image), "changed")),
+        : sendTool(`image ${image.path}`, "↑ Update", `${name}: the one on git is not up to date. Publish it again`, () => publishImage(image), "changed")),
       tool(downloadIcon(), `Download ${name}, for SillyTavern or JanitorAI`, () => (image.bot ? exportBot(image.bot.file, image.bot.root) : downloadStored(image)), "end"),
       tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
   });
@@ -3274,11 +3304,13 @@ async function publishSource(root: string, name: string, isAlong = false, known?
     if (answer === "get") return importSource(there!);
     if (!answer) return;
     try {
-      const done = await signed(title, signer, async () => { toast(size > 20_000_000 ? "Publishing… With many images, it can take a few minutes." : "Publishing…"); await api("library/source/publish", { root, options, id: plan.id }); return true; });
-      if (!done) return;
-      if (libraryOpen) await loadLibrary();
-      if (worldsOpen) await loadWorlds();
-      return toast(`The source of ${name} is on git`);
+      return await whileSending(`source ${root}`, async () => {
+        const done = await signed(title, signer, async () => { toast(size > 20_000_000 ? "Publishing… With many images, it can take a few minutes." : "Publishing…"); await api("library/source/publish", { root, options, id: plan.id }); return true; });
+        if (!done) return;
+        if (libraryOpen) await loadLibrary();
+        if (worldsOpen) await loadWorlds(true);
+        return toast(`The source of ${name} is on git`);
+      });
     } catch (e) { message = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message; }
   }
 }
@@ -3309,11 +3341,13 @@ async function publishPage(root: string, name: string) {
       !isDone && signer !== undefined && h("p", {}, "Signed ", h("strong", {}, `${signer.name} <${signer.email}>`)));
     if (!answer) return;
     try {
-      const done = await signed(title, signer, async () => { toast("Publishing…"); await api("library/page/publish", { root, id: plan.id }); return true; });
-      if (!done) return;
-      if (source?.box.checked) await publishSource(root, name, true);
-      if (libraryOpen) await loadLibrary();
-      return toast(`The page of ${name} is on git`);
+      return await whileSending(`page ${root}`, async () => {
+        const done = await signed(title, signer, async () => { toast("Publishing…"); await api("library/page/publish", { root, id: plan.id }); return true; });
+        if (!done) return;
+        if (source?.box.checked) await publishSource(root, name, true);
+        if (libraryOpen) await loadLibrary();
+        return toast(`The page of ${name} is on git`);
+      });
     } catch (e) { message = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message; }
   }
 }
@@ -3386,10 +3420,12 @@ async function publishImage(image: Stored) {
     if (!answer) return isDone ? loadLibrary() : undefined;
     toast("Publishing…");
     try {
-      await api("library/publish", { file, id: plan.id });
-      if (source?.box.checked) await publishSource(image.bot!.root, image.world, true);
-      await loadLibrary();
-      return toast(`${fileTitle(path)} is on git`);
+      return await whileSending(`image ${file}`, async () => {
+        await api("library/publish", { file, id: plan.id });
+        if (source?.box.checked) await publishSource(image.bot!.root, image.world, true);
+        await loadLibrary();
+        return toast(`${fileTitle(path)} is on git`);
+      });
     } catch (e) {
       toast("");
       message = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message;
@@ -4095,11 +4131,13 @@ async function publishWorld({ root, name }: { root: string; name: string } = sta
     if (!sent) continue;
     toast("Publishing…");
     try {
-      const { folder, bots, drafts, notes } = sent;
-      const done = await ofIt<PublishResult>("publish", { options: { ...(folder && { folder }), bots, drafts, notes, ...(options.keepMine && { keepMine: true }) }, id: sent.id, note: note.value });
-      if (done.received && isOpen) { await refresh(); renderEditor(); }
-      if (worldsOpen) void attempt(loadWorlds);
-      return toast([done.sent && `${countOf(done.sent, "file")} sent`, done.received && `${countOf(done.received, "file")} received`].filter(Boolean).join(", ") || "Everything is already there");
+      return await whileSending(`world ${root}`, async () => {
+        const { folder, bots, drafts, notes } = sent;
+        const done = await ofIt<PublishResult>("publish", { options: { ...(folder && { folder }), bots, drafts, notes, ...(options.keepMine && { keepMine: true }) }, id: sent.id, note: note.value });
+        if (done.received && isOpen) { await refresh(); renderEditor(); }
+        if (worldsOpen) await loadWorlds(true);
+        return toast([done.sent && `${countOf(done.sent, "file")} sent`, done.received && `${countOf(done.received, "file")} received`].filter(Boolean).join(", ") || "Everything is already there");
+      }, sent.outgoing.length || !sent.incoming.length ? "Publishing…" : "Getting the changes…");
     } catch (e) {
       error.textContent = e instanceof TypeError ? "Lore Builder does not answer. Is it still running?" : (e as Error).message;
       isRefusedEmail = e instanceof ApiError && e.reason === "email";
@@ -5280,7 +5318,7 @@ function closeSettings() {
   $("settings").hidden = true;
   $("settings").replaceChildren();
   if (libraryOpen) void attempt(loadLibrary); // it may have a repo now
-  if (worldsOpen) void attempt(loadWorlds);
+  if (worldsOpen) void attempt(() => loadWorlds());
   if (worldOpen()) void attempt(async () => { await refresh(); renderEditor(); }); // AI may be ready now
   else if (!libraryOpen) void attempt(showHome); // there may be another demo
 }
