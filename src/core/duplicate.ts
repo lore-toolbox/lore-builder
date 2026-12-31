@@ -2,6 +2,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { isMap, parseDocument } from "yaml";
+import { cardImagesOf } from "./card-images.js";
 import { LoreError, parseCard } from "./card.js";
 import { Universe, writeAtomic } from "./universe.js";
 import { checkFolder } from "./worlds.js";
@@ -53,7 +54,7 @@ function withoutIds(universe: Universe) {
 }
 
 /**
- * Copies a world into `folder`, which must be new or empty: its cards, private notes, bots and page. Not its trash can,
+ * Copies a world into `folder`, which must be new or empty: its cards with their images, private notes, bots and page. Not its trash can,
  * its backups, nor what was exchanged with JanitorAI. The original is only read.
  */
 export function duplicateWorld(original: Universe, name: unknown, folder: unknown): Universe {
@@ -68,7 +69,7 @@ export function duplicateWorld(original: Universe, name: unknown, folder: unknow
   if (existsSync(partial)) throw new LoreError(`${partial} is in the way, maybe from a copy that was interrupted. Delete it, or choose another name.`);
   try {
     mkdirSync(partial, { recursive: true });
-    for (const from of [original.world, original.notes, original.bots, join(original.root, "page")]) {
+    for (const from of [original.world, original.notes, cardImagesOf(original), original.bots, join(original.root, "page")]) {
       if (existsSync(from)) copyAll(from, join(partial, basename(from)));
     }
     const made = new Universe(partial);

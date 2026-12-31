@@ -10,6 +10,7 @@ import { aiContext, AiStore, listModels, suggestText, testAi } from "./core/ai.j
 import { botAiContext, suggestBotText } from "./core/bot-ai.js";
 import { backUp, listBackups, restoreBackup } from "./core/backup.js";
 import { botFiles, createBot, imagePath, listBots, ownCardOf, removeBot, restoreBot, saveBot, setBotImage } from "./core/bots.js";
+import { cardImagePath, cardImages, cardImagesOf, imageVersion, lostCardImages, setCardImage } from "./core/card-images.js";
 import { type Card, LoreError, parseCard, sameValue, tokens } from "./core/card.js";
 import { DELETED_FOLDER, deleteWorld, eraseWorld, listDeleted, renewDemo, restoreWorld } from "./core/deleted.js";
 import { listWorlds, worldFolders } from "./core/my-worlds.js";
@@ -93,12 +94,12 @@ const MAX_BODY = 20_000_000;
 const POLL_MS = 1000;
 
 function state(universe: Universe): Omit<State, "ai" | "git" | "debug" | "experiments" | "hasExampleChat" | "deleted" | "deletedImages"> {
-  const cards: CardView[] = [], invalid: State["invalid"] = [];
+  const cards: CardView[] = [], invalid: State["invalid"] = [], images = cardImages(universe);
   for (const path of universe.paths()) {
     const text = universe.read(path);
     try {
-      const c = parseCard(path, text);
-      cards.push({ path, hash: versionOf(universe, path, text), name: c.name, meta: c.meta, body: c.body, notes: readNotes(universe, path), secretLinks: readSecretLinks(universe, path), folderTags: c.folderTags });
+      const c = parseCard(path, text), image = images.get(path);
+      cards.push({ path, hash: versionOf(universe, path, text), name: c.name, meta: c.meta, body: c.body, notes: readNotes(universe, path), secretLinks: readSecretLinks(universe, path), folderTags: c.folderTags, ...(image !== undefined && { image: imageVersion(universe, image) }) });
     } catch (e) {
       if (!(e instanceof LoreError)) throw e;
       invalid.push({ path, message: e.message });
@@ -120,7 +121,7 @@ function preview(universe: Universe, learnt: LearnStore, { text, path, edit, lev
   const isLost = (c: Card) => { const levels = levelsOf(bots.find((b) => b.file === c.level!.bot)?.fields ?? {}); return !levels || indexOfLevel(levels, c.level!.from) < 0; };
   const checks = sortChecks(universe, [
     ...invalid.map((p) => ({ level: "error" as const, ...p })),
-    ...changed, ...gone, ...lint(cards, universe.config()), ...lostNotes(universe), ...lostLinks(universe),
+    ...changed, ...gone, ...lint(cards, universe.config()), ...lostNotes(universe), ...lostCardImages(universe), ...lostLinks(universe),
     ...entries.filter((c) => c.level && isLost(c)).map((c) => ({ level: "warning" as const, path: c.rel, message: `it waits for the level "${c.level!.from}", which is no longer there: it never triggers` })),
   ], cards);
   return {
@@ -138,7 +139,8 @@ function preview(universe: Universe, learnt: LearnStore, { text, path, edit, lev
 function signature(universe: Universe): string {
   const files = [...universe.paths().flatMap((p) => [universe.file(p), universe.notesOf(p)]), universe.notes, universe.settings, universe.ids, universe.out, universe.trash, universe.world,
     ...botFiles(universe).flatMap((f) => [join(universe.bots, f), imagePath(universe, f)]), universe.bots];
-  return files.map((f) => {
+  const images = [...cardImages(universe).values()].map((f) => join(cardImagesOf(universe), f));
+  return [...files, ...images].map((f) => {
     const s = statSync(f, { throwIfNoEntry: false });
     return s ? `${f}:${s.mtimeMs}:${s.size}` : f;
   }).join("\n");
@@ -476,6 +478,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/move": (u, b) => moveCard(u, b.path, b.hash, b.to),
     "/api/remove": (u, b) => removeCard(u, b.path, b.hash, b.insideTo),
     "/api/restore": (u, b) => ({ path: restoreCard(u, b.file, b.withInside === true) }),
+    "/api/card/image": (u, b) => { setCardImage(u, String(b.path), { data: b.data, bot: b.bot }); return {}; },
     "/api/gone/accept": (u, b) => { acceptGone(u, b.id); return {}; },
     "/api/history": (u, b) => historyOf(u, b.kind === "bots" ? "bots" : "world", String(b.path)),
     "/api/history/restore": (u, b): { library?: BotSaved["library"] } => {
@@ -600,6 +603,13 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       const image = imagePath(worldOf(encodeURIComponent(searchParams.get("world") ?? "")), searchParams.get("file") ?? "");
       if (!existsSync(image)) return send(res, 404, { error: "not found" });
       res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff" });
+      return void res.end(readFileSync(image));
+    }
+    if (path === "/api/card/image") { // its address has its version
+      const universe = worldOf(encodeURIComponent(searchParams.get("world") ?? "")), card = searchParams.get("path") ?? "", image = universe.paths().includes(card) ? cardImagePath(universe, card) : undefined;
+      if (image === undefined) return send(res, 404, { error: "not found" });
+      const type = image.slice(image.lastIndexOf(".") + 1).toLowerCase();
+      res.writeHead(200, { "Content-Type": `image/${type === "jpg" ? "jpeg" : type}`, "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" });
       return void res.end(readFileSync(image));
     }
     if (path === "/api/page/picture") {

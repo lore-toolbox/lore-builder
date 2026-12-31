@@ -461,6 +461,7 @@ async function refresh(rebuild = true) {
     return schedulePreview();
   }
   const openChanged = !after || before?.hash !== after?.hash || before?.path !== after?.path || formPath !== openPath;
+  if (after && after.image !== before?.image) showCardImage();
   if (openChanged && rebuild && !(openPath && drafts.has(openPath) && formPath === openPath)) renderEditor();
   else renderActions();
   schedulePreview();
@@ -564,6 +565,43 @@ function childrenByPlace(): Map<string, string[]> {
   return places;
 }
 
+const cardImageUrl = (card: CardView) => `api/card/image?${new URLSearchParams({ world: state.root, path: card.path, version: card.image ?? "" })}`;
+/** The small pictures of the tree, by address. A photo can be large: each one is only read once it shows, one at a time, and what is kept is small. */
+const smallImages = new Map<string, HTMLCanvasElement>(), SMALL = 48;
+let painting = Promise.resolve();
+const whenShown = new IntersectionObserver((seen) => {
+  for (const { isIntersecting, target } of seen) {
+    if (!isIntersecting) continue;
+    whenShown.unobserve(target);
+    painting = painting.then(() => paint(target as HTMLCanvasElement));
+  }
+});
+async function paint(canvas: HTMLCanvasElement) {
+  const { address, icon } = canvas.dataset, context = canvas.getContext("2d")!;
+  try {
+    const picture = await createImageBitmap(await (await fetch(address!)).blob()), side = Math.min(picture.width, picture.height);
+    // A face is at the top of a portrait.
+    const small = await createImageBitmap(picture, (picture.width - side) / 2, 0, side, side, { resizeWidth: SMALL, resizeHeight: SMALL, resizeQuality: "high" });
+    context.drawImage(small, 0, 0, SMALL, SMALL);
+    picture.close();
+    small.close();
+  } catch { // its file cannot be read: as without an image
+    context.font = `${SMALL * 0.7}px sans-serif`;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(icon!, SMALL / 2, SMALL / 2);
+  }
+}
+function smallImage(card: CardView): HTMLCanvasElement {
+  const address = cardImageUrl(card), known = smallImages.get(address);
+  if (known) return known;
+  const canvas = h("canvas", { width: SMALL, height: SMALL, ariaHidden: "true" });
+  Object.assign(canvas.dataset, { address, icon: iconOf(card) });
+  smallImages.set(address, canvas);
+  whenShown.observe(canvas);
+  return canvas;
+}
+
 function cardButton(card: CardView): HTMLElement {
   const own = preview.problems.filter((p) => p.path === card.path), by = offBy(card.path), world = card.path === WORLD_CARD;
   const level = own.some((p) => p.level === "error") ? "error" : own.length ? "warning" : undefined;
@@ -576,7 +614,7 @@ function cardButton(card: CardView): HTMLElement {
     ondragstart: (e) => { dragged = card.path; e.dataTransfer!.effectAllowed = "move"; e.dataTransfer!.setData("text/plain", card.path); setTimeout(showTargets); },
     ondragend: () => { dragged = undefined; renderTree(); },
   },
-    !world && h("span", { className: "type", title: typeOf(tagsOf(card)).label }, iconOf(card)),
+    card.image !== undefined ? h("span", { className: "type portrait", title: typeOf(tagsOf(card)).label }, smallImage(card)) : !world && h("span", { className: "type", title: typeOf(tagsOf(card)).label }, iconOf(card)),
     h("span", { className: "label" }, world ? worldLabel() : nameOf(card)),
     drafts.has(card.path) && h("span", { className: "mark" }, "unsaved"),
     isDraft(card.path) && h("span", { className: "mark", title: "Exported as disabled" }, "draft"),
@@ -1044,8 +1082,58 @@ function linksField(card: CardView): HTMLElement {
     list, h("button", { type: "button", onclick: () => { rows.push(row({ to: "", text: "" }, false)); draw(); [...list.querySelectorAll("select")].at(-1)?.focus(); } }, "+ Link"));
 }
 
+/** What the browser and the server keep as it is. Anything else becomes a JPEG. */
+const KEPT_IMAGES = ["image/png", "image/jpeg", "image/webp"], MAX_CARD_IMAGE = 12_000_000, MAX_CARD_SIDE = 4096;
+async function setCardImage(path: string, image: File | null | { bot: string }) {
+  const isKept = image instanceof File && KEPT_IMAGES.includes(image.type) && image.size <= MAX_CARD_IMAGE;
+  const data = image instanceof File ? isKept ? await base64Of(image) : await toJpeg(image, MAX_CARD_SIDE, 0.92) : null;
+  await api("card/image", { path, ...(image && "bot" in image ? image : { data }) });
+  await refresh(false);
+  if (image instanceof File && !isKept) toast(image.size > MAX_CARD_IMAGE ? `This picture is over ${MAX_CARD_IMAGE / 1_000_000} MB: the world has a smaller copy of it.` : "The world has a copy of this picture as a JPEG.");
+}
+
+/** Shows the image of the open card again, once it changed. */
+let showCardImage = () => {};
+/** The image of a card, which can be dropped anywhere on its form. */
+function cardImageField(path: string): HTMLElement {
+  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/*", hidden: true }), box = h("div", { className: "card-image" });
+  input.onchange = () => void attempt(async () => {
+    const chosen = input.files?.[0];
+    input.value = ""; // so that the same file can be chosen again
+    if (chosen) await setCardImage(path, chosen);
+  });
+  const add = async () => {
+    const bot = state.bots.find((b) => b.image !== undefined && ownCardOf(b)?.path === path), card = cardAt(path);
+    if (!bot || !card) return input.click();
+    const answer = await choose(`Image of ${nameOf(card)}`, [{ label: "Use this one", value: "bot" }, { label: "Choose a file…", value: "file" }],
+      h("p", {}, `Its bot ${botName(bot)} already has an image:`), h("img", { className: "whole-image", src: imageUrl(bot), alt: "" }));
+    if (answer === "bot") await setCardImage(path, { bot: bot.file });
+    else if (answer) input.click();
+  };
+  const look = async () => {
+    const card = cardAt(path)!, dialog = $("dialog");
+    dialog.classList.add("wide");
+    const answer = choose(`Image of ${nameOf(card)}`, [{ label: "Close", value: "" }, { label: "Another image…", value: "file" }, { label: "Remove", value: "remove", className: "remove" }], h("img", { className: "whole-image", src: cardImageUrl(card), alt: `Image of ${nameOf(card)}` }));
+    const chosen = await answer;
+    dialog.classList.remove("wide");
+    if (chosen === "file") input.click();
+    if (chosen === "remove" && await choose("Remove this image?", [{ label: "Remove", value: true, className: "remove" }], h("p", {}, "It is deleted from the world. Your original file is not touched."))) await setCardImage(path, null);
+  };
+  showCardImage = () => {
+    const card = cardAt(path);
+    if (!card) return;
+    box.classList.toggle("empty-image", card.image === undefined);
+    box.replaceChildren(card.image !== undefined
+      ? h("button", { type: "button", title: "See it whole, change it or remove it", onclick: () => void attempt(look) }, h("img", { src: cardImageUrl(card), alt: `Image of ${nameOf(card)}` }))
+      : h("button", { type: "button", title: "Choose an image for this card, or drop one on it. Only for you and for the page of the world: no export has it.", onclick: () => void attempt(add) }, "+ Image"), input);
+  };
+  showCardImage();
+  return box;
+}
+
 function renderEditor() {
   updateAddress();
+  showCardImage = () => {};
   void listVersions();
   if (tab === "bots" && !trashOpen) return renderBotEditor();
   const card = cardAt(openPath);
@@ -1081,11 +1169,12 @@ function renderEditor() {
     isDraft(card.path) && h("p", { className: "hint" }, "Draft: exported as disabled, so it never triggers. Turn it on or change its place to publish it."),
     by && h("p", { className: "hint" }, `Off because ${nameOf(by)}, which contains it, is off. ${isEnabled(card)
       ? "It comes back on with it." : "It is also disabled itself, so it stays off when that one comes back on."}`),
-    h("div", { className: "title" }, field("Name", textInput(card, "name", card.name))),
-    h("div", { className: "row" },
-      !world && field("Type", typeInput(card)),
-      !world && field("Place in the tree", placeInput(card), "wide"),
-      field("Position in the lorebook", numberInput(card, "order", "last"))),
+    h("div", { className: "card-head" }, cardImageField(card.path), h("div", {},
+      h("div", { className: "title" }, field("Name", textInput(card, "name", card.name))),
+      h("div", { className: "row" },
+        !world && field("Type", typeInput(card)),
+        !world && field("Place in the tree", placeInput(card), "wide"),
+        field("Position in the lorebook", numberInput(card, "order", "last"))))),
     isListed(card) && !isChanceEvent(card) && h("div", { className: "row" },
       field(parent ? `Short description in the list of ${nameAt(parent)}` : "Short description in the world's list",
         textInput(card, "summary", "Without it, only the name is listed"), "wide"),
@@ -3714,6 +3803,7 @@ function fileLabel(path: string): string {
   if (path === "world.yaml") return "World settings";
   if (path === "page/page.yaml") return "Page of the world";
   if (path.startsWith("notes/")) { const about = cardAt(path.slice("notes/".length)); return `Private notes${about ? ` of ${nameOf(about)}` : `: ${path}`}`; }
+  if (path.startsWith("card-images/")) { const about = cardAt(path.slice("card-images/".length).replace(/\.\w+$/, ".md")); return `Image${about ? ` of ${nameOf(about)}` : `: ${path}`}`; }
   if (path.startsWith("page/")) return `Picture of the page: ${path.replace(/^.*\//, "")}`;
   const card = cardAt(path.replace(/^world\//, "")), bot = botAt(path.replace(/^bots\/(.*)\.(yaml|png)$/, "$1.yaml"));
   if (path.startsWith("world/") && card) return `${iconOf(card)} ${nameOf(card)}`;
@@ -3848,18 +3938,18 @@ async function publishWorld() {
 
 /** Enough for a map that one can read, and small enough for a page. */
 const MAX_PICTURE = 1600;
-async function toJpeg(file: File): Promise<string> {
+async function toJpeg(file: File, most = MAX_PICTURE, quality = 0.88): Promise<string> {
   let image: ImageBitmap;
   try { image = await createImageBitmap(file); }
   catch { throw new Error(`${file.name} is not an image that can be read. Use a PNG, a JPEG or a WebP.`); }
-  const scale = Math.min(1, MAX_PICTURE / image.width, MAX_PICTURE / image.height);
+  const scale = Math.min(1, most / image.width, most / image.height);
   const canvas = h("canvas", { width: Math.max(1, Math.round(image.width * scale)), height: Math.max(1, Math.round(image.height * scale)) }), context = canvas.getContext("2d")!;
   context.fillStyle = "#fff"; // a JPEG has no transparency
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.imageSmoothingQuality = "high";
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
-  return canvas.toDataURL("image/jpeg", 0.88).split(",")[1]!;
+  return canvas.toDataURL("image/jpeg", quality).split(",")[1]!;
 }
 
 const isSecret = (path: string) => [path, ...ancestorsOf(path)].some((p) => { const card = cardAt(p); return card !== undefined && tagsOf(card).some((t) => sameTag(t, "secret")); });
@@ -3906,7 +3996,7 @@ async function worldPage() {
     return b;
   };
 
-  const pictureField = (key: string, name: string, now: Picture | undefined, set: (next: Picture | undefined) => void, own?: string): HTMLElement => {
+  const pictureField = (key: string, name: string, now: Picture | undefined, set: (next: Picture | undefined) => void, own?: string, ofCard?: CardView): HTMLElement => {
     const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/*", hidden: true });
     const change = async (next: Picture | undefined) => {
       set(next);
@@ -3917,13 +4007,17 @@ async function worldPage() {
     };
     input.onchange = () => void attempt(async () => {
       const chosen = input.files?.[0];
-      if (chosen) await change((await api<{ file: string }>("page/picture/add", { name, jpeg: await toJpeg(chosen) })).file);
+      if (chosen) await add(chosen);
     });
+    const add = async (file: File) => change((await api<{ file: string }>("page/picture/add", { name, jpeg: await toJpeg(file) })).file);
+    // A copy, as large as a page needs: another image on the card later could give something away.
+    const takeOwn = async (card: CardView) => add(new File([await (await fetch(cardImageUrl(card))).blob()], `The image of ${name}`));
     const shown = typeof now === "string" ? pictureUrl(now) : now ? own : undefined;
     return h("div", { className: "page-picture" },
       shown !== undefined && h("img", { src: shown, alt: "" }),
       now === true && shown === undefined && h("span", { className: "hint" }, "A text keeps its place."),
       button(shown !== undefined ? "Another picture…" : now ? "Choose the picture…" : "Add a picture…", `${key} choose`, () => input.click()),
+      ofCard?.image !== undefined && typeof now !== "string" && button("Its own image", `${key} own`, () => takeOwn(ofCard)),
       now === undefined ? button(own !== undefined ? "Its own image" : "Only keep its place", `${key} place`, () => change(true)) : button("Without", `${key} without`, () => change(undefined)),
       input);
   };
@@ -4009,7 +4103,7 @@ async function worldPage() {
                 button("✕", `${key} drop`, () => drop(item), { className: "icon", title: "Take it off the page", ariaLabel: `Take ${itemName} off the page` })),
               box(item.text ?? "", 3, usual || "A few words for the readers", (text) => { item.text = text; }),
               fromCard(key, textFor(item), !item.text?.trim(), (text) => { item.text = text; }),
-              pictureField(key, itemName, item.picture, (next) => { item.picture = next; }, bot?.image !== undefined ? imageUrl(bot) : undefined));
+              pictureField(key, itemName, item.picture, (next) => { item.picture = next; }, bot?.image !== undefined ? imageUrl(bot) : undefined, cardAt(item.card)));
           }));
       }),
       ...gone.map((item) => h("p", { className: "hint" }, `No longer in the world, so not on the page: ${item.card ?? item.bot} `, button("Forget it", keyOf(item), () => drop(item)))),
@@ -5219,9 +5313,17 @@ function networkSettings(settings: ToolSettings): Child[] {
 // A file dropped by mistake must not replace the page.
 for (const type of ["dragover", "drop"] as const) document.addEventListener(type, (e) => { if (hasFiles(e)) e.preventDefault(); });
 document.addEventListener("dragover", (e) => {
-  $("editor").classList.toggle("dropping", hasFiles(e) && botForm !== undefined && tab === "bots" && !trashOpen && $("editor").contains(e.target as Node));
+  $("editor").classList.toggle("dropping", hasFiles(e) && (tab === "bots" ? botForm !== undefined : openPath !== undefined && cardAt(openPath) !== undefined) && !trashOpen && $("editor").contains(e.target as Node));
 });
 for (const type of ["dragleave", "drop"] as const) document.addEventListener(type, () => $("editor").classList.remove("dropping"));
+/** On the form of a card, a picture becomes its image. One with a character inside can also be there to be imported. */
+async function dropOnCard(path: string, image: File) {
+  const hasCharacter = image.type === "image/png" && /tEXt(chara|ccv3)\0/i.test(new TextDecoder("latin1").decode(await image.arrayBuffer())), card = cardAt(path);
+  if (!card) return;
+  const answer = !hasCharacter ? "image" : await choose("This image has a character inside", [{ label: `Use it as the image of ${nameOf(card)}`, value: "image" }, { label: "Import the character…", value: "import" }]);
+  if (answer === "image") await setCardImage(path, image);
+  else if (answer) await importCharacter(image);
+}
 /** On the form of a bot, a file becomes its image. Anywhere else, it is a character to import, or a chat to read. */
 document.addEventListener("drop", (e) => {
   const file = botForm?.file, dropped = e.dataTransfer?.files[0], isForm = worldOpen() && $("editor").contains(e.target as Node) && !libraryOpen && !document.body.classList.contains("in-settings");
@@ -5230,6 +5332,7 @@ document.addEventListener("drop", (e) => {
   if (libraryOpen && !document.body.classList.contains("in-settings") && /\.png$/i.test(dropped.name)) return void attempt(() => addToLibrary([...e.dataTransfer!.files].filter((f) => /\.png$/i.test(f.name))));
   if (isCharx(dropped.name)) void attempt(async () => { await importCharacter(dropped); });
   else if (isForm && file && tab === "bots" && !trashOpen) void attempt(() => setImage(file, dropped));
+  else if (isForm && openPath && tab === "world" && !trashOpen && !worldsOpen && cardAt(openPath) && dropped.type.startsWith("image/")) { const path = openPath; void attempt(() => dropOnCard(path, dropped)); }
   else if (/\.jsonl$/i.test(dropped.name)) void attempt(() => learnFromChat(dropped));
   else if (worldOpen() && !libraryOpen && !worldsOpen && /\.(md|zip)$/i.test(dropped.name)) { const files = [...e.dataTransfer!.files]; void attempt(() => importNotes(files)); }
   else if (/\.(png|json)$/i.test(dropped.name)) void attempt(async () => { await importCharacter(dropped); });

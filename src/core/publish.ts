@@ -22,7 +22,7 @@ import { checkRepo, webAddress } from "./repo-address.js";
 import { settingsFolder } from "./settings-folder.js";
 import { thumbnailOf } from "./thumbnail.js";
 import { type Universe, writeAtomic } from "./universe.js";
-import { isBotFile, isDraftFile, isDraftNotes, isNotesFile, isWorldFile, onDisk, worldFiles } from "./world-files.js";
+import { isBotFile, isDraftFile, isDraftImage, isDraftNotes, isNotesFile, isWorldFile, onDisk, worldFiles } from "./world-files.js";
 
 export type Visibility = "public" | "private" | "unknown";
 
@@ -726,7 +726,7 @@ async function prepare(copy: Copy, { universe, isOwn, known }: World, options: P
   // What was chosen for a private repo does not hold once it is public.
   const last = known?.visibility === visibility ? known : undefined, isPrivate = visibility === "private";
   const drafts = options.drafts ?? last?.drafts ?? isPrivate, notes = options.notes ?? last?.notes ?? isPrivate;
-  const isLeftOut = (p: string) => (!bots && isBotFile(p)) || (!drafts && (isDraftFile(p) || isDraftNotes(p))) || (!notes && isNotesFile(p));
+  const isLeftOut = (p: string) => (!bots && isBotFile(p)) || (!drafts && (isDraftFile(p) || isDraftNotes(p) || isDraftImage(p))) || (!notes && isNotesFile(p));
   const local = await copy.hashes(universe, files.filter((p) => !isLeftOut(p)));
   const remote = await copy.tree(tip, folder), base = isNew ? remote : await copy.tree(known.commit, folder);
 

@@ -61,6 +61,8 @@ export interface CardView {
   /** The links that are only for the author. The others are in `meta`. */
   secretLinks: Link[];
   folderTags: string[];
+  /** Changes with its image. Missing without one. */
+  image?: string;
 }
 
 export interface State {

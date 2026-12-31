@@ -22,7 +22,7 @@ export function writeAtomic(path: string, text: string | Uint8Array) {
   renameSync(tmp, path);
 }
 
-/** A universe folder: world.yaml (name and settings), world/ (the cards), notes/, bots/ and dist/ (the export). */
+/** A universe folder: world.yaml (name and settings), world/ (the cards), notes/, card-images/, bots/ and dist/ (the export). */
 export class Universe {
   /** The limit for a card, in the worlds that do not have their own: max_tokens in config.yaml. */
   static defaultMaxTokens = 400;

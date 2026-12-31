@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Card, CHILDREN, DEFAULTS, LOGIC, LoreError, type Meta, isFromLevel, parseCard, sameValue, slug } from "./card.js";
+import { followCardImages, hasCardImage, trashCardImage } from "./card-images.js";
 import { childrenOf, isOn } from "./export.js";
 import { followLinks } from "./follow-links.js";
 import { isLinks, type Link, linksOf } from "./links.js";
@@ -62,9 +63,9 @@ export function applyEdit(card: Card, { fields, body }: Edit): Card {
   return new Card(card.rel, meta, body ?? card.body);
 }
 
-/** The path of a new card: `base`.md, or with a number if it is taken, also by a folder of cards or by the notes of a card that is gone. */
+/** The path of a new card: `base`.md, or with a number if it is taken, also by a folder of cards, or by the notes or the image of a card that is gone. */
 export function freePath(universe: Universe, base: string): string {
-  const isTaken = (p: string) => [`${p}.md`, p].some((f) => existsSync(universe.file(f)) || existsSync(universe.notesOf(f)));
+  const isTaken = (p: string) => [`${p}.md`, p].some((f) => existsSync(universe.file(f)) || existsSync(universe.notesOf(f))) || hasCardImage(universe, `${p}.md`);
   let free = base;
   for (let n = 2; isTaken(free); n++) free = `${base}-${n}`;
   return `${free}.md`;
@@ -139,6 +140,7 @@ export function moveTree(universe: Universe, rel: string, target: string, change
   moveFile(universe.file(rel), universe.file(target));
   if (existsSync(universe.file(insideOf(rel)))) moveFile(universe.file(insideOf(rel)), universe.file(insideOf(target)));
   followNotes(universe, moved);
+  followCardImages(universe, moved);
   followHistory(universe.root, moved);
   for (const c of cards) {
     const to = moved[c.rel];
@@ -234,6 +236,7 @@ export function removeCard(universe: Universe, rel: string, expected: string, in
   }
   for (const p of removed) {
     trashNotes(universe, p, join(trash, p));
+    trashCardImage(universe, p, join(trash, p));
     trashHistory(universe.root, "world", p, join(trash, p));
   }
   tidy(universe, folderOf(rel));
@@ -262,8 +265,8 @@ function createAt(universe: Universe, rel: string, name: string, body: string, t
 /** Creates a card without a text and returns its path. */
 export function createCard(universe: Universe, { name, to, type, file }: NewCard & { file?: string }): string {
   const isSection = !isCardPath(to) && !to.startsWith("_"), wanted = file ?? `${folderFor(universe, to)}/${slug(name)}.md`;
-  // The notes of a card that is gone are not for this one.
-  const isRight = existsSync(universe.file(wanted)) || !existsSync(universe.notesOf(wanted));
+  // The notes and the image of a card that is gone are not for this one.
+  const isRight = existsSync(universe.file(wanted)) || (!existsSync(universe.notesOf(wanted)) && !hasCardImage(universe, wanted));
   return createAt(universe, isRight ? wanted : freePath(universe, insideOf(wanted)), name, "", isSection ? to : type);
 }
 

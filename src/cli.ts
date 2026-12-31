@@ -15,6 +15,7 @@ import { lint, showProblem } from "./core/lint.js";
 import { LearnStore } from "./core/learn.js";
 import { LibraryFolder } from "./core/library-folder.js";
 import { lostLinks } from "./core/follow-links.js";
+import { lostCardImages } from "./core/card-images.js";
 import { lostNotes } from "./core/notes.js";
 import { Publisher } from "./core/publish.js";
 import { apartFolder, gatherSettings, settingsFolder, useFolder } from "./core/settings-folder.js";
@@ -112,7 +113,7 @@ function main(): number {
       const universe = open(dir);
       const { cards, invalid } = universe.load();
       const { changed, gone } = idProblems(cards, universe.knownIds(), invalid.map((i) => i.path));
-      const { shown: problems, hidden } = sortChecks(universe, [...lint(cards, universe.config()), ...lostNotes(universe), ...lostLinks(universe), ...changed, ...gone], cards);
+      const { shown: problems, hidden } = sortChecks(universe, [...lint(cards, universe.config()), ...lostNotes(universe), ...lostCardImages(universe), ...lostLinks(universe), ...changed, ...gone], cards);
       const errors = [...invalid.map((i) => `${i.path}: ${i.message}`),
         ...problems.filter((p) => p.level === "error").map(showProblem)];
       const warnings = problems.filter((p) => p.level === "warning").map(showProblem);

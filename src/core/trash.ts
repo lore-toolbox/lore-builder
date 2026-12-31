@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { parseBot } from "./bots.js";
+import { hasCardImage, hasImageInTrash, restoreCardImage } from "./card-images.js";
 import { Card, compare, LoreError, parseCard, sameValue } from "./card.js";
 import { addMissingLists, freePath, moveFile, withTags } from "./edit.js";
 import { followLinks } from "./follow-links.js";
@@ -67,8 +68,9 @@ export function restoreCard(universe: Universe, file: string, withInside = false
   const twin = twinOf(item);
   if (twin) throw new LoreError(`${item.name} is already in the world, with the same id: ${twin.rel}`);
   const parent = parentOf(path);
-  // Notes that lost their card can be where those of this one go.
-  const isTaken = (t: Trashed, to: string) => existsSync(universe.file(to)) || (hasNotesInTrash(join(universe.trash, t.file)) && existsSync(universe.notesOf(to)));
+  // Notes or an image that lost their card can be where those of this one go.
+  const isTaken = (t: Trashed, to: string) => existsSync(universe.file(to)) || (hasNotesInTrash(join(universe.trash, t.file)) && existsSync(universe.notesOf(to)))
+    || (hasImageInTrash(join(universe.trash, t.file)) && hasCardImage(universe, to));
   const fits = !isTaken(item, path) && (!parent || existsSync(universe.file(parent)));
   const name = path === WORLD_CARD ? "world" : insideOf(path.split("/").at(-1)!);
   const target = fits ? path : freePath(universe, `${topOf(path) === DRAFTS ? DRAFTS : INBOX}/${name}`);
@@ -88,10 +90,11 @@ export function restoreCard(universe: Universe, file: string, withInside = false
   return target;
 }
 
-/** Moves a file out of the trash can, with its notes. The card keeps the tags that its section implied. */
+/** Moves a file out of the trash can, with its notes and its image. The card keeps the tags that its section implied. */
 function putBack(universe: Universe, item: Trashed, target: string) {
   moveFile(join(universe.trash, item.file), universe.file(target));
   restoreNotes(universe, join(universe.trash, item.file), target);
+  restoreCardImage(universe, join(universe.trash, item.file), target);
   restoreHistory(universe.root, "world", join(universe.trash, item.file), target);
   const { tags } = parseCard(item.path, universe.read(target)), { meta, body } = parseCard(target, universe.read(target));
   const kept = withTags(meta, tags, target);
