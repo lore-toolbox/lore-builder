@@ -45,6 +45,7 @@ One Markdown file is one entry: a YAML header, then the text sent to the model.
 | `rank` | its position in that list |
 | `order` | position in the lorebook (becomes `priority` and `insertion_order`); without it, last |
 | `secondary` + `logic` | secondary keys: `and_any`, `not_any`, `and_all`, `not_all` |
+| `without_accents` | `false`: its keys only count as they are written, see [below](#keys-with-accents) |
 | `tags` | the first one is its type; implied by the section folder at any depth, only needed when different |
 | `sillytavern` | the settings of an entry that only SillyTavern has, exported there as they came, and not to JanitorAI |
 | `bots` | the files of the bots about the same character; not exported |
@@ -53,6 +54,15 @@ One Markdown file is one entry: a YAML header, then the text sent to the model.
 Other JanitorAI fields (`probability`, `constant`, `enabled`, `activationScript`...) can be added as they are when they differ from the default.
 
 No setting of an entry is lost on the way. Scripts, inclusion groups and extensions are kept in the card and exported unchanged. Fields that this tool does not know go under `janitor:` in the card and are exported exactly as they came. The editor shows them under **Advanced**. Only an entry with an empty text is left out of the export.
+
+### Keys with accents
+
+On a phone, few people type `forêt`. So a key with an accent also works without it: write `forêt` once, and the card also comes up for `foret`. The exports have both forms, and so do the simulator and the replay of a chat. When you import your lorebook again, the card only gets back the key that you wrote.
+
+- **It only goes one way.** A key written without its accents does not find the word with them, so write your keys with them.
+- **When the short form is another word**, such as `mur` for `mûr`, untick **Also without accents**, under the keys of the card. The checks tell you if the short form is a generic key, or the key of another card.
+- **With "all are present" or "not all are present"**, the secondary keys stay as they are written, because both forms would then count.
+- **A lorebook of JanitorAI that you import** stays exactly as it was, so the box can be unticked in its cards. Tick it to have both forms.
 
 ### Sections of a character or a location
 

@@ -1,4 +1,5 @@
 import { type Card, type Meta, tokens } from "./card.js";
+import { countsAlone, shortForm, WITHOUT_ACCENTS } from "./accents.js";
 import type { Levels } from "./levels.js";
 import { indexOfLevel, levelIn, levelsOf } from "./levels.js";
 import { isOn, ordered, render } from "./export.js";
@@ -35,9 +36,11 @@ export const levelSaid = (bot: { file: string; fields: Meta }, messages: string[
   return atLevel(bot, levels ? levelIn(levels, messages) : -1);
 };
 
-/** Finds a key of the card in a text. */
+/** Finds a key of the card in a text, also without its accents. */
 export function patternOf(key: string, card: Card): RegExp {
-  let pattern = key.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+  const isAlone = card.keys.includes(key) || countsAlone(card.logic), short = card.meta[WITHOUT_ACCENTS] === false || !isAlone ? undefined : shortForm(key);
+  const forms = [key, ...(short === undefined ? [] : [short])].map((k) => k.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"));
+  let pattern = short === undefined ? forms[0]! : `(?:${forms.join("|")})`;
   if (card.meta.matchWholeWords ?? true) pattern = `(?<![\\p{L}\\p{N}_])${pattern}(?![\\p{L}\\p{N}_])`;
   return new RegExp(pattern, card.meta.case_sensitive ? "u" : "iu");
 }

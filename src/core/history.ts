@@ -24,7 +24,7 @@ const rowsOf = (all: [label: string, value: unknown][]) => all.flatMap(([label, 
 
 /** What says where a card is, or what it is tied to elsewhere: going back to a version leaves it as it is now. */
 const STAYS = ["id", "tags", "bots"];
-const CARD_LABELS: Record<string, string> = { secondary: "Secondary keys", summary: "Short description", level: "When in the story", rank: "Rank in the list", order: "Position in the lorebook" };
+const CARD_LABELS: Record<string, string> = { secondary: "Secondary keys", summary: "Short description", level: "When in the story", without_accents: "Also without accents", rank: "Rank in the list", order: "Position in the lorebook" };
 
 function cardRows({ name, body, meta }: Card): Row[] {
   const more = Object.keys(meta).filter((k) => !["name", "keys", ...STAYS].includes(k));

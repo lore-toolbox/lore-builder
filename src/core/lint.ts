@@ -1,3 +1,4 @@
+import { shortForm } from "./accents.js";
 import { isByChance, isCutShort } from "./chance.js";
 import { type Card, CHILDREN, DEFAULTS, FRIENDLY, tokens } from "./card.js";
 import { childrenOf, render } from "./export.js";
@@ -38,8 +39,8 @@ export function lint(cards: Card[], config: Config): Problem[] {
       continue;
     }
     const squash = (s: string) => s.replace(/[\s,]+/g, "");
-    if ((c.meta.keysRaw != null && squash(c.keysRaw) !== squash(c.keys.join()))
-      || (c.meta.keysecondaryRaw != null && squash(c.secondaryRaw) !== squash(c.secondary.join()))) {
+    if ((c.meta.keysRaw != null && squash(String(c.meta.keysRaw)) !== squash(c.allKeys.join()) && squash(String(c.meta.keysRaw)) !== squash(c.keys.join()))
+      || (c.meta.keysecondaryRaw != null && squash(String(c.meta.keysecondaryRaw)) !== squash(c.allSecondary.join()) && squash(String(c.meta.keysecondaryRaw)) !== squash(c.secondary.join()))) {
       warn("keysRaw or keysecondaryRaw does not match the keys: remove it if you changed the keys by hand");
     }
     if (!c.keys.length && !c.constant && !c.isScripted) {
@@ -64,6 +65,12 @@ export function lint(cards: Card[], config: Config): Problem[] {
           warn(`key "${k}", is it a typo? The text says "${near}"`);
         }
       }
+    }
+    for (const k of c.keys) {
+      const low = shortForm(k)?.toLowerCase();
+      if (low === undefined || c.keys.length === c.allKeys.length || c.keys.some((o) => o.toLowerCase() === low)) continue;
+      if (config.genericKeys.has(low)) warn(`without its accents, the key "${k}" is the very generic "${low}". To only find it as it is written, untick "Also without accents" under its keys`);
+      if (!isByChance(c)) keyOwners.set(low, [...keyOwners.get(low) ?? [], c.rel]);
     }
     if (c.logic === "not_any" || c.logic === "not_all") {
       for (const k of c.secondary) {

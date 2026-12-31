@@ -1,3 +1,4 @@
+import { WITHOUT_ACCENTS } from "./accents.js";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Card, CHILDREN, DEFAULTS, LOGIC, LoreError, type Meta, isFromLevel, parseCard, sameValue, slug } from "./card.js";
@@ -39,7 +40,7 @@ const EDITABLE: Record<string, (v: unknown) => boolean> = {
   level: isFromLevel, links: isLinks,
   order: isNumber, rank: isNumber, probability: isNumber, minMessages: isNumber,
   inclusionGroupRaw: isText, sillytavern: () => true, // see withTimes
-  enabled: isFlag, constant: isFlag, case_sensitive: isFlag, matchWholeWords: isFlag,
+  [WITHOUT_ACCENTS]: isFlag, enabled: isFlag, constant: isFlag, case_sensitive: isFlag, matchWholeWords: isFlag,
 };
 
 export function applyEdit(card: Card, { fields, body }: Edit): Card {
@@ -58,8 +59,8 @@ export function applyEdit(card: Card, { fields, body }: Edit): Card {
     else throw new LoreError(`invalid value for "${k}"`);
   }
   // The stored text version of the keys is only right for the keys it came with.
-  if ("keys" in fields) delete meta.keysRaw;
-  if ("secondary" in fields) delete meta.keysecondaryRaw;
+  if ("keys" in fields || WITHOUT_ACCENTS in fields) delete meta.keysRaw;
+  if ("secondary" in fields || WITHOUT_ACCENTS in fields) delete meta.keysecondaryRaw;
   return new Card(card.rel, meta, body ?? card.body);
 }
 

@@ -55,7 +55,7 @@ function entryOf(card: Card, from: number, text: string) {
   const isStretch = once && waits && from < 0, comesBack = once && from >= 0;
   const entry = {
     id: card.rel, name: card.name, text,
-    ...(waits && { keys: card.keys, ...(card.secondary.length && { also: card.secondary, logic: LOGIC.indexOf(card.logic) }), words: meta.matchWholeWords !== false, exact: meta.case_sensitive === true }),
+    ...(waits && { keys: card.allKeys, ...(card.secondary.length && { also: card.allSecondary, logic: LOGIC.indexOf(card.logic) }), words: meta.matchWholeWords !== false, exact: meta.case_sensitive === true }),
     ...(from >= 0 && { level: from }),
     first,
     ...(typeof meta.probability === "number" && meta.probability < 100 && { chance: meta.probability }),

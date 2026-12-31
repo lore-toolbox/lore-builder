@@ -30,6 +30,7 @@ import { LANGUAGES } from "../core/languages.js";
 import { followed, type Link, linksOf } from "../core/links.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
+import { shortForm, WITHOUT_ACCENTS } from "../core/accents.js";
 import { type Level, LEVELS, levelsOf, MAX_PACE } from "../core/levels.js";
 import { LANGUAGE, LANGUAGE_CODES, languageLabel, languageName, languageOf, withoutLanguage } from "../core/bot-language.js";
 import type { BotImage, JanitorFiles } from "../core/janitor-bot.js";
@@ -781,6 +782,7 @@ function tagInput(card: CardView, name: string, label: string, inherited?: strin
   const update = (next: string[]) => {
     change(current(card), name, inherited ? (same(next, inherited) ? null : next) : next.length || name === "keys" ? next : null);
     draw();
+    if (name !== "tags") showAccents();
   };
   const draw = () => {
     const hadFocus = document.activeElement === input;
@@ -806,7 +808,19 @@ function tagInput(card: CardView, name: string, label: string, inherited?: strin
   return h("div", { className: "field" }, h("span", {}, label), box);
 }
 
-const EDITED_HERE = new Set(["name", "level", "id", "order", "rank", "keys", "secondary", "logic", "tags", "summary", "keysRaw", "keysecondaryRaw",
+/** Under the keys, when one of them has an accent. */
+let showAccents = () => {};
+function accentsField(card: CardView): HTMLElement {
+  const box = h("div", {});
+  showAccents = () => {
+    const keys = ["keys", "secondary"].flatMap((k) => ((value(current(card), k) as unknown[] | null) ?? []).map(String)), short = [...new Set(keys.flatMap((k) => shortForm(k) ?? []))].filter((k) => !keys.includes(k));
+    box.replaceChildren(...(short.length ? [checkbox(current(card), WITHOUT_ACCENTS, `Also without accents: ${short.join(", ")}`, true)] : []));
+  };
+  showAccents();
+  return box;
+}
+
+const EDITED_HERE = new Set(["name", "level", "id", "order", "rank", "keys", "secondary", "logic", "tags", "summary", "keysRaw", "keysecondaryRaw", WITHOUT_ACCENTS,
   "enabled", "constant", "matchWholeWords", "case_sensitive", "probability", "minMessages"]);
 
 /** Shows the JanitorAI and SillyTavern fields that the form does not edit, such as scripts, so that users know they are safe. */
@@ -1181,6 +1195,7 @@ function renderEditor() {
       field("Rank in the list", numberInput(card, "rank", "last"))),
     tagInput(card, "keys", "Keys that trigger the entry"),
     tagInput(card, "secondary", "Secondary keys"),
+    accentsField(card),
     field("With secondary keys, trigger only if", logic),
     chanceField(card, usual),
     levelField(card),

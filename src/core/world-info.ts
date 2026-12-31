@@ -1,4 +1,5 @@
 /** The entries of SillyTavern, from a World Info file or from inside a character, as cards. The way back is in sillytavern.ts. */
+import { countsAlone, withoutShortForms } from "./accents.js";
 import { stringify } from "yaml";
 import { Card, DEFAULTS, formatCard, LOGIC, LoreError, type Meta, parseCard, sameValue, slug } from "./card.js";
 import { addCards, createWorldCard } from "./edit.js";
@@ -67,9 +68,9 @@ export function toCards(entries: Meta[]): Card[] {
   const used = new Set<string>(), order = (e: Meta) => number(e.order) ?? 0;
   const all = entries.map((e) => (Array.isArray(e.key) ? e : fromBook(e))).filter((e) => text(e.content).trim() || words(e.key).length);
   return all.toSorted((a, b) => order(a) - order(b)).map((e, i) => {
-    const keys = words(e.key), content = text(e.content), name = (line(e.comment) || keys[0] || `Entry ${i + 1}`).slice(0, 200);
-    const there = words(e.keysecondary), secondary = e.selective === false ? [] : there;
-    const logic = secondary.length ? LOGIC[Number(e.selectiveLogic ?? 0)] : undefined;
+    const keys = withoutShortForms(words(e.key)), content = text(e.content), name = (line(e.comment) || keys[0] || `Entry ${i + 1}`).slice(0, 200);
+    const there = words(e.keysecondary), logic = there.length && e.selective !== false ? LOGIC[Number(e.selectiveLogic ?? 0)] : undefined;
+    const secondary = !logic ? [] : countsAlone(logic) ? withoutShortForms(there) : there;
     const settings: Meta = {
       constant: flag(e.constant), enabled: e.disable === true ? false : undefined, case_sensitive: flag(e.caseSensitive), matchWholeWords: flag(e.matchWholeWords),
       probability: e.useProbability === false ? undefined : number(e.probability), minMessages: number(e.delay),

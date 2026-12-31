@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { Card, DEFAULTS, flat, LOGIC, LoreError, type Meta, sameValue, slug } from "./card.js";
+import { countsAlone, WITHOUT_ACCENTS, withoutShortForms, withShortForms } from "./accents.js";
+import { Card, DEFAULTS, flat, type Logic, LOGIC, LoreError, type Meta, sameValue, slug } from "./card.js";
 import { addMissingLists, fileByTag, freePath, isStarter, type Moved, moveTree, sectionFor } from "./edit.js";
 import { listsOf, ordered, parentsOf, render, toJson } from "./export.js";
 import { LINKS, linksOf } from "./links.js";
@@ -83,14 +84,25 @@ function matchNew(data: Entry[], cards: Card[], history: Snapshot[]) {
   return { linked, moved, unclear };
 }
 
+/**
+ * Gives a card the keys of an entry, without the short forms that an export adds, see accents.ts.
+ * When the next export would not give the same keys back, all of them stay as they are written.
+ */
+function putKeys(meta: Meta, keys: string[], secondary: string[]) {
+  const both = [keys, secondary].map((l, i) => (i && !countsAlone((meta.logic ?? "and_any") as Logic) ? { l, own: l, back: l } : { l, own: withoutShortForms(l), back: withShortForms(withoutShortForms(l)) }));
+  const isSame = both.every(({ l, back }) => sameValue(l, back)), [first, second] = both.map(({ l, own }) => (isSame ? own : l));
+  meta.keys = first;
+  if (second!.length) meta.secondary = second; else delete meta.secondary;
+  if (isSame) delete meta[WITHOUT_ACCENTS]; else meta[WITHOUT_ACCENTS] = false;
+}
+
 /** The card header for a JanitorAI entry. */
 function metaOf(e: Entry, position: number, regular: boolean): Meta {
   const meta: Meta = { name: e.name, id: e.id };
   meta.order = regular ? e.priority : position;
   if (!regular) for (const k of ["priority", "insertion_order"]) if (k in e) meta[k] = e[k];
-  meta.keys = list(e.key);
-  if (list(e.keysecondary).length) meta.secondary = e.keysecondary;
   if (e.selectiveLogic) meta.logic = LOGIC[e.selectiveLogic as number];
+  putKeys(meta, list(e.key), list(e.keysecondary));
   if (typeof e.keysRaw === "string" && e.keysRaw !== list(e.key).join(", ")) meta.keysRaw = e.keysRaw;
   if (typeof e.keysecondaryRaw === "string" && e.keysecondaryRaw !== list(e.keysecondary).join(", ")) {
     meta.keysecondaryRaw = e.keysecondaryRaw;
@@ -164,8 +176,8 @@ function setField(meta: Meta, field: string, e: Entry, card: Card) {
   const v = comparable(e)[field];
   const set = (k: string, next: unknown, isDefault: boolean) => { if (isDefault) delete meta[k]; else meta[k] = next; };
   const raw = (k: string, words: unknown[]) => set(k, e[k], typeof e[k] !== "string" || e[k] === words.join(", "));
-  if (field === "key") { meta.keys = v; raw("keysRaw", v as unknown[]); }
-  else if (field === "keysecondary") { set("secondary", v, !(v as unknown[]).length); raw("keysecondaryRaw", v as unknown[]); }
+  if (field === "key") { putKeys(meta, v as string[], new Card(card.rel, meta, "").allSecondary); raw("keysRaw", v as unknown[]); }
+  else if (field === "keysecondary") { putKeys(meta, new Card(card.rel, meta, "").allKeys, v as string[]); raw("keysecondaryRaw", v as unknown[]); }
   else if (field === "selectiveLogic") set("logic", LOGIC[v as number], !v);
   else if (field === "tags") set("tags", v, sameValue(v, card.folderTags));
   else if (field === "name") meta.name = v;

@@ -1,4 +1,5 @@
 import { Document, isCollection, isMap, isScalar, parseDocument, type Tags, visit } from "yaml";
+import { countsAlone, shortForm, WITHOUT_ACCENTS, withShortForms } from "./accents.js";
 import type { FromLevel } from "./levels.js";
 import { sectionIn, withoutEmptyHeadings } from "./sections.js";
 import { DRAFTS, folderOf, parentOf, topOf, WORLD_CARD } from "./tree.js";
@@ -27,7 +28,7 @@ export type Logic = (typeof LOGIC)[number];
 
 /** Card fields, on top of those in DEFAULTS. */
 export const FRIENDLY = ["name", "id", "order", "rank", "keys", "secondary", "logic", "tags", "summary",
-  "priority", "insertion_order", "keysRaw", "keysecondaryRaw", "janitor", "sillytavern", "bots", "level", "links"];
+  "priority", "insertion_order", "keysRaw", "keysecondaryRaw", "janitor", "sillytavern", "bots", "level", "links", WITHOUT_ACCENTS];
 
 export const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -38,6 +39,10 @@ export const tokens = (s: string) => Math.round([...s].length / 4);
 
 const strings = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
 const numberOr = (v: unknown, fallback: number) => (typeof v === "number" ? v : fallback);
+
+const squash = (s: string) => s.replace(/[\s,]+/g, "");
+/** The stored text, if it still says these keys. */
+const rawOf = (raw: unknown, keys: string[]) => (raw != null && (keys.every((k) => shortForm(k) === undefined) || squash(String(raw)) === squash(keys.join())) ? String(raw) : keys.join(", "));
 
 /** A card: a Markdown file with a YAML header. `rel` is its path inside world/. */
 export class Card {
@@ -58,9 +63,12 @@ export class Card {
   get keys() { return strings(this.meta.keys); }
   get secondary() { return strings(this.meta.secondary); }
   get logic() { return (this.meta.logic ?? "and_any") as Logic; }
+  /** The keys as an export has them, see accents.ts. */
+  get allKeys() { return this.meta[WITHOUT_ACCENTS] === false ? this.keys : withShortForms(this.keys); }
+  get allSecondary() { return this.meta[WITHOUT_ACCENTS] === false || !countsAlone(this.logic) ? this.secondary : withShortForms(this.secondary); }
   /** JanitorAI's own text version of the keys, only stored when it is not simply the keys joined with commas. */
-  get keysRaw() { return String(this.meta.keysRaw ?? this.keys.join(", ")); }
-  get secondaryRaw() { return String(this.meta.keysecondaryRaw ?? this.secondary.join(", ")); }
+  get keysRaw() { return rawOf(this.meta.keysRaw, this.allKeys); }
+  get secondaryRaw() { return rawOf(this.meta.keysecondaryRaw, this.allSecondary); }
   /** JanitorAI fields that this tool does not know, exported exactly as they came. */
   get janitor() { return (this.meta.janitor ?? {}) as Meta; }
   /** SillyTavern settings that have no place here, exported there exactly as they came. */

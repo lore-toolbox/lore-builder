@@ -91,8 +91,8 @@ export function toJson(card: Card, position: number, cards: Card[]): Meta {
     // On JanitorAI, a script brings it, see janitor-script.ts. In the lorebook too, it would come twice, or too early.
     ...((!isOn(card, cards) || needsScript(card)) && { enabled: false }),
     content: render(card, cards), name: card.name, tags: card.tags,
-    key: card.keys, keysRaw: card.keysRaw,
-    keysecondary: card.secondary, keysecondaryRaw: card.secondaryRaw,
+    key: card.allKeys, keysRaw: card.keysRaw,
+    keysecondary: card.allSecondary, keysecondaryRaw: card.secondaryRaw,
     selectiveLogic: LOGIC.indexOf(card.logic),
     priority: card.meta.priority ?? position,
     insertion_order: card.meta.insertion_order ?? position * 100,
