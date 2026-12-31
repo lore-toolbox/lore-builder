@@ -98,8 +98,8 @@ Create an empty repo for your library. In Lore Builder, open **Settings**, **Git
 **My library…** then shows the state of each image, and you choose which ones go out:
 
 - **+ Publish**: it is not on git. Click to send it. You first see what goes out: the image, the cards, and the recommended persona if there is one.
-- **✓ On git**: it is there, and the same. Click to take it off git, and keep it on your computer.
-- **↑ Update**: it changed since it was sent. Click to send the new version. Nothing goes to git when you save.
+- **✓ On git**: it is there, and the same. Click to include [the source of its world](#the-source-of-a-world), or to take it off git and keep it on your computer.
+- **↑ Update**: it, or the source of its world, changed since it was sent. Click to send the new version. Nothing goes to git when you save.
 - **↓ Copy here**: it is only on git, for example because you published it from another computer. Click to have it in your folder too.
 
 ![My library with a repo: each image has a button that says whether it is on git](images/library-git.png)
@@ -118,7 +118,7 @@ Saltmere/
   bots/         Odile Marsh.png, Bram Tillery.png
   images/       the pictures of its page
   page.json     only if the world has a page
-  source/       the whole world, only if you publish its source
+  source/       the whole world, only if you include its source
 ```
 
 - **The files in `bots` are the ones to download.** Each one holds the character and its cards. The pictures in `images` are only there for the page: the name of a portrait starts with `portrait-`.
@@ -139,16 +139,18 @@ On your computer, the library stays a simple folder of images.
 
 The PNG of a bot is there to play. It does not have everything: the images of the cards, the page, the other bots and the private notes stay out. The **source** is the whole world, with all its files, to open it again in Lore Builder: a copy for you, or a start for someone who wants to build on it.
 
-Under the name of the world, in **My library…**, click **+ Publish** next to **Its source**. You first see how many files go out, and who can read them.
+When you publish a bot, tick **Include the world’s source**. You first see which files go out, and who can read them. The bot and the source then go together, and the bot says **With its world**.
 
-![My library: under the name of the world, its source, and whether it is on git](images/library-source.png)
+![The window to publish a bot, with the tick to include the source of its world](images/library-source.png)
 
-- **It is up to you, world by world.** Nothing sends it if you do not ask. Once it is on git, a tick in the window of each bot and of the page sends it along.
+- **It is up to you, world by world.** Nothing sends it if you do not ask. All the bots of a world share the choice: once the source is on git, each of them keeps it up to date.
+- **If the bot is already on git**, click **✓ On git** to add the source.
 - **Drafts and private notes** only go to a private repo, unless you tick them.
-- **↑ Update** says that the world changed since. **Compare…** says that the source on git is not the one that this computer sent last, for example because your other computer sent it. Nothing is replaced before you say so.
+- **↑ Update** says that the bot or its world changed since. If the world has several bots, updating one is enough for the source. **Compare…** says that the source on git is not the one that this computer sent last, for example because your other computer sent it. Nothing is replaced before you say so.
 - **To get the world back**, for example on a new computer, set the same repo in **Settings**, **Git**, open **My library…**, and click **↓ Import**. It works with a private repo too. You get the world in a new folder.
 - **It only goes one way.** What someone changes on git does not come back by itself. To work on two computers, [Publish…](share.md#publish-with-git) puts both sides together.
-- The small trash can takes it off git. Your world, its bots and its page stay.
+- **To take it off git**, click **✓ On git** under one of the bots of the world, and untick it. Your world, its bots and its page stay.
+- **A world without a bot in your library** has its button in **My worlds…**, in the line **In the library**.
 
 In the repo, it is the folder `source`, next to `bots`.
 

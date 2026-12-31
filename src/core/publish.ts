@@ -98,8 +98,14 @@ export interface LibraryPlan {
   size: number;
   /** The README of the repo, with a small picture of each image. `theirs`: someone wrote it, so it stays. */
   gallery: "ours" | "theirs";
+  /** The source of its world, if it goes along. */
+  source?: SourcePart;
   id: string;
 }
+/** What happens to the source of a world, see SourcePlan. */
+export type SourcePart = Omit<SourcePlan, "repo" | "web" | "visibility" | "signer" | "id">;
+/** The source of a world that goes out with one of its bots. */
+export interface WithSource { world: IdentifiedWorld; options?: SourceOptions }
 /** The image of a bot, and the name it should have. */
 export interface LibraryFile { bot: string; name: string; image: Buffer }
 /** Where an image of this computer is in the repo, and the id of what is there. */
@@ -360,18 +366,20 @@ export class Publisher {
   }
 
   /** What sending an image to the repo of the library would do now. `local` are all those of this computer. Changes nothing in the repo. */
-  libraryPlan(library: string, file: Omit<LibraryFile, "bot">, local: Identified[], signal?: AbortSignal): Promise<LibraryPlan> {
-    return this.open(library, async (copy) => (await this.prepareImage(copy, file, local, signal)).plan);
+  libraryPlan(library: string, file: Omit<LibraryFile, "bot">, local: Identified[], signal?: AbortSignal, source?: WithSource): Promise<LibraryPlan> {
+    return this.open(library, async (copy) => (await this.prepareImage(copy, file, local, signal, source)).plan);
   }
 
-  /** Sends the image as a plan said. Refuses if something changed since. */
-  publishImage(library: string, file: Omit<LibraryFile, "bot">, local: Identified[], id: string): Promise<{ web?: string }> {
+  /** Sends the image as a plan said, with the source of its world in the same change if asked. Refuses if something changed since. */
+  publishImage(library: string, file: Omit<LibraryFile, "bot">, local: Identified[], id: string, source?: WithSource): Promise<{ web?: string }> {
     return this.open(library, async (copy) => {
-      const { plan, files, tip, branch } = await this.prepareImage(copy, file, local);
-      if (plan.id !== id) throw new LoreError("The image or the repo changed in the meantime. Look at what goes out again, then publish.");
-      if (plan.kind !== "same" || plan.was) {
-        await copy.send(tip, branch, files, `${plan.kind === "added" ? "Add" : "Update"} ${titleOf(plan.path)}`, plan.signer);
+      const { plan, files, tip, branch, sent } = await this.prepareImage(copy, file, local, undefined, source);
+      if (plan.id !== id) throw new LoreError(`The image${source ? ", its world" : ""} or the repo changed in the meantime. Look at what goes out again, then publish.`);
+      const verb = (kind: LibraryPlan["kind"]) => (kind === "added" ? "Add" : "Update"), isImage = plan.kind !== "same" || plan.was !== undefined, isSource = plan.source !== undefined && plan.source.kind !== "same";
+      if (isImage || isSource) {
+        await copy.send(tip, branch, files, isImage ? `${verb(plan.kind)} ${titleOf(plan.path)}${isSource ? ", with the source of its world" : ""}` : `${verb(plan.source!.kind)} the source of ${source!.world.universe.name}`, plan.signer);
       }
+      if (source && plan.source) this.noteSource(copy, source.world.universe.root, { id: sent!, drafts: plan.source.drafts, notes: plan.source.notes, visibility: plan.visibility });
       return plan.web ? { web: plan.web } : {};
     });
   }
@@ -491,8 +499,16 @@ export class Publisher {
   }
 
   private async prepareSource(copy: Copy, world: IdentifiedWorld, options: SourceOptions, signal?: AbortSignal) {
-    const [{ branch, tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]), { universe } = world;
-    const there = await copy.files(tip), { files: after, images } = await this.inOrder(copy, there), former = (await this.sourcesIn(copy, after)).find((s) => s.world === world.id);
+    const [{ branch, tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]);
+    const there = await copy.files(tip), { files: after, images } = await this.inOrder(copy, there), { part, sent } = await this.putSource(copy, after, world, options, visibility);
+    await this.addAround(copy, after, await this.identify(copy, after), tip, images);
+    const web = webAddress(copy.repo)?.replace(/\.git$/, ""), plan: Omit<SourcePlan, "id"> = { repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }), ...part };
+    return { plan: { ...plan, id: createHash("sha256").update(JSON.stringify([plan, tip, sent])).digest("hex").slice(0, 16) }, files: differences(there, after), sent, tip, branch };
+  }
+
+  /** Puts the source of a world among the files of the repo, in the place of the one that is there. What is made from the images is not up to date yet. */
+  private async putSource(copy: Copy, after: RepoFiles, world: IdentifiedWorld, options: SourceOptions, visibility: Visibility): Promise<{ part: SourcePart; sent: string }> {
+    const { universe } = world, former = (await this.sourcesIn(copy, after)).find((s) => s.world === world.id);
     const { drafts, notes } = this.sourceChoice(copy, universe, visibility, options), { files: mine, all, cards } = await this.sourceHere(copy, world, { drafts, notes });
     const { folder, was } = new Shelves(after, await this.identify(copy, after), await this.anchorsIn(copy, after)).settle(world.id, universe.name), inside = `${folder}/${SOURCE}`;
     // It can be there without its world being known, if someone put it there.
@@ -501,15 +517,13 @@ export class Publisher {
     const names = new Set([...after.keys()].map(plain)), taken = [...mine.keys()].find((p) => names.has(plain(`${inside}/${p}`)));
     if (taken !== undefined) throw new LoreError(`Someone put another file at ${inside}/${taken} in the repo. Move it first.`);
     for (const [path, file] of mine) after.set(`${inside}/${path}`, file);
-    await this.addAround(copy, after, await this.identify(copy, after), tip, images);
-    const web = webAddress(copy.repo)?.replace(/\.git$/, "");
-    const plan: Omit<SourcePlan, "id"> = {
-      repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }), folder, ...(was !== undefined && { was }), kind: !theirs.size ? "added" : changed.length ? "changed" : "same",
+    const part: SourcePart = {
+      folder, ...(was !== undefined && { was }), kind: !theirs.size ? "added" : changed.length ? "changed" : "same",
       changes: changed, files: mine.size, size: sizeOfSource(mine), drafts, notes, draftCount: all.filter(isDraftFile).length, notesCount: all.filter(isNotesFile).length,
       toDrafts: drafts ? [] : cards.filter((c) => !c.isDraft && linksOf(c.meta).some((l) => topOf(l.to) === DRAFTS)).map((c) => c.name),
       isOther: changed.length > 0 && theirs.size > 0 && last?.id !== (former?.id ?? idOfSource(theirs)), isUsual: last?.visibility === visibility,
     };
-    return { plan: { ...plan, id: createHash("sha256").update(JSON.stringify([plan, tip, sent])).digest("hex").slice(0, 16) }, files: differences(there, after), sent, tip, branch };
+    return { part, sent };
   }
 
   /** The sources of worlds in a repo. */
@@ -734,21 +748,22 @@ export class Publisher {
     }
   }
 
-  private async prepareImage(copy: Copy, { name, image }: Omit<LibraryFile, "bot">, local: Identified[], signal?: AbortSignal) {
+  private async prepareImage(copy: Copy, { name, image }: Omit<LibraryFile, "bot">, local: Identified[], signal?: AbortSignal, source?: WithSource) {
     if (image.length > MAX_IMAGE) throw new LoreError("This image is too large for a library.");
     const [{ branch, tip }, visibility, signer] = await Promise.all([copy.fetch(signal), copy.look(copy.repo), signerOf(copy)]);
     const there = await copy.files(tip), { files: after, images } = await this.inOrder(copy, there), was = matchImages(local, images).get(name)?.path, found = describe(name, image);
     if (!found) throw new LoreError("There is no character inside this image.");
     // The image of another world or bot is never replaced, even with the same name.
     const blob = await copy.store(image), { path, folderWas } = new Shelves(after, images, await this.anchorsIn(copy, after)).put(name, found, { id: blob, size: image.length }, was);
+    const along = source && await this.putSource(copy, after, source.world, source.options ?? {}, visibility);
     const gallery = await this.addAround(copy, after, await this.identify(copy, after), tip, images);
     const web = webAddress(copy.repo)?.replace(/\.git$/, ""), isMoved = was !== undefined && was !== path;
     const plan: Omit<LibraryPlan, "id"> = {
       repo: copy.repo, ...(web && { web }), visibility, ...(signer && { signer }), path, size: image.length, gallery,
-      kind: was === undefined ? "added" : there.get(was)!.id === blob ? "same" : "changed", ...(isMoved && { was }), ...(folderWas !== undefined && { folderWas }),
+      kind: was === undefined ? "added" : there.get(was)!.id === blob ? "same" : "changed", ...(isMoved && { was }), ...(folderWas !== undefined && { folderWas }), ...(along && { source: along.part }),
     };
-    const id = createHash("sha256").update(JSON.stringify([plan, tip, blob])).digest("hex").slice(0, 16);
-    return { plan: { ...plan, id }, files: differences(there, after), tip, branch };
+    const id = createHash("sha256").update(JSON.stringify([plan, tip, blob, along?.sent])).digest("hex").slice(0, 16);
+    return { plan: { ...plan, id }, files: differences(there, after), tip, branch, sent: along?.sent };
   }
 
   private with<T>(universe: Universe, defaultRepo: string, action: (copy: Copy, world: World) => Promise<T>): Promise<T> {

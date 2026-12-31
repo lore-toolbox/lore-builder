@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { setBotImage } from "../core/bots.js";
+import { contentId } from "../core/content-id.js";
 import { setCardImage } from "../core/card-images.js";
 import { downloadWorld } from "../core/download.js";
 import { readListedPages } from "../core/library-index.js";
@@ -41,7 +42,7 @@ function start(visibility: "private" | "public" = "private") {
   let computers = 0;
   const computer = () => new Publisher(join(dir, `home-${n}-${++computers}`), async () => visibility), p = computer();
   return {
-    u, repo, into, p, computer, git, world: { id: shareId(u), universe: u },
+    u, repo, into, p, computer, git, bot, world: { id: shareId(u), universe: u },
     files: () => git("ls-tree", "-r", "--name-only", "main").trim().split("\n").filter((f) => !f.startsWith("thumbnails/")),
     publishBot: async () => { const file = bot(), plan = await p.libraryPlan(repo, file, []); await p.publishImage(repo, file, [], plan.id); },
     send: async (from = p, universe = u, options = {}) => { const world = { id: shareId(universe), universe }, plan = await from.sourcePlan(repo, world, options); await from.publishSource(repo, world, options, plan.id); return plan; },
@@ -187,4 +188,31 @@ test("My worlds knows the sources in the library, without a repo for the worlds"
   await send();
   assert.deepEqual(await state(world, other), [[u.root, "same"]]);
   assert.deepEqual(await state(other), []); // the source of a world that is not here
+});
+
+test("a bot takes the source of its world along, in one change of the repo", async () => {
+  const { u, repo, p, git, world, bot, source } = start(), count = () => Number(git("rev-list", "--count", "main"));
+  const local = (file: LibraryFile) => [{ path: file.name, id: contentId(file.image), key: `${world.id}/${ODILE}` }];
+  const send = async (isIncluded: boolean) => {
+    const file = bot(), along = isIncluded ? { world } : undefined, plan = await p.libraryPlan(repo, file, local(file), undefined, along);
+    await p.publishImage(repo, file, local(file), plan.id, along);
+    return plan;
+  };
+  const first = await send(true);
+  assert.deepEqual([first.kind, first.source?.kind, count()], ["added", "added", 1]);
+  assert.equal((await source())?.state, "same");
+  assert.match(git("log", "-1", "--format=%s"), /, with the source of its world$/m);
+  assert.deepEqual([(await send(true)).source?.kind, count()], ["same", 1]); // nothing to send
+  // Only the source changes: the bot stays as it is.
+  setCardImage(u, "characters/bram-tillery.md", { data: PIXEL });
+  assert.equal((await source())?.state, "behind");
+  assert.deepEqual([(await send(false)).kind, count()], ["same", 1]);
+  const next = await send(true);
+  assert.deepEqual([next.kind, next.source?.kind, next.source?.changes.map((c) => c.path), count()], ["same", "changed", ["card-images/characters/bram-tillery.png"], 2]);
+  assert.equal((await source())?.state, "same");
+  // What was shown is what goes out.
+  const file = bot(), plan = await p.libraryPlan(repo, file, local(file), undefined, { world });
+  setCardImage(u, "characters/bram-tillery.md", { data: null });
+  await assert.rejects(p.publishImage(repo, file, local(file), plan.id, { world }), /its world or the repo changed in the meantime/);
+  assert.equal(count(), 2);
 });

@@ -29,7 +29,7 @@ import { Library } from "./core/library.js";
 import { LibraryFolder, type Origin } from "./core/library-folder.js";
 import { SOURCE } from "./core/library-source.js";
 import { checkRepo, samePlace } from "./core/repo-address.js";
-import { type LibraryFile, Publisher, type WorldsOnGit } from "./core/publish.js";
+import { type LibraryFile, Publisher, type SourceOptions, type WithSource, type WorldsOnGit } from "./core/publish.js";
 import { cardFromBot } from "./core/bot-cards.js";
 import { addWorldInfo, readWorldInfo, viewWorldInfo, worldFromWorldInfo } from "./core/world-info.js";
 import { addCharacter, knownCopies, readCharacter, viewOf, worldFromCharacter } from "./core/character-file.js";
@@ -271,10 +271,18 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   };
   /** The id of a world in its images. A world that has none yet only gets one to publish. */
   const idOf = (u: Universe, canMake = false) => shareId(u) || folder.shareIds()[u.root] || (canMake ? folder.shareIdFor(u.root) : "");
+  /** The source of the world that an image was made from, if it goes along. */
+  const sourceFor = (file: unknown, options: unknown): WithSource | undefined => {
+    if (!options) return undefined;
+    const root = folder.list().images.find((i) => i.path === file)?.bot?.root;
+    if (root === undefined) throw new LoreError("The world of this image is not on this computer.");
+    const universe = worldOf(encodeURIComponent(root));
+    return { world: { id: idOf(universe, true), universe }, options: options as SourceOptions };
+  };
   /** The repo of the library can be private: it is read with the sign-in of git. */
   const libraryActions: Record<string, (b: any, signal: AbortSignal) => unknown> = {
     "/api/library/git": async (_, signal): Promise<LibraryGit> => {
-      const worlds = recent.list().map((w) => new Universe(w.root)).filter((u) => u.exists()).map((universe) => ({ id: idOf(universe), universe }));
+      const worlds = worldFolders(recent).map((root) => new Universe(root)).map((universe) => ({ id: idOf(universe), universe }));
       const { state, others, ids, dates } = await publisher.libraryState(config.library_repo, folder.list().identified, signal, worlds), view = onGit.open(others, true);
       gitDates = dates;
       return { ...state, others: { id: view.id, images: view.images.map((i) => ({ ...i, id: ids[i.path]!, ...(dates[i.path] !== undefined && { publishedAt: dates[i.path]! }) })) } };
@@ -285,11 +293,15 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       const [own, library] = await Promise.all([publisher.worldsState(worlds, config.git_repo, signal), inLibrary]);
       return typeof library === "string" ? { ...own, errors: [...own.errors, library] } : { ...own, ...(library && { library }) };
     },
-    "/api/library/plan": async ({ file }, signal) => {
+    "/api/library/plan": async ({ file, source }, signal) => {
       const image = folder.read(file);
-      return { ...await publisher.libraryPlan(config.library_repo, { name: String(file), image }, folder.list().identified, signal), inside: viewOf(readCharacter(image)) };
+      return { ...await publisher.libraryPlan(config.library_repo, { name: String(file), image }, folder.list().identified, signal, sourceFor(file, source)), inside: viewOf(readCharacter(image)) };
     },
-    "/api/library/publish": ({ file, id }) => publisher.publishImage(config.library_repo, { name: String(file), image: folder.read(file) }, folder.list().identified, String(id)),
+    "/api/library/publish": ({ file, id, source }) => {
+      const along = sourceFor(file, source);
+      if (along) keepShareId(along.world.universe, along.world.id); // another computer then knows whose source it is
+      return publisher.publishImage(config.library_repo, { name: String(file), image: folder.read(file) }, folder.list().identified, String(id), along);
+    },
     "/api/library/page/plan": ({ root }, signal) => { const universe = worldOf(encodeURIComponent(String(root))); return publisher.pagePlan(config.library_repo, { id: idOf(universe, true), universe }, signal); },
     "/api/library/page/publish": async ({ root, id }) => {
       const universe = worldOf(encodeURIComponent(String(root))), world = { id: idOf(universe, true), universe };
@@ -588,7 +600,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     }
     if (req.method !== "GET") return send(res, 404, { error: "not found" });
     if (path === "/api/home") return send(res, 200, home());
-    if (path === "/api/worlds") return send(res, 200, { worlds: listWorlds(recent), deleted: listDeleted(recent), folder: defaultFolder(), withRepo: worldFolders(recent).filter((root) => publisher.ownRepo(root) || config.git_repo), hasLibrary: config.library_repo !== "", isHere } satisfies WorldsPage);
+    if (path === "/api/worlds") return send(res, 200, { worlds: listWorlds(recent), deleted: listDeleted(recent), folder: defaultFolder(), withRepo: worldFolders(recent).filter((root) => publisher.ownRepo(root) || config.git_repo), hasLibrary: config.library_repo !== "", withBots: [...new Set(folder.list().images.flatMap((i) => (i.isOurs && i.bot ? [i.bot.root] : [])))], isHere } satisfies WorldsPage);
     if (path === "/api/library") {
       refreshLibrary();
       const { images, others } = folder.list();

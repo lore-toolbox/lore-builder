@@ -52,7 +52,7 @@ Open **My worlds…**, in the **Worlds** menu. Each world says whether it is on 
 - **↓ Get the changes**: it changed there, for example from your other computer.
 - **↑↓ Compare…**: it changed on both sides.
 
-A world that has [its source in the library](library.md#the-source-of-a-world) is on git too: the line **In the library** says whether it is up to date, and its button updates it there. You do not need a second repo for it.
+If your library is on git too, the line **In the library** is about [the source of the world](library.md#the-source-of-a-world) there. The two are separate: this repo is your own copy, often private, and the library is what you show to others.
 
 For the open world, **Publish…** is also in the menu under its name. The window shows each file that goes out, and whether the repo is public. Nothing is sent before you click **Publish**.
 

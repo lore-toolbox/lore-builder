@@ -17,7 +17,7 @@ import type { BotSuggestion } from "../core/bot-ai.js";
 import type { BotAt, Origin, TrashedImage } from "../core/library-folder.js";
 import type { KnownLibrary } from "../core/libraries.js";
 import type { LibraryImage, LibraryView } from "../core/library.js";
-import type { Change, LibraryPlan, PagePlan, PublishOptions, PublishPlan, PublishResult, Signer, SourceOptions, SourcePlan, WorldOnGit, WorldsOnGit } from "../core/publish.js";
+import type { Change, LibraryPlan, PagePlan, PublishOptions, PublishPlan, PublishResult, Signer, SourceOptions, SourcePart, SourcePlan, WorldOnGit, WorldsOnGit } from "../core/publish.js";
 import { forReaders, headingsOf, pageBlocks, type PageItem, type PageSource, type Picture, resolve, toHtml, toMarkdown, TO_ADD } from "../core/page-format.js";
 import type { PageView } from "../core/page.js";
 import type { BotExport, SillyTavernResult } from "../core/sillytavern.js";
@@ -2662,7 +2662,7 @@ async function loadWorlds(keepMarks = false) {
 }
 
 /** `git` comes later: the worlds do not wait for it. */
-function showWorlds({ worlds, deleted, folder, withRepo, hasLibrary, isHere }: WorldsPage, git?: WorldsOnGit, error?: string) {
+function showWorlds({ worlds, deleted, folder, withRepo, hasLibrary, withBots, isHere }: WorldsPage, git?: WorldsOnGit, error?: string) {
   const errors = [...new Set([...(error === undefined ? [] : [error]), ...git?.errors ?? []])];
   // A world is on git in the repo of the worlds, or with its source in the library.
   const sources = git?.library?.sources ?? [], sourceOf = (root: string) => sources.find((s) => s.root === root), ownOf = (root: string) => git?.worlds[root];
@@ -2685,16 +2685,18 @@ function showWorlds({ worlds, deleted, folder, withRepo, hasLibrary, isHere }: W
     isHere && (withRepo.length > 0 || hasLibrary) && !git && !errors.length && h("p", { role: "status" }, "Looking at what is on git…"),
     errors.length > 0 && h("div", { className: "banner" }, ...errors.map((e) => h("p", {}, `Your worlds are here, but a repo cannot be read. ${e}`)), h("button", { onclick: () => void attempt(() => loadWorlds()) }, "Try again"), " ", h("button", { onclick: () => void attempt(() => openSettings("Git")) }, "Settings")),
     !worlds.length && h("p", { className: "empty" }, "No world yet. Create one, or import what you have."),
-    ...places.filter((p) => p.of.length).flatMap(({ title, of }) => [title !== "" && h("h3", {}, title), h("div", { className: "worlds" }, ...of.map((w) => worldTile(w, worlds, ownOf(w.root), sourceOf(w.root))))]),
+    ...places.filter((p) => p.of.length).flatMap(({ title, of }) => [title !== "" && h("h3", {}, title), h("div", { className: "worlds" }, ...of.map((w) => worldTile(w, worlds, ownOf(w.root), sourceOf(w.root) ?? (git?.library && !withBots.includes(w.root) ? { state: "new" } : undefined))))]),
     deleted.length > 0 && h("p", { className: "see-deleted" }, `There ${deleted.length === 1 ? "is" : "are"} ${countOf(deleted.length, "deleted world")}, `, h("button", { className: "link", onclick: openTrashFromShelf }, `click here to see ${deleted.length === 1 ? "it" : "them"}`), "."),
     h("div", { className: "path" }, folder),
   ], undefined);
 }
 
 type LibrarySource = LibraryGit["sources"][number];
+/** A world without its source in the library. */
+interface NoSource { state: "new"; problem?: string }
 
-/** Whether a world is on git as it is here, or a button to send it. One that has its source in the library is not asked for more. */
-function worldOnGit({ root, name }: WorldTile, own?: WorldOnGit, source?: LibrarySource) {
+/** Whether a world is on git as it is here, or a button to send it. Its own repo and the library are two choices. A world with a bot in the library sends its source with it. */
+function worldOnGit({ root, name }: WorldTile, own?: WorldOnGit, source?: LibrarySource | NoSource) {
   const line = (label: string, { state: at, problem }: { state?: WorldOnGit["state"] | LibrarySource["state"]; problem?: string }, publish: () => Promise<void>, what: string) => {
     const button = (text: string, title: string, className = "changed") => sendTool(what, text, `${name}: ${title}`, publish, className);
     return h("div", { className: "world-git" }, label, problem !== undefined ? h("small", { className: "warning" }, problem)
@@ -2705,11 +2707,11 @@ function worldOnGit({ root, name }: WorldTile, own?: WorldOnGit, source?: Librar
       : at === "both" ? button("↑↓ Compare…", "it changed here and on git. See how to put both together")
       : button("Compare…", "its source on git is not the one that this computer sent last"));
   };
-  const isOwnShown = own !== undefined && (source === undefined || own.state !== "new");
-  return h("div", { className: "world-gits" }, isOwnShown && line(source ? "In its repo" : "", own, () => publishWorld({ root, name }), `world ${root}`), source && line("In the library", source, () => publishSource(root, name, false, source), `source ${root}`));
+  return h("div", { className: "world-gits" }, own && line(source ? "In its repo" : "", own, () => publishWorld({ root, name }), `world ${root}`),
+    source && line("In the library", source, () => publishSource(root, name, false, "folder" in source ? source : undefined), `source ${root}`));
 }
 
-function worldTile(world: WorldTile, all: WorldTile[], onGit?: WorldOnGit, source?: LibrarySource): HTMLElement {
+function worldTile(world: WorldTile, all: WorldTile[], onGit?: WorldOnGit, source?: LibrarySource | NoSource): HTMLElement {
   const { root, name, cards, bots, picture, problem, isElsewhere } = world, isOpen = worldOpen() && root === state.root;
   const open = () => (isOpen ? closeLibrary() : openInPage(root));
   const src = picture && `api/${{ card: "card/image", page: "page/picture", bot: "bot/image" }[picture.of]}?${new URLSearchParams({ world: root, [picture.of === "card" ? "path" : "file"]: picture.file, version: picture.version })}`;
@@ -2869,9 +2871,8 @@ function pageLine(page: LibraryGit["pages"][number], web: string | undefined) {
     imageTool(trashIcon(), `Take the page of ${name} off git`, () => takePageOff(page), "bin"));
 }
 
-/** The source of a world in the repo of the library, or a button to send it. */
-function sourceLine(source: LibrarySource | undefined, web: string | undefined, mine?: { root: string; name: string }) {
-  if (!source) return h("div", { className: "world-page" }, "Its source", sendTool(`source ${mine!.root}`, "+ Publish", `All the files of ${mine!.name}: not on git. Publish them, for a full import`, () => publishSource(mine!.root, mine!.name)));
+/** The source of a world in the repo of the library, when no bot here can show it: the world has none in the library, or is not on this computer. */
+function sourceLine(source: LibrarySource, web: string | undefined) {
   const { name, folder, root, state: at, problem, files, size } = source, about = `${countOf(files, "file")}, ${sizeText(size)}`;
   return h("div", { className: "world-page" },
     web !== undefined ? h("a", { href: `${web}/tree/HEAD/${[...folder.split("/"), "source"].map(encodeURIComponent).join("/")}`, target: "_blank", rel: "noreferrer", title: `The files of ${name} in your repo: ${about}` }, "Its source") : h("span", { title: about }, "Its source"),
@@ -3004,13 +3005,21 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
     const twins = group.filter((i) => i !== image && i.name === image.name && i.world === image.world), { worldFolder, updatedAt } = image;
     return !twins.length ? "" : worldFolder !== undefined && !twins.some((i) => i.worldFolder === worldFolder) ? `World in the folder “${worldFolder}”` : `Updated ${dateAndTime(updatedAt)}`;
   };
+  /** The state of a bot covers the source of its world, if it is on git. */
+  const sourceOf = (image: Stored) => (image.isOurs && image.bot ? git?.sources.find((s) => s.root === image.bot!.root) : undefined);
+  const stateOf = (image: Stored) => {
+    const there = git?.images[image.path], source = sourceOf(image);
+    return !there ? "new" : !there.isSame || source?.state === "behind" ? "behind" : source?.state === "other" ? "other" : "same";
+  };
   const tilesOf = (group: Stored[]) => group.map((image) => {
-    const there = git?.images[image.path], name = fileTitle(image.path);
+    const there = git?.images[image.path], name = fileTitle(image.path), source = sourceOf(image), at = stateOf(image);
     const { origin } = image, from = origin && (libraries.find((l) => l.link === origin.link)?.name ?? origin.link.replace("https://github.com/", "")), news = shelfNews[image.path];
-    return imageTile(image, { picture: pictureAt(storedUrl(image)), status: `Last updated on ${dateAndTime(image.updatedAt)}`, note: [image.hasOther && "Your version", from !== undefined && `From ${from}`, difference(image, group)].filter(Boolean).join(" · "), look: () => lookAtImage(image) },
+    return imageTile(image, { picture: pictureAt(storedUrl(image)), status: `Last updated on ${dateAndTime(image.updatedAt)}`, note: [there && source && "With its world", there && source?.problem, image.hasOther && "Your version", from !== undefined && `From ${from}`, difference(image, group)].filter(Boolean).join(" · "), look: () => lookAtImage(image) },
       news && tool("↑ New version", `${name}: its library has a new version. The one here goes to the trash can`, () => downloadImage(news.link, news.id, news.path, true), "changed"),
       git && (!there ? image.isOurs ? sendTool(`image ${image.path}`, "+ Publish", `${name}: not on git. Publish it`, () => publishImage(image)) : !origin && sendTool(`image ${image.path}`, "Publish…", `${name}: it does not come from your worlds. Publish it anyway`, () => publishImage(image), "quiet")
-        : there.isSame ? tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
+        : at === "same" ? image.isOurs && image.bot ? sendTool(`image ${image.path}`, "✓ On git", `${name}: on git, and the same. Include the source of its world, or take it off git`, () => publishImage(image), "same")
+          : tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
+        : at === "other" ? sendTool(`image ${image.path}`, "Compare…", `${name}: the source of its world on git is not the one that this computer sent last`, () => publishImage(image), "changed")
         : sendTool(`image ${image.path}`, "↑ Update", `${name}: the one on git is not up to date. Publish it again`, () => publishImage(image), "changed")),
       tool(downloadIcon(), `Download ${name}, for SillyTavern or JanitorAI`, () => (image.bot ? exportBot(image.bot.file, image.bot.root) : downloadStored(image)), "end"),
       tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
@@ -3022,11 +3031,11 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
   const absent = missing.filter((m) => isShown(m.root)).map((m) => emptyTile(m.world, m.name, "Not in your library", tool("+ Add", `Add ${m.name}, of ${m.world}, to the library`, () => addMissing(m))));
   const empty = (isHere: boolean, shown: { world: string }[]) => [...pages.filter((p) => (p.root !== undefined) === isHere).map(worldOfPage), ...sources.filter((s) => (s.root !== undefined) === isHere).map(worldOfSource)].filter((w, i, all) => all.indexOf(w) === i && !shown.some((t) => t.world === w))
     .map((world) => emptyTile(world, "No image", isHere ? "This world has no bot in your library" : "No bot of it is on git"));
-  const sources = git?.sources ?? [], rootsOf = (world: string) => [...new Set([...mine.filter((i) => i.world === world).map((i) => i.bot?.root), ...pages.filter((p) => p.root !== undefined && worldOfPage(p) === world).map((p) => p.root), ...sources.filter((s) => s.root !== undefined && worldOfSource(s) === world).map((s) => s.root)])].filter((r) => r !== undefined);
+  const sources = git?.sources ?? [];
   const worldOfSource = ({ root, name }: LibrarySource) => (root === undefined ? name : nameOf(root) ?? name);
   const pagesUnder = (isHere: boolean) => (world: string) => [
     ...pages.filter((p) => (p.root !== undefined) === isHere && worldOfPage(p) === world).map((page) => pageLine(page, git!.web)),
-    ...(!git ? [] : isHere ? rootsOf(world).map((root) => sourceLine(sources.find((s) => s.root === root), git.web, { root, name: world })) : sources.filter((s) => s.root === undefined && s.name === world).map((s) => sourceLine(s, git.web))),
+    ...sources.filter((s) => (s.root !== undefined) === isHere && worldOfSource(s) === world && !mine.some((i) => i.bot && i.bot.root === s.root)).map((s) => sourceLine(s, git!.web)),
   ];
   const ours = [...tilesOf(mine), ...absent], awayTiles = away.map((image) => imageTile(image, { picture: pictureAt(remoteUrl(git!.others.id, image)), isAway: true, status: image.publishedAt === undefined ? "" : `Published on ${dateAndTime(image.publishedAt)}`, look: () => lookInside(remoteUrl(git!.others.id, image)) },
       tool("↓ Copy here", `${image.path}: only on git. Copy it to this computer`, () => copyHere([image])),
@@ -3037,7 +3046,7 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
     { title: "Only on git", hint: "In your repo, and not on this computer.", under: pagesUnder(false), tiles: [...awayTiles, ...empty(false, awayTiles)] },
   ].filter((g) => g.tiles.length), tiles = groups.flatMap((g) => g.tiles);
   const { search, chips, none } = searchOf(tiles);
-  const fresh = images.filter((i) => git && i.isOurs && !git.images[i.path]).length, changed = Object.values(git?.images ?? {}).filter((i) => !i.isSame).length;
+  const fresh = images.filter((i) => git && i.isOurs && !git.images[i.path]).length, changed = images.filter((i) => ["behind", "other"].includes(stateOf(i))).length;
   const parts: Child[] = [
     h("div", { className: "library-tools" }, h("h2", {}, `My library: ${countOf(images.length, "image")}`), libraryPicker(),
       search, addLibraryButton(),
@@ -3262,7 +3271,28 @@ function sourceTick(root: string | undefined) {
   const there = shelfGit?.sources.find((s) => s.root === root);
   if (root === undefined || !shelfGit) return undefined;
   const box = h("input", { type: "checkbox", checked: there !== undefined && there.state !== "other" });
-  return { box, line: h("label", { className: "checkbox" }, box, "With the source of the world: all its files, for a full import") };
+  return { box, line: h("label", { className: "checkbox" }, box, "Include the world’s source: all its files, for a full import") };
+}
+
+/** What the source of a world shows to others, and what can stay out of it. */
+function sourceDetails({ files, size, changes, isOther, draftCount, notesCount, drafts, notes, toDrafts }: SourcePart, visibility: LibraryPlan["visibility"], root: string, change: (next: SourceOptions) => void): Child[] {
+  const reader = visibility === "public" ? "Anyone" : "If this repo is public, anyone";
+  const tick = (label: string, checked: boolean, next: (on: boolean) => SourceOptions) => {
+    const box = h("input", { type: "checkbox", checked });
+    box.onchange = () => change(next(box.checked));
+    return h("label", { className: "checkbox" }, box, label);
+  };
+  return [
+    visibility !== "private" && h("p", { className: "banner" }, `${reader} can read all the files of the world, secrets included. They stay in the history of the repo, even if you take them off later. Without the source, people still get your bots, to play.`),
+    isOther && h("p", { className: "banner" }, "The source on git is not the one that this computer sent or got last. Another computer may have sent it. If you replace it, its changes only stay in the history of the repo. To keep both, import it first: it goes to a new folder."),
+    (draftCount > 0 || notesCount > 0) && h("div", { className: "row" },
+      draftCount > 0 && tick(`With the drafts (${draftCount})`, drafts, (on) => ({ drafts: on })),
+      notesCount > 0 && tick(`With the private notes (${notesCount})`, notes, (on) => ({ notes: on }))),
+    toDrafts.length > 0 && h("div", { className: "banner" }, h("p", {}, "These cards have a link to a draft. The draft does not go there, but the words of the link and the name of its file do. To keep them for you, tick “Only for me” on the link:"), messageList(toDrafts)),
+    size > 1_000_000_000 && h("p", { className: "hint" }, "This is a lot for a repo: GitHub advises to stay under 1 GB."),
+    changes.length > 0 && h("details", { open: changes.length <= 12 }, h("summary", {}, `Files of the source that change: ${changes.length}. In all: ${files}, ${sizeText(size)}`), h("ul", {}, ...changes.map((c) => h("li", { title: c.path }, root === worldRoot ? fileLabel(c.path) : c.path, " ", h("span", { className: "mark" }, CHANGE_LABELS[c.kind]))))),
+    changes.length > 0 && h("p", { className: "hint" }, "It only goes one way: a change made on git does not come back here by itself. The trash can, the backups, the earlier versions and the exports are not sent."),
+  ];
 }
 
 /** Shows what goes out, then sends all the files of a world to the repo of the library. `isAlong`: only asks if there is something to choose. */
@@ -3274,31 +3304,18 @@ async function publishSource(root: string, name: string, isAlong = false, known?
     toast("Looking at what goes out…");
     let plan: SourcePlan;
     try { plan = await api("library/source/plan", { root, options }); } finally { toast(""); }
-    const { visibility, repo, web, folder, was, kind, changes, files, size, signer, isOther } = plan, isDone = kind === "same" && was === undefined;
+    const { visibility, repo, web, folder, was, kind, files, size, signer, isOther } = plan, isDone = kind === "same" && was === undefined;
     if (isAlong && isDone) return;
     let again = false;
-    const tick = (label: string, checked: boolean, next: (on: boolean) => SourceOptions) => {
-      const box = h("input", { type: "checkbox", checked });
-      box.onchange = () => { options = { ...options, ...next(box.checked) }; again = true; dismiss(); };
-      return h("label", { className: "checkbox" }, box, label);
-    };
-    const there = known ?? shelfGit?.sources.find((s) => s.root === root), reader = visibility === "public" ? "Anyone" : "If this repo is public, anyone";
+    const there = known ?? shelfGit?.sources.find((s) => s.root === root);
     const answer = isAlong && plan.isUsual && !isOther && message === "" ? true : await choose<boolean | "get">(title, isDone ? [{ label: "Close", value: false }]
       : [{ label: isOther ? "Replace it" : "Publish", value: true, ...(isOther && { className: "remove" }) }, ...(isOther && there ? [{ label: "Import the one on git…", value: "get" as const }] : [])],
       message !== "" && h("p", { className: "form-error", role: "alert" }, message),
       h("p", {}, h("strong", {}, visibilityLabel(visibility)), ` · ${repo} `, web !== undefined && h("a", { href: web, target: "_blank", rel: "noreferrer" }, "Open")),
       h("p", {}, "All the files of the world: its cards, its images, its bots and its page. With them, you or someone else can have the whole world back in Lore Builder."),
-      visibility !== "private" && h("p", { className: "banner" }, `${reader} can read all of it, secrets included. It stays in the history of the repo, even if you take it off later. Without the source, people still get your bots, to play.`),
-      isOther && h("p", { className: "banner" }, "The source on git is not the one that this computer sent or got last. Another computer may have sent it. If you replace it, its changes only stay in the history of the repo. To keep both, import it first: it goes to a new folder."),
-      (plan.draftCount > 0 || plan.notesCount > 0) && h("div", { className: "row" },
-        plan.draftCount > 0 && tick(`With the drafts (${plan.draftCount})`, plan.drafts, (drafts) => ({ drafts })),
-        plan.notesCount > 0 && tick(`With the private notes (${plan.notesCount})`, plan.notes, (notes) => ({ notes }))),
-      plan.toDrafts.length > 0 && h("div", { className: "banner" }, h("p", {}, "These cards have a link to a draft. The draft does not go there, but the words of the link and the name of its file do. To keep them for you, tick “Only for me” on the link:"), messageList(plan.toDrafts)),
       h("p", {}, isDone ? "It is already on git, as it is now: " : "On git afterwards: ", h("strong", {}, `${countOf(files, "file")}, ${sizeText(size)}`), `, in ${folder}/source`),
-      size > 1_000_000_000 && h("p", { className: "hint" }, "This is a lot for a repo: GitHub advises to stay under 1 GB."),
       was !== undefined && h("p", {}, `The folder of the world was ${was}. It gets its new name, with everything in it.`),
-      changes.length > 0 && h("details", { open: changes.length <= 12 }, h("summary", {}, `What changes there: ${countOf(changes.length, "file")}`), h("ul", {}, ...changes.map((c) => h("li", { title: c.path }, root === worldRoot ? fileLabel(c.path) : c.path, " ", h("span", { className: "mark" }, CHANGE_LABELS[c.kind]))))),
-      h("p", { className: "hint" }, "It only goes one way: a change made on git does not come back here by itself. The trash can, the backups, the earlier versions and the exports are not sent."),
+      ...sourceDetails(plan, visibility, root, (next) => { options = { ...options, ...next }; again = true; dismiss(); }),
       !isDone && signer !== undefined && h("p", {}, "Signed ", h("strong", {}, `${signer.name} <${signer.email}>`)));
     if (again) continue;
     if (answer === "get") return importSource(there!);
@@ -3377,11 +3394,19 @@ async function publishImage(image: Stored) {
   const title = `Publish image: ${fileTitle(image.path)}`, { path: file } = image;
   let message = "", isSigning = false;
   if (!await putInOrder(shelfGit)) return;
-  const source = sourceTick(image.bot?.root);
+  // The source belongs to the world: once it is on git, each of its bots takes it along.
+  const root = image.isOurs ? image.bot?.root : undefined, there = shelfGit?.images[file], source = root === undefined ? undefined : shelfGit?.sources.find((s) => s.root === root);
+  let isIncluded = source !== undefined && source.problem === undefined && (source.state !== "other" || there?.isSame === true), isLeftOut = false, options: SourceOptions = {};
   for (;;) {
     toast("Looking at what goes out…");
     let plan: LibraryPlan & { inside: CharacterView };
-    try { plan = await api("library/plan", { file }); } finally { toast(""); }
+    try { plan = await api("library/plan", { file, ...(isIncluded && { source: options }) }); }
+    catch (e) {
+      if (!isIncluded) throw e;
+      isIncluded = false; // the bot can still go alone
+      message = `The source of the world cannot go along. ${(e as Error).message}`;
+      continue;
+    } finally { toast(""); }
     const { visibility, kind, path, was, folderWas, signer, inside, web, repo, size } = plan;
     let again = false;
     const reload = () => { again = true; dismiss(); };
@@ -3392,18 +3417,27 @@ async function publishImage(image: Stored) {
       message = "";
       reload();
     })();
-    const isDone = kind === "same" && !was, canSend = !isDone && !(isSigning || !signer);
-    const there = shelfGit?.images[file];
-    const answer = await choose<boolean | "off">(title, canSend ? [{ label: "Publish", value: true }, ...(there ? [{ label: "Take off git…", value: "off" as const }] : [])] : [{ label: "Close", value: false }],
+    const isBotDone = kind === "same" && !was, isDone = isBotDone && (!plan.source || plan.source.kind === "same"), canSend = !isDone && !(isSigning || !signer);
+    const include = h("input", { type: "checkbox", checked: isIncluded });
+    include.onchange = () => { isIncluded = include.checked; isLeftOut = source !== undefined && !isIncluded; message = ""; reload(); };
+    const answer = await choose<boolean | "off" | "source off" | "get">(title, [
+      canSend ? { label: plan.source?.isOther ? "Replace it" : "Publish", value: true, ...(plan.source?.isOther && { className: "remove" }) }
+        : isDone && isLeftOut ? { label: "Take the source off git…", value: "source off" as const, className: "remove" } : { label: "Close", value: false },
+      ...(plan.source?.isOther && source ? [{ label: "Import the one on git…", value: "get" as const }] : []),
+      ...(there ? [{ label: source ? "Take the bot off git…" : "Take off git…", value: "off" as const }] : [])],
       message !== "" && h("p", { className: "form-error", role: "alert" }, message),
       h("p", {}, h("strong", {}, visibilityLabel(visibility)), ` · ${repo} `, web !== undefined && h("a", { href: web, target: "_blank", rel: "noreferrer" }, "Open")),
       visibility !== "private" && h("p", { className: "banner" }, `${visibility === "public" ? "Anyone" : "If this repo is public, anyone"} can take this image and read everything inside. It stays in the history of the repo, even if you remove it later. Only publish an image that you have the right to share.`),
       !image.isOurs && h("p", { className: "banner" }, "This file does not come from one of your worlds on this computer. If it comes from someone else, ask them before you publish it."),
       h("div", { className: "found" }, h("img", { src: storedUrl(image), alt: `Image of ${image.name}` }), h("div", {},
         h("p", {}, h("strong", {}, path)),
-        h("p", {}, isDone ? "It is already on git, as it is now." : kind === "added" ? "New on git." : kind === "same" ? "The same image, in a new place." : "Replaces the version that is on git."),
+        h("p", {}, isBotDone ? "The bot is already on git, as it is now." : kind === "added" ? "New on git." : kind === "same" ? "The same image, in a new place." : "Replaces the version that is on git."),
         folderWas !== undefined ? h("p", {}, `The folder of its world was ${folderWas}. It gets its new name, with everything in it.`) : was !== undefined && h("p", {}, `It leaves ${was}.`),
         h("p", { className: "hint" }, `${Math.max(1, Math.round(size / 1000))} kB`))),
+      root !== undefined && h("fieldset", { className: "with-source" }, h("legend", {}, h("label", { className: "checkbox" }, include, "Include the world’s source")),
+        h("p", { className: "hint" }, `The image is there to play. The source is ${image.world}, with all its files: with it, you or someone else can open the whole world in Lore Builder.${isIncluded ? " All the bots of this world share this choice." : ""}`),
+        ...(plan.source ? [plan.source.kind === "same" && h("p", {}, "It is already on git, as it is now."), ...sourceDetails(plan.source, visibility, root, (next) => { options = { ...options, ...next }; reload(); })] : []),
+        isLeftOut && h("p", {}, "It is on git now. If you leave it out, you can then take it off git.")),
       h("p", {}, inside.world !== undefined ? `Inside: the bot, and the world ${inside.world} with ${countOf(inside.cards.length, "card")}.`
         : inside.cards.length ? `Inside: the character, and a lorebook of ${countOf(inside.cards.length, "card")}.` : "Inside: the character, without a lorebook."),
       inside.cards.length > 0 && h("details", {}, h("summary", {}, "See the cards"), messageList(inside.cards.map((c) => c.name + (c.isOff ? " (draft or off)" : "")))),
@@ -3411,19 +3445,21 @@ async function publishImage(image: Stored) {
       inside.notes !== "" && h("details", {}, h("summary", {}, "Creator’s notes"), h("pre", {}, inside.notes)),
       !isDone && h("p", { className: "hint" }, plan.gallery === "ours" ? "README.md, at the root of the repo, shows all its images. The folder of each world has one too. They follow by themselves."
         : "The repo has a README.md that you wrote or changed there. It stays as it is, so it does not show the new images."),
-      !isDone && source?.line,
       !isDone && (canSend
         ? h("p", {}, "Signed ", h("strong", {}, `${signer!.name} <${signer!.email}>`), " ", h("button", { type: "button", onclick: () => { isSigning = true; reload(); } }, "Change…"))
         : h("fieldset", {}, h("legend", {}, "Who signs the changes"), why, ...fields.content, h("button", { type: "button", onclick: saveSigner }, "Sign with these"))));
     if (again) continue;
     if (answer === "off") return takeOffGit(image, there!);
+    if (answer === "source off") return takeSourceOff(source!);
+    if (answer === "get") return importSource(source!);
     if (!answer) return isDone ? loadLibrary() : undefined;
-    toast("Publishing…");
+    toast((plan.source?.size ?? 0) > 20_000_000 ? "Publishing… With many images, it can take a few minutes." : "Publishing…");
     try {
       return await whileSending(`image ${file}`, async () => {
-        await api("library/publish", { file, id: plan.id });
-        if (source?.box.checked) await publishSource(image.bot!.root, image.world, true);
+        await api("library/publish", { file, id: plan.id, ...(isIncluded && { source: options }) });
         await loadLibrary();
+        const left = isLeftOut && shelfGit?.sources.find((s) => s.root === root);
+        if (left) return takeSourceOff(left);
         return toast(`${fileTitle(path)} is on git`);
       });
     } catch (e) {
