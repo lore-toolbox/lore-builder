@@ -549,3 +549,5 @@ dialog.with-map { width: min(1300px, 96vw); max-height: 94vh; }
 .community { display: grid; gap: 8px; padding-left: 18px; }
 .community button { padding: 2px 8px; font-size: 13px; }
 .choices { flex-wrap: wrap; gap: 6px 14px; }
+/* A box that has to be ticked first. The button still answers a click: the browser then says what is missing. */
+dialog form:has(.checkbox input:required:not(:checked)) .actions .push { opacity: .5; }
