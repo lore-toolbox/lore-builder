@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { readCharacter } from "../lib/core/character-file.js";
 import { LibraryFolder } from "../lib/core/library-folder.js";
 import { Publisher } from "../lib/core/publish.js";
-import { MAX_SHARED, reviewOf } from "../lib/core/share.js";
+import { MAX_SHARED, reviewOf, reviewText } from "../lib/core/share.js";
 
 const ISSUES = "https://api.github.com/repos/lore-toolbox/lore-library/issues", ATTACHED = /https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f-]{36}/g;
 const [what, add, repo, yes] = process.argv.slice(2);
@@ -30,7 +30,7 @@ async function attachedTo(number) {
 const image = /^\d+$/.test(what) ? await attachedTo(what) : readFileSync(what), character = readCharacter(image), work = mkdtempSync(join(tmpdir(), "lore-review-"));
 if (!add) {
   writeFileSync(join(work, "picture.png"), image);
-  console.log(`The picture: ${join(work, "picture.png")}\n\n${reviewOf(character)}`);
+  console.log(`The picture: ${join(work, "picture.png")}\n\n${reviewText(reviewOf(character))}`);
 } else {
   try {
     const folder = new LibraryFolder(join(work, "library"), work), publisher = new Publisher(work), { file } = folder.add(`${character.fields.name}.png`, image), sent = { name: file, image };

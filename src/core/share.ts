@@ -1,11 +1,15 @@
 /** A bot that its author proposes for the official library. Nothing is sent from here: the author sends the form on GitHub. */
+import { LoreError } from "./card.js";
 import { languageName, languageOf } from "./bot-language.js";
 import { BOT_FIELDS, GREETINGS } from "./bot-fields.js";
 import { FOR_ADULTS, TAGS, tagsIn } from "./bot-tags.js";
 import { type Character, type CharacterView, readCharacter, viewOf } from "./character-file.js";
+import { readCommunity } from "./libraries.js";
 
 /** What GitHub takes for an image in an issue. */
 export const MAX_SHARED = 10_000_000;
+/** In the text of each form, hidden: the repo of the library then knows what it got. */
+export const BOT_MARK = "<!-- lore-builder: a bot -->", LIBRARY_MARK = "<!-- lore-builder: a library -->";
 export const SHARE_RULES = [
   "You have the right to share the image and the text.",
   "No real people.",
@@ -17,9 +21,10 @@ export const SHARE_RULES = [
 
 export interface Share { inside: CharacterView; size: number; tags: string[]; language?: string; /** What the author may want to complete first. */ missing: string[]; rules: string[]; /** The form of GitHub, already filled in. */ form: string }
 
+const line = (v: string) => v.replace(/\s+/g, " ").trim();
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 /** On one line, with nothing that GitHub would read as a link, a mention or a mark. */
-const plain = (v: string, max = 120) => {
+export const plain = (v: string, max = 120) => {
   const line = [...v.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim()], cut = line.length > max ? `${line.slice(0, max).join("")}…` : line.join("");
   return cut.replace(/[\\`*_[\]<>#|~!]/g, "\\$&").replace(/@/g, "@\u200b").replace(/:\/\//g, ":\u200b//");
 };
@@ -37,12 +42,20 @@ export function shareOf(image: Buffer, library: string): Share {
   ].filter((m) => m !== false);
   const facts = [["Bot", inside.name], ["World", inside.world ?? "none"], ["Cards", String(inside.cards.length)], ["Tags", tags.join(", ") || "none"], ["Language", language ?? "not said"], ["By", inside.creator || "(write the name to show)"]];
   const body = [
-    "**1. Drop the image here**, the PNG that Lore Builder just saved. Wait until its name is replaced by a link:", "", "", "",
+    BOT_MARK, "", "**1. Drop the image here**, the PNG that Lore Builder just saved. Wait until its name is replaced by a link:", "", "", "",
     "**2. What is inside**", "", ...facts.map(([label, value]) => `- ${label}: ${plain(value!, 300)}`), "",
     "**3. The rules**", "", ...SHARE_RULES.map((rule) => `- [x] ${rule}`), "",
     "**Anything to add?** (optional)", "", "",
   ].join("\n");
   return { inside, size: image.length, tags, ...(language !== undefined && { language }), missing, rules: SHARE_RULES, form: `${library}/issues/new?${new URLSearchParams({ title: `New bot: ${plain(inside.name, 80)}`, body })}` };
+}
+
+/** The form for a whole library, which stays in the repo of its author. */
+export function libraryForm(link: unknown, name: unknown, library: string): { link: string; name: string; rules: string[]; form: string } {
+  const [known] = readCommunity(JSON.stringify({ libraries: [{ link, name }] }));
+  if (!known) throw new LoreError("This is not the address of a repo on GitHub.");
+  const body = [LIBRARY_MARK, "", `- Library: ${known.link}`, `- Name: ${plain(known.name)}`, "", "**The rules, for every bot in it**", "", ...SHARE_RULES.map((rule) => `- [x] ${rule}`), "", "**Anything to add?** (optional)", "", ""].join("\n");
+  return { ...known, rules: SHARE_RULES, form: `${library}/issues/new?${new URLSearchParams({ title: `New library: ${plain(known.name, 80)}`, body })}` };
 }
 
 /** Only words to look at, in context: they say nothing by themselves. */
@@ -53,8 +66,9 @@ const WATCHED: [about: string, words: RegExp][] = [
 ];
 const AGES = /(?<!\p{L})(?:age|aged|âge|âgée? de)\s*:?\s*(\d{1,2})(?!\d)|(?<![\d.,])(\d{1,2})(?:[\s-]+(?:years?|yrs?)[\s-]+old|[\s-]*y\/?o(?!\p{L})|\s+ans(?!\p{L}))/giu;
 
-/** Everything that a bot says, for the person who decides: nothing has to be imported. Plain text, since it comes from a stranger. */
-export function reviewOf(character: Character): string {
+export interface Review { title: string; facts: string[]; /** What to look at, in context. */ points: string[]; /** Every text, by its name. */ parts: [title: string, text: string][] }
+/** Everything that a bot says, for the person who decides: nothing has to be imported. */
+export function reviewOf(character: Character): Review {
   const { fields, world, flat, image, problem } = character, cards = world?.cards ?? flat, inside = viewOf(character), { listed, others } = tagsIn(fields[TAGS]), code = languageOf(fields);
   const greetings = Array.isArray(fields[GREETINGS]) ? fields[GREETINGS].map(text) : [], known = new Set(["name", "creator", TAGS, GREETINGS, ...BOT_FIELDS.map((f) => f.key)]);
   // The cards come below. What the tool keeps for itself is only shown where it says something else.
@@ -78,13 +92,44 @@ export function reviewOf(character: Character): string {
       if (hits.length) points.push(`${about}${about === "A hard theme" ? `, without the tag ${FOR_ADULTS}` : ""}, in ${where}: ${hits.slice(0, 3).map((f) => around(said, f.index, f[0].length)).join(" | ")}${hits.length > 3 ? ` (and ${hits.length - 3} more)` : ""}`);
     }
   }
-  const block = (title: string, value: string) => `== ${title} ==\n${value.trim()}\n`;
-  return safe([
-    `${inside.name}, by ${inside.creator || "nobody"}`, `World: ${inside.world ?? "none"}, ${cards.length} cards`, `Tags: ${[...listed, ...others].join(", ") || "none"}`, `Language: ${code === undefined ? "not said" : languageName(code)}`, "",
-    block("To look at", points.length ? points.map((p) => `- ${p}`).join("\n") : "Nothing found by itself. It still has to be read."),
-    ...parts.map(([title, value]) => block(title, value)),
-    ...cards.map((c) => block(`Card: ${c.rel}${inside.cards.find((v) => v.path === c.rel)?.isOff ? " (off)" : ""}`, `Name: ${c.name}\nKeys: ${c.keys.join(", ") || "none"}\n\n${c.body}`)),
-  ].join("\n"));
+  return {
+    title: safe(line(inside.name)), facts: [`By: ${inside.creator || "not said"}`, `World: ${inside.world ?? "none"}, ${cards.length} cards`, `Tags: ${[...listed, ...others].join(", ") || "none"}`, `Language: ${code === undefined ? "not said" : languageName(code)}`].map((f) => safe(line(f))),
+    points: points.map((p) => safe(line(p))),
+    parts: [...parts, ...cards.map((c): [string, string] => [`Card: ${c.rel}${inside.cards.find((v) => v.path === c.rel)?.isOff ? " (off)" : ""}`, `Name: ${c.name}\nKeys: ${c.keys.join(", ") || "none"}\n\n${c.body}`])].map(([title, value]) => [safe(line(title)), safe(value).trim()]),
+  };
+}
+const NOTHING = "Nothing found by itself. It still has to be read.";
+/** For a terminal. */
+export const reviewText = ({ title, facts, points, parts }: Review) => [[title, ...facts].join("\n"), ...([["To look at", points.map((p) => `- ${p}`).join("\n") || NOTHING], ...parts] as [string, string][]).map(([name, text]) => `== ${name} ==\n${text}`)].join("\n\n") + "\n";
+
+/** What GitHub takes in one comment is 65536. */
+const MAX_COMMENT = 60_000, MAX_COMMENTS = 8;
+/** In a block where nothing is active: no mention, link, image or HTML. */
+function inert(text: string): string {
+  const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map(([run]) => run.length + 1)));
+  return `${fence}text\n${text}\n${fence}`;
+}
+/** For comments on GitHub, where the texts come from a stranger. `before`: the version that the library has, to only show what changes. */
+export function reviewComments(review: Review, { intro = [], last = "", before }: { /** Written by the tool, not by the stranger. */ intro?: string[]; last?: string; before?: Review } = {}): string[] {
+  const old = new Map(before?.parts), isNew = ([title, text]: [string, string]) => old.get(title) !== text, shown = before ? review.parts.filter(isNew) : review.parts;
+  const gone = before?.parts.filter(([title]) => !review.parts.some(([t]) => t === title)).map(([title]) => title) ?? [];
+  const head = [`**${plain(review.title)}**`, "", ...review.facts.map((f) => `- ${plain(f, 400)}`), "", ...intro.flatMap((i) => [i, ""]),
+    "**To look at**", "", inert((review.points.join("\n") || NOTHING).slice(0, 15_000)), "",
+    ...(before ? [`**What changed:** ${shown.length} of ${review.parts.length} texts are new or different.`, ""] : []), ...(gone.length ? ["No longer there:", "", inert(gone.join("\n").slice(0, 5_000)), ""] : [])].join("\n");
+  const comments = [head];
+  let left = 0;
+  for (const [title, text] of shown) {
+    // A long text goes on in the next block.
+    for (let at = 0; at < Math.max(1, text.length); at += 20_000) {
+      const block = `\n<details><summary>${plain(title, 200)}${at ? " (next part)" : ""}</summary>\n\n${inert(text.slice(at, at + 20_000))}\n\n</details>\n`;
+      if (comments.at(-1)!.length + block.length <= MAX_COMMENT - 2_000) comments[comments.length - 1] += block;
+      else if (comments.length < MAX_COMMENTS) comments.push(block);
+      else left++;
+    }
+  }
+  if (left) comments[0] += `\n**${left} more texts do not fit here.** They are in the file of this run, under Actions.\n`;
+  comments[comments.length - 1] += `\n${last}`;
+  return comments;
 }
 
 const around = (said: string, at: number, length: number) => `“${said.slice(Math.max(0, at - 40), at + length + 40).replace(/\s+/g, " ").trim()}”`;

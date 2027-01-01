@@ -132,7 +132,7 @@ const GUIDE = "https://lore-toolbox.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title, or by its end after a space. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["One more thing to paste", "janitorai.html#paste-the-script-too"], ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Share ", "library.html#propose-a-bot-for-the-official-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["History of", "first-world.html#go-back-to-an-earlier-version"], ["Export the lorebook", "first-world.html#all-your-worlds"], ["Open another folder", "first-world.html#all-your-worlds"], ["Delete world", "first-world.html#all-your-worlds"], ["Export ", "sillytavern.html#export-a-bot"], ["Download ", "library.html#play-one"], [" for SillyTavern", "sillytavern.html#export-a-bot"], [" for JanitorAI", "janitorai.html#bring-your-bot-there"],
+  ["One more thing to paste", "janitorai.html#paste-the-script-too"], ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Share ", "library.html#propose-a-bot-for-the-official-library"], ["Propose ", "library.html#propose-your-own-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["History of", "first-world.html#go-back-to-an-earlier-version"], ["Export the lorebook", "first-world.html#all-your-worlds"], ["Open another folder", "first-world.html#all-your-worlds"], ["Delete world", "first-world.html#all-your-worlds"], ["Export ", "sillytavern.html#export-a-bot"], ["Download ", "library.html#play-one"], [" for SillyTavern", "sillytavern.html#export-a-bot"], [" for JanitorAI", "janitorai.html#bring-your-bot-there"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -3039,7 +3039,51 @@ function renderGuest({ known, view, error }: NonNullable<typeof guest>) {
     h("p", { className: "hint" }, "The library of someone else. What you download goes to yours, on this computer. ", h("a", { href: link, target: "_blank", rel: "noreferrer" }, "See it on GitHub")),
     error !== undefined ? h("div", { className: "banner" }, h("p", {}, error), h("button", { onclick: () => void attempt(() => loadGuest(known)) }, "Try again")) : !view && h("p", { role: "status" }, "Reading this library…"),
     chips, tiles.length > 0 && byWorld(tiles, "h3", view?.pages, (_, web) => (view?.pages ?? []).filter((p) => p.web === web && p.source !== undefined).map((p) => h("div", { className: "world-page" }, "The whole world", imageTool("↓ Import", `Get your own copy of ${p.name}, with all its files, to change as you like`, () => getOne(link, p.source!))))), none,
+    view?.community && communityOf(view.community),
   ], search);
+}
+
+/** The libraries of other authors, which the official one knows. Each stays in the repo of its author. */
+function communityOf(others: KnownLibrary[]) {
+  const { libraries, isHere } = shelf!;
+  return h("section", { className: "library-group" }, h("h3", {}, `Community (${others.length})`),
+    h("p", { className: "hint" }, "Libraries that their authors keep in their own repos. They were looked at when they came in this list, and can change since."),
+    others.length > 0 && h("ul", { className: "community" }, ...others.map(({ name, link }) => {
+      const known = libraries.find((l) => l.link === link);
+      return h("li", {}, h("strong", {}, name), " ", h("a", { href: link, target: "_blank", rel: "noreferrer" }, link.replace("https://github.com/", "")), " ",
+        (known || isHere) && h("button", { ariaLabel: `Open ${name}`, title: known ? "" : "It also goes in your list of libraries", onclick: () => void attempt(async () => {
+          shelfSearch = "";
+          shelfTags = new Set();
+          shelfLanguage = "";
+          if (known) return loadGuest(known);
+          guest = { known: await api<KnownLibrary>("libraries/add", { link, name }) };
+          await loadLibrary();
+        }) }, "Open"));
+    })),
+    isHere && h("button", { onclick: () => void attempt(proposeLibrary) }, "Propose yours…"));
+}
+
+/** For an author who has a library on GitHub already. Nothing is sent from here. */
+async function proposeLibrary() {
+  const link = h("input", { required: true, spellcheck: false, value: shelfGit?.visibility === "public" ? shelfGit.web ?? "" : "", placeholder: "https://github.com/name/library" }), name = h("input", { required: true, maxLength: 80 });
+  let found: { link: string; name: string; rules: string[]; form: string; images: string[] } | undefined;
+  await askUntilDone("Propose a library", "Continue", [
+    h("p", {}, "You have a public library on GitHub, made with Lore Builder? Propose it for the Community list. Your bots stay in your repo, and you update them there."),
+    field("Address of the repo", link), field("Name to show", name),
+  ], async () => {
+    toast("Reading it…");
+    try { found = await api("libraries/propose", { link: link.value, name: name.value }); } finally { toast(""); }
+  });
+  if (!found) return;
+  const { rules, form, images } = found, agreed = h("input", { type: "checkbox", required: true });
+  if (!await choose(`Propose ${found.name}`, [{ label: "Continue", value: true }],
+    h("p", {}, `${countOf(images.length, "bot")} in it: ${images.slice(0, 12).join(", ")}${images.length > 12 ? "…" : ""}`),
+    h("details", { open: true }, h("summary", {}, "The rules, for every bot in it"), messageList(rules)),
+    h("label", { className: "checkbox" }, agreed, "My bots follow these rules, and I have the right to share them"))) return;
+  await choose(`Propose ${found.name}`, [{ label: "Close", value: undefined }], h("p", {}, "Lore Builder sends nothing by itself. You send the form, with your account on GitHub."),
+    h("ol", { className: "share-steps" },
+      h("li", {}, h("a", { className: "button", href: form, target: "_blank", rel: "noreferrer" }, "Open the form on GitHub"), h("p", { className: "hint" }, "It is already filled in. Sign in there if it asks, then click Create.")),
+      h("li", {}, "The answer comes there, and GitHub tells you by email.")));
 }
 
 function renderShelf({ images, others, missing, trashed, repo, isHere, folder, libraries }: LibraryPage) {

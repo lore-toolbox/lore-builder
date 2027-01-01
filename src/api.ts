@@ -123,7 +123,7 @@ export interface BotExportOptions {
 }
 
 /** A library of someone else, compared with the one of this computer. */
-export interface OtherLibrary extends LibraryView { images: (ShownImage & { here?: Here })[] }
+export interface OtherLibrary extends LibraryView { images: (ShownImage & { here?: Here })[]; /** Only for the official one: the libraries of other authors. */ community?: KnownLibrary[] }
 
 /** What a link gives: a world, or what to choose from. */
 export type Got = { root: string } | { worlds: { folder: string; name: string }[]; library?: LibraryView };

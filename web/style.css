@@ -546,3 +546,5 @@ dialog.with-map { width: min(1300px, 96vw); max-height: 94vh; }
 .share-steps { display: grid; gap: 14px; padding-left: 22px; }
 .share-steps .hint { margin: 6px 0 0; }
 .persona { display: grid; gap: 8px; padding: 8px 12px; }
+.community { display: grid; gap: 8px; padding-left: 18px; }
+.community button { padding: 2px 8px; font-size: 13px; }

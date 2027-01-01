@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { listBots, ownCardOf, saveBot } from "../core/bots.js";
 import { Card, type Meta } from "../core/card.js";
 import { readCharacter } from "../core/character-file.js";
-import { reviewOf, SHARE_RULES, shareOf } from "../core/share.js";
+import { reviewOf, reviewText, SHARE_RULES, shareOf } from "../core/share.js";
 import { exportBot } from "../core/sillytavern.js";
 import { Universe } from "../core/universe.js";
 
@@ -17,7 +17,7 @@ beforeEach(() => { rmSync(dir, { recursive: true, force: true }); cpSync(fileURL
 after(() => rmSync(root, { recursive: true, force: true }));
 const change = (fields: Meta) => saveBot(u, BOT, listBots(u).bots.find((b) => b.file === BOT)!.hash, fields);
 const image = (withOff = false) => Buffer.from(exportBot(u, BOT, true, false, ownCardOf(u, BOT), withOff, { id: "55555555-5555-4555-8555-555555555555", write: false }).png!.data, "base64");
-const review = () => reviewOf(readCharacter(image()));
+const review = () => reviewText(reviewOf(readCharacter(image())));
 const formOf = (png = image()) => { const url = new URL(shareOf(png, LIBRARY).form); return { url, body: url.searchParams.get("body")! }; };
 
 test("the form is filled in with what is inside, and the rules", () => {
@@ -55,6 +55,6 @@ test("the review shows all the texts and each card, and points at what to look a
 
 test("a card that is off is in the review too, when it is in the image", () => {
   u.save(new Card("lore/attic.md", { name: "The attic", id: "44444444-4444-4444-8444-444444444444", keys: ["attic"], enabled: false }, "Nobody goes there."));
-  assert.doesNotMatch(reviewOf(readCharacter(image())), /Nobody goes there/);
-  assert.match(reviewOf(readCharacter(image(true))), /== Card: lore\/attic\.md \(off\) ==[\s\S]*Nobody goes there/);
+  assert.doesNotMatch(review(), /Nobody goes there/);
+  assert.match(reviewText(reviewOf(readCharacter(image(true)))), /== Card: lore\/attic\.md \(off\) ==[\s\S]*Nobody goes there/);
 });

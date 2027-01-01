@@ -30,6 +30,29 @@ const MAX_NAME = 80, MAX_LIBRARIES = 50, MAX_LIST = 10_000_000, MAX_SMALL = 1_00
 const placeOf = ({ owner, repo, ref, folder }: Link) => `${owner}/${repo}`.toLowerCase() + (ref === "HEAD" ? "" : `/tree/${ref}`) + (folder && `/${folder}`);
 const addressOf = ({ owner, repo, ref, folder }: Link) => `https://github.com/${owner}/${repo}${ref === "HEAD" ? "" : `/tree/${encodeURIComponent(ref)}${folder && `/${folder.split("/").map(encodeURIComponent).join("/")}`}`}`;
 
+/** In the official library: the libraries of other authors, which stay in their own repos. */
+export const COMMUNITY = "community.json";
+const MAX_COMMUNITY = 500;
+const oneLine = (v: unknown) => (typeof v === "string" ? v : "").replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, MAX_NAME);
+/** Only addresses of GitHub, each one once. What cannot be read is left out. */
+export function readCommunity(text: string): KnownLibrary[] {
+  let raw: unknown;
+  try { raw = JSON.parse(text)?.libraries; } catch { return []; }
+  const found = new Map<string, KnownLibrary>();
+  for (const l of (Array.isArray(raw) ? raw : []).slice(0, MAX_COMMUNITY)) {
+    try {
+      const from = parseLink(l?.link), name = oneLine(l.name) || `${from.owner}/${from.repo}`;
+      if (!found.has(placeOf(from))) found.set(placeOf(from), { name, link: addressOf(from) });
+    } catch (e) { if (!(e instanceof LoreError)) throw e; }
+  }
+  return [...found.values()];
+}
+/** With this library in it, under its new name if it was there. */
+export function withCommunity(text: string, link: string, name: string): string {
+  const from = parseLink(link), others = readCommunity(text).filter((l) => placeOf(parseLink(l.link)) !== placeOf(from));
+  return `${JSON.stringify({ libraries: [...others, { name: oneLine(name) || `${from.owner}/${from.repo}`, link: addressOf(from) }].sort((a, b) => a.name.localeCompare(b.name, "en")) }, null, 2)}\n`;
+}
+
 export class LibraryList {
   constructor(private readonly official = OFFICIAL, private readonly file = join(settingsFolder(), "libraries.json")) {}
 
@@ -80,6 +103,12 @@ export class RemoteLibraries {
 
   /** The list at this address. Undefined if there is none: the library was made without this tool, or with an earlier version. */
   async index(link: unknown): Promise<IndexEntry[] | undefined> { return (await this.list(link))?.entries; }
+
+  /** None if the list cannot be read: the library is shown without it. */
+  async community(link: unknown): Promise<KnownLibrary[]> {
+    const text = await getFile(this.urlOf(parseLink(link), COMMUNITY), MAX_SMALL).catch(() => undefined);
+    return text ? readCommunity(text.toString("utf8")) : [];
+  }
 
   private async list(link: unknown): Promise<{ entries: IndexEntry[]; pages: ListedPage[] } | undefined> {
     const from = parseLink(link), text = await getFile(this.urlOf(from, INDEX), MAX_LIST);

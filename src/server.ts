@@ -25,7 +25,7 @@ import { downloadWorld, NotPublicError } from "./core/download.js";
 import { GitError } from "./core/git.js";
 import { DemoSource } from "./core/demo.js";
 import { LibraryList, OFFICIAL, RemoteLibraries } from "./core/libraries.js";
-import { MAX_SHARED, shareOf } from "./core/share.js";
+import { libraryForm, MAX_SHARED, shareOf } from "./core/share.js";
 import { Library } from "./core/library.js";
 import { LibraryFolder, type Origin } from "./core/library-folder.js";
 import { SOURCE } from "./core/library-source.js";
@@ -427,12 +427,18 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       return fresh(got.root);
     },
     "/api/libraries/open": async (b): Promise<OtherLibrary> => {
-      const { link } = knownLibrary(b.link), view = await remote.view(link) ?? await (async () => {
+      const { link, isOfficial } = knownLibrary(b.link), others = isOfficial ? remote.community(link) : undefined, view = await remote.view(link) ?? await (async () => {
         const got = await downloadWorld(link, { onlyImages: true, base: remote.sites.archives });
         return library.open("images" in got && got.images || []);
       })();
       const here = folder.matchLibrary(link, view.images);
-      return { ...view, images: view.images.map((i, n) => ({ ...i, ...(here[n] && { here: here[n] }) })) };
+      return { ...view, images: view.images.map((i, n) => ({ ...i, ...(here[n] && { here: here[n] }) })), ...(others && { community: await others }) };
+    },
+    // Only looked at, like a bot to share. The library stays in the repo of its author.
+    "/api/libraries/propose": async ({ link, name }) => {
+      const view = await remote.view(link);
+      if (!view) throw new LoreError("There is no list of images at this address. Publish a bot there with Lore Builder first, in a public repo.");
+      return { ...libraryForm(link, name, OFFICIAL.link), images: view.images.map((i) => i.name) };
     },
     "/api/libraries/download": async ({ link, id, path }) => {
       const known = knownLibrary(link);
