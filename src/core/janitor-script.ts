@@ -13,6 +13,8 @@ import { isByChance, needsScript, ONCE, repliesOf } from "./chance.js";
 import { isOn, ordered, render } from "./export.js";
 import { indexOfLevel, type Levels, levelsOf, noteWithLevels, reminderOf, startOf } from "./levels.js";
 import { janitorScriptFile } from "./names.js";
+import { languageOfAll } from "./sillytavern.js";
+import { DAYS, drawsOf, PARTS, TIME_WORDS, timeRule } from "./story-time.js";
 import { type Universe, writeAtomic } from "./universe.js";
 
 /** Replies. A single stretch of the chat for an event tied to a place that only happens once, and the pause of one that waits for a level. */
@@ -44,11 +46,11 @@ export function janitorScript(universe: Universe, file?: string): ScriptResult {
     return [entry];
   });
   if (bot && levels?.pace) notes.push({ path: `bots/${bot.file}`, message: "the pace of its levels stays out: a script only sees the last 3 messages, so it cannot count since when the level holds" });
-  return { fileName: janitorScriptFile(universe.config().name, bot?.name), script: codeOf(entries, levels, bot && languageOf(bot.fields)), isEmpty: !entries.length && !levels, notes };
+  return { fileName: janitorScriptFile(universe.config().name, bot?.name), script: codeOf(entries, levels, bot && languageOf(bot.fields), entries.some((e) => "when" in e || "daily" in e) ? { rule: timeRule(bot ? languageOf(bot.fields) : languageOfAll(universe)), ...TIME_WORDS } : undefined), isEmpty: !entries.length && !levels, notes };
 }
 
 function entryOf(card: Card, from: number, text: string) {
-  const { meta } = card, isEvent = isByChance(card), { lasts, pause } = repliesOf(meta), isOnce = pause >= ONCE / 2, waits = !card.constant, once = isEvent && isOnce;
+  const draws = drawsOf(card.daily), { meta } = card, isEvent = isByChance(card), { lasts, pause } = repliesOf(meta), isOnce = pause >= ONCE / 2, waits = !card.constant, once = isEvent && isOnce;
   const group = String(meta.inclusionGroupRaw ?? "").split(",").map((g) => g.trim()).filter(Boolean);
   const first = Math.max(1, Math.ceil(Number(meta.minMessages ?? 0) / 2));
   // Whether the story was at the place before is not known: only the last messages are.
@@ -57,6 +59,8 @@ function entryOf(card: Card, from: number, text: string) {
     id: card.rel, name: card.name, text,
     ...(waits && { keys: card.allKeys, ...(card.secondary.length && { also: card.allSecondary, logic: LOGIC.indexOf(card.logic) }), words: meta.matchWholeWords !== false, exact: meta.case_sensitive === true }),
     ...(from >= 0 && { level: from }),
+    ...(card.when && { when: { ...(card.when.parts && { parts: card.when.parts.map((p) => PARTS.indexOf(p)) }), ...(card.when.days && { days: card.when.days.map((d) => DAYS.indexOf(d)) }) } }),
+    ...(draws.length && { daily: draws }),
     first,
     ...(typeof meta.probability === "number" && meta.probability < 100 && { chance: meta.probability }),
     ...(isEvent && { event: true, lasts: isStretch ? Math.max(STRETCH, lasts) : lasts, pause: comesBack ? LONG_PAUSE : pause, ...(group.length && { group, weight: Number(meta.groupWeight ?? 100) || 1 }) }),
@@ -69,7 +73,7 @@ function entryOf(card: Card, from: number, text: string) {
 /** In a script, these two would end the line. */
 const literal = (v: unknown) => JSON.stringify(v).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
 
-function codeOf(entries: unknown[], levels: Levels | undefined, language?: string): string {
+function codeOf(entries: unknown[], levels: Levels | undefined, language?: string, time?: object): string {
   const story = levels && { label: levels.label, names: levels.list.map((l) => l.name), behaviors: levels.list.map((l) => l.behavior ?? ""), rule: noteWithLevels("", levels, language), start: startOf(levels), reminders: levels.list.map((_, i) => reminderOf(levels, i, language)), dropped: levels.list.map((_, i) => (i < levels.list.length - 1 ? reminderOf(levels, i, language, "dropped") : "")), lost: reminderOf(levels, undefined, language) };
   return `// Made by Lore Builder. Do not change it here: change your cards, and export again.
 // On JanitorAI, this is a script of the type Advanced. It goes with the lorebook.
@@ -77,6 +81,7 @@ function codeOf(entries: unknown[], levels: Levels | undefined, language?: strin
   var CARDS = [${entries.map((e) => `\n    ${literal(e)}`).join(",")}
   ];
   var LEVELS = ${literal(story ?? null)};
+  var TIME = ${literal(time ?? null)};
 ${ENGINE}})();
 `;
 }
@@ -127,6 +132,30 @@ const ENGINE = String.raw`
     if (level < 0 && count <= 2) level = highest = LEVELS.start;
   }
 
+  // The time in the newest line such as [Day 3, Saturday, evening].
+  var day = 0, weekday = -1, part = -1;
+  function placeIn(words, said) { for (var w = 0; w < words.length; w++) for (var x = 0; x < words[w].length; x++) if (words[w][x].toLowerCase() === said.toLowerCase()) return w; return -1; }
+  for (var t = messages.length - 1; TIME && t >= 0 && !day; t--) {
+    var when = /\[\s*(?:Day|Jour)\s*(\d+)\s*,\s*([^,\]]+?)\s*,\s*([^,\]]+?)\s*(?:,[^\]]*)?\]/ig, said;
+    while (!day && (said = when.exec(messages[t]))) {
+      weekday = placeIn(TIME.days, said[2]); part = placeIn(TIME.parts, said[3]);
+      if (weekday >= 0 && part >= 0) day = Number(said[1]);
+    }
+  }
+  function isTime(card) {
+    if (!card.when) return true;
+    return day > 0 && (!card.when.parts || card.when.parts.indexOf(part) >= 0) && (!card.when.days || card.when.days.indexOf(weekday) >= 0);
+  }
+  // One text for each day, always the same in this chat. The first message may have no line yet.
+  function ofDay(card) {
+    var today = day || (count <= 2 ? 1 : 0), sum = 0;
+    if (!card.daily || !today) return "";
+    for (var i = 0; i < card.daily.length; i++) sum += card.daily[i].weight;
+    var left = dice(card, 1000000 + today) * sum;
+    for (var j = 0; j < card.daily.length; j++) if ((left -= card.daily[j].weight) < 0) return card.daily[j].text;
+    return card.daily[card.daily.length - 1].text;
+  }
+
   // Plays the events again, from the first reply to this one.
   var events = [];
   for (var c = 0; c < CARDS.length; c++) {
@@ -161,16 +190,19 @@ const ENGINE = String.raw`
   var known = [], now = [], names = [];
   for (var d = 0; d < CARDS.length; d++) {
     var card = CARDS[d], isOn = card.event ? card.end >= reply : count >= card.first * 2 - 1 && (card.chance === undefined || dice(card, reply) * 100 < card.chance);
-    if (!isOn || (card.level !== undefined && level < card.level) || !isCalled(card)) continue;
-    (card.event ? now : known).push(named(card.text)); names.push(card.name);
+    if (!isOn || (card.level !== undefined && level < card.level) || !isTime(card) || !isCalled(card)) continue;
+    var ofToday = ofDay(card), full = card.text && ofToday ? card.text + "\n" + ofToday : card.text || ofToday;
+    if (card.daily && !ofToday) continue;
+    (card.event ? now : known).push(named(full)); names.push(card.name);
   }
   if (LEVELS) { known.push(named(LEVELS.rule)); if (level >= 0 && LEVELS.behaviors[level]) known.push(named(LEVELS.behaviors[level])); }
   // Last, and said to be now: a text in the scenario is far from the end of the chat.
   if (now.length) known.push("This happens right now, and changes the scene:\n" + now.join("\n\n"));
   // The nearest to the end that a script can put it.
   if (LEVELS) known.push(named(level < 0 ? LEVELS.lost : highest > level ? LEVELS.dropped[level] : LEVELS.reminders[level]));
+  if (TIME) known.push(TIME.rule);
   if (known.length) context.character.scenario = [String(character.scenario || "")].concat(known).join("\n\n");
-  console.log("Lore Builder: reply " + reply + (LEVELS ? ", level " + (level < 0 ? "not found" : LEVELS.names[level]) : "") + ", cards: " + (names.join(", ") || "none"));
+  console.log("Lore Builder: reply " + reply + (LEVELS ? ", level " + (level < 0 ? "not found" : LEVELS.names[level]) : "") + (TIME ? ", time " + (day ? "day " + day + ", " + TIME.days[weekday][0] + ", " + TIME.parts[part][0] : "not found") : "") + ", cards: " + (names.join(", ") || "none"));
 `;
 
 /** The files of `lore build`: one for each bot with levels, and one for the others. */

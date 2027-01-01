@@ -161,7 +161,7 @@ function main(): number {
       if (!text.trim()) throw new LoreError('Give a text: lore sim <world> "a message"');
       const { hits, total } = simulate(text, open(dir).loadAll());
       for (const h of hits) {
-        const blocked = h.triggered ? "" : h.level ? `  (only from the level ${h.level})` : `  (secondary keys found: ${h.secondary.join(", ") || "none"})`;
+        const blocked = h.triggered ? "" : h.level ? `  (only from the level ${h.level})` : h.when ? `  (only ${h.when})` : `  (secondary keys found: ${h.secondary.join(", ") || "none"})`;
         console.log(`${!h.triggered ? "BLOCKED" : h.chance === undefined ? "OK     " : "MAYBE  "} ${h.name.padEnd(22)} ~${String(h.tokens).padStart(4)} tokens  `
           + `via ${h.keys.join(", ") || "constant"}${blocked}${h.chance === undefined ? "" : `  (${h.chance}% of chance, not in the total)`}${h.scripted ? "  (its script is not simulated)" : ""}`);
       }

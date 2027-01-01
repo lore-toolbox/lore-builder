@@ -54,7 +54,7 @@ Until it happens, nothing tells the bot about it: the event is not in the automa
 
 ## Wait for a level of the story
 
-With the [levels](reference.md#experimental-features), which are experimental, an event can also wait: a friend may see things that a stranger does not. Choose the level in **When in the story**. Once it started, the event goes on to its end.
+With the [levels](levels.md), an event can also wait: a friend may see things that a stranger does not. Choose the level in **From which level of the story**. Once it started, the event goes on to its end.
 
 ## On JanitorAI
 

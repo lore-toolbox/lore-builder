@@ -14,6 +14,7 @@ Write your lorebook card by card, for [JanitorAI](https://janitorai.com) and [Si
 - **Private notes** in each card, that never leave with an export.
 - **Links between cards**, such as "owes him money", that you see on both cards and on a map of the world.
 - **Events that come up by chance**, such as a storm: you choose how likely they are, how long they last, and their pause. For JanitorAI, you get a script to paste.
+- **Levels of a story**: a bot goes from stranger to friend, or back after something serious, and some cards only come up then. In SillyTavern, and on JanitorAI with the same script.
 - **A check-up of the whole world**: names that have no card yet, and cards that never come up.
 - **Optional, with AI**, with your own API key or a model on your computer:
   - **Learn from a chat** of SillyTavern: AI proposes what your world should remember, with the passage it comes from. You accept or refuse.

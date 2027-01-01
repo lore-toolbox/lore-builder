@@ -1,3 +1,4 @@
+import { isDaily, isWhen } from "./story-time.js";
 import { WITHOUT_ACCENTS } from "./accents.js";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -37,7 +38,7 @@ const EDITABLE: Record<string, (v: unknown) => boolean> = {
   name: (v) => isText(v) && (v as string).trim() !== "",
   summary: isText, keys: isTextList, secondary: isTextList, tags: isTextList,
   logic: (v) => LOGIC.includes(v as never),
-  level: isFromLevel, links: isLinks,
+  level: isFromLevel, when: isWhen, daily: isDaily, links: isLinks,
   order: isNumber, rank: isNumber, probability: isNumber, minMessages: isNumber,
   inclusionGroupRaw: isText, sillytavern: () => true, // see withTimes
   [WITHOUT_ACCENTS]: isFlag, enabled: isFlag, constant: isFlag, case_sensitive: isFlag, matchWholeWords: isFlag,

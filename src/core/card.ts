@@ -2,6 +2,7 @@ import { Document, isCollection, isMap, isScalar, parseDocument, type Tags, visi
 import { countsAlone, shortForm, WITHOUT_ACCENTS, withShortForms } from "./accents.js";
 import type { FromLevel } from "./levels.js";
 import { sectionIn, withoutEmptyHeadings } from "./sections.js";
+import { DAILY, type Draw, drawsOf, isDaily, isWhen, WHEN, type When } from "./story-time.js";
 import { DRAFTS, folderOf, parentOf, topOf, WORLD_CARD } from "./tree.js";
 
 export type Meta = Record<string, unknown>;
@@ -28,7 +29,7 @@ export type Logic = (typeof LOGIC)[number];
 
 /** Card fields, on top of those in DEFAULTS. */
 export const FRIENDLY = ["name", "id", "order", "rank", "keys", "secondary", "logic", "tags", "summary",
-  "priority", "insertion_order", "keysRaw", "keysecondaryRaw", "janitor", "sillytavern", "bots", "level", "links", WITHOUT_ACCENTS];
+  "priority", "insertion_order", "keysRaw", "keysecondaryRaw", "janitor", "sillytavern", "bots", "level", WHEN, DAILY, "links", WITHOUT_ACCENTS];
 
 export const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -81,6 +82,10 @@ export class Card {
   }
   /** Only from a level of the story of a bot, see levels.ts. */
   get level() { return this.meta.level as FromLevel | undefined; }
+  /** Only at these times of the story, see story-time.ts. */
+  get when() { return this.meta.when as When | undefined; }
+  /** One of these texts for each day of the story, after its own. */
+  get daily() { return this.meta.daily as Draw[] | undefined; }
   get summary() { return this.meta.summary ? String(this.meta.summary) : ""; }
   get order() { return numberOr(this.meta.order, Infinity); }
   get rank() { return numberOr(this.meta.rank, 9999); }
@@ -95,7 +100,7 @@ export class Card {
   /** Whether it is exported. Without a text, a card is only a line in a list. */
   /** The text to export: a heading that nobody filled in is left out. */
   get text() { return withoutEmptyHeadings(this.body); }
-  get isEntry() { return this.text !== ""; }
+  get isEntry() { return this.text !== "" || drawsOf(this.daily).length > 0; }
   /** Whether it can be in a generated list: the one of its parent, or directly in a section, the one of the world. */
   get isListed() { return this.dir !== "" && !this.dir.startsWith("_") || this.parent !== undefined; }
 
@@ -145,6 +150,10 @@ export function parseCard(rel: string, text: string): Card {
   }
   if (meta.level === null) delete meta.level;
   if (meta.level !== undefined && !isFromLevel(meta.level)) throw new LoreError("level must be a group with bot and from");
+  for (const [f, isRight] of [[WHEN, isWhen], [DAILY, isDaily]] as const) {
+    if (meta[f] === null) delete meta[f];
+    if (meta[f] !== undefined && !isRight(meta[f])) throw new LoreError(f === WHEN ? "when must be a group with parts or days" : "daily must be a list of texts");
+  }
   for (const f of ["order", "rank"]) {
     if (meta[f] != null && typeof meta[f] !== "number") throw new LoreError(`${f} must be a number`);
   }

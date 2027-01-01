@@ -90,7 +90,8 @@ export function toJson(card: Card, position: number, cards: Card[]): Meta {
     ...Object.fromEntries(Object.entries(DEFAULTS).map(([k, v]) => [k, k in card.meta ? card.meta[k] : v])),
     // On JanitorAI, a script brings it, see janitor-script.ts. In the lorebook too, it would come twice, or too early.
     ...((!isOn(card, cards) || needsScript(card)) && { enabled: false }),
-    content: render(card, cards), name: card.name, tags: card.tags,
+    // Without a text of its own, its texts for each day are in the script, and an entry with nothing in it could be refused.
+    content: render(card, cards) || card.name, name: card.name, tags: card.tags,
     key: card.allKeys, keysRaw: card.keysRaw,
     keysecondary: card.allSecondary, keysecondaryRaw: card.secondaryRaw,
     selectiveLogic: LOGIC.indexOf(card.logic),

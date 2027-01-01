@@ -348,7 +348,7 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 #library p { margin: 0; overflow-wrap: anywhere; }
 #library > * { flex: none; }
 #library .hint { padding: 0; }
-.library-group:not(:has(.stored:not([hidden]))), .library-world:not(:has(.stored:not([hidden]))) { display: none; }
+.library-group:not(.others):not(:has(.stored:not([hidden]))), .library-world:not(:has(.stored:not([hidden]))) { display: none; }
 .library-worlds { display: flex; flex-wrap: wrap; gap: 14px 24px; }
 .library-world { max-width: 100%; }
 .library-world > div { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -548,3 +548,4 @@ dialog.with-map { width: min(1300px, 96vw); max-height: 94vh; }
 .persona { display: grid; gap: 8px; padding: 8px 12px; }
 .community { display: grid; gap: 8px; padding-left: 18px; }
 .community button { padding: 2px 8px; font-size: 13px; }
+.choices { flex-wrap: wrap; gap: 6px 14px; }

@@ -84,7 +84,7 @@ export const DEMOS = [
   { id: "saltmere", name: "Saltmere", about: "a foggy island town with a stubborn lighthouse keeper", root: DEMO },
   { id: "brackenhold", name: "Brackenhold", about: "a fantasy town that keeps its dragon asleep", root: fileURLToPath(new URL("../../demos/brackenhold", import.meta.url)) },
 ];
-/** Brackenhold with levels in the story of Sella, see levels.ts: only offered with the experimental features. Its folder has what is different. */
+/** Brackenhold with levels in the story of Sella, see levels.ts. Its folder has what is different. */
 export const LEVELS_DEMO = { id: "brackenhold-levels", name: "Brackenhold with levels", about: "a try: Sella has a secret, and gets lost, but only with a friend", root: fileURLToPath(new URL("../../demos/brackenhold-levels", import.meta.url)) };
 export function openLevelsDemo(folder?: string, open: (folder: string | undefined, source: string, name: string) => DemoCopy = openDemo): DemoCopy {
   const both = mkdtempSync(join(tmpdir(), "lore-demo-"));

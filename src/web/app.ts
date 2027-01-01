@@ -17,6 +17,7 @@ import type { BotSuggestion } from "../core/bot-ai.js";
 import type { BotAt, Origin, TrashedImage } from "../core/library-folder.js";
 import type { KnownLibrary } from "../core/libraries.js";
 import type { LibraryImage, LibraryView } from "../core/library.js";
+import { DAILY, DAYS, type Draw, PARTS, WHEN, type When, whenText } from "../core/story-time.js";
 import type { Share } from "../core/share.js";
 import type { Change, LibraryPlan, PagePlan, PublishOptions, PublishPlan, PublishResult, Signer, SourceOptions, SourcePart, SourcePlan, WorldOnGit, WorldsOnGit } from "../core/publish.js";
 import { forReaders, headingsOf, pageBlocks, type PageItem, type PageSource, type Picture, resolve, toHtml, toMarkdown, TO_ADD } from "../core/page-format.js";
@@ -1200,6 +1201,7 @@ function renderEditor() {
     field("With secondary keys, trigger only if", logic),
     chanceField(card, usual),
     levelField(card),
+    timeField(card),
     textField(card, textLabel),
     linksField(card),
     notesField(card),
@@ -1219,7 +1221,7 @@ function renderEditor() {
   renderMentions();
 }
 
-// --- Levels of a story, an experimental feature ---
+// --- Levels of a story ---
 
 /** Each level of each bot, as a choice. */
 const levelChoices = () => state.bots.flatMap((b) => {
@@ -1235,13 +1237,45 @@ function levelField(card: CardView): HTMLElement | false {
     ...choices.map((c, i) => h("option", { value: String(i) }, `From ${c.label}`)));
   select.value = at >= 0 ? String(at) : now ? "lost" : "";
   select.onchange = () => { if (select.value !== "lost") { const c = choices[Number(select.value)]; change(current(card), "level", select.value && c ? { bot: c.bot, from: c.from } : null); } };
-  return h("div", { className: "field" }, field("When in the story (experimental)", select),
+  return h("div", { className: "field" }, field("From which level of the story", select),
     h("p", { className: "hint" }, "The model then only gets this card once the last reply of the bot says this level, or a later one. It is not in the list of the card that contains it either. For JanitorAI, the export also gives you a script to paste there, which does the same."));
 }
 
-/** The levels of a bot: a simple list. A bot that has some always shows them, as its exports have them too. */
-function levelsField(file: string): HTMLElement | false {
-  if (!state.experiments && !botAt(file)!.fields[LEVELS]) return false;
+/** When the card comes up in the story, and its texts for each day. A card that has some always shows them, as its exports have them too. */
+function timeField(card: CardView): HTMLElement | false {
+  const when = value(card, WHEN) as When | null | undefined, daily = value(card, DAILY) as Draw[] | null | undefined;
+  if (!state.experiments && !when && !daily) return false;
+  const chosen = { days: new Set(when?.days), parts: new Set(when?.parts) };
+  const said = h("p", { className: "hint" }), say = () => {
+    const now = { ...(chosen.days.size && { days: DAYS.filter((d) => chosen.days.has(d)) }), ...(chosen.parts.size && { parts: PARTS.filter((p) => chosen.parts.has(p)) }) };
+    said.textContent = Object.keys(now).length ? `The model only gets this card ${whenText(now)}, in the time of the story.` : "With nothing ticked, the time does not count.";
+    return now;
+  };
+  const choices = (of: "days" | "parts", all: string[]) => h("div", { className: "row choices", role: "group", ariaLabel: of === "days" ? "Days of the week" : "Parts of the day" }, ...all.map((name) => {
+    const box = h("input", { type: "checkbox", checked: chosen[of].has(name) });
+    box.onchange = () => { chosen[of][box.checked ? "add" : "delete"](name); const now = say(); change(current(card), WHEN, Object.keys(now).length ? now : null); };
+    return h("label", { className: "checkbox" }, box, name);
+  }));
+  say();
+  let draws: Draw[] = (daily ?? []).map((d) => ({ ...d }));
+  const rows = h("div", { className: "levels" }), keep = () => change(current(card), DAILY, draws.some((d) => d.text.trim()) ? draws.filter((d) => d.text.trim()) : null);
+  const draw = () => rows.replaceChildren(...draws.map((d, i) => {
+    const text = h("input", { value: d.text, maxLength: 2000, placeholder: ["It is sunny, with a light wind.", "It rains all day.", "A thick fog hides the harbor."][i] ?? "" }), weight = h("input", { type: "number", min: "1", max: "20", value: String(d.weight ?? 1) });
+    text.oninput = () => { d.text = text.value; keep(); };
+    weight.oninput = () => { if (!weight.checkValidity() || !weight.value) return; if (weight.valueAsNumber === 1) delete d.weight; else d.weight = weight.valueAsNumber; keep(); };
+    return h("div", { className: "row" }, field(`Text ${i + 1}`, text, "wide"), field("How often", weight),
+      h("button", { type: "button", title: "Remove this text", ariaLabel: `Remove text ${i + 1}`, onclick: () => { draws = draws.filter((_, j) => j !== i); keep(); draw(); } }, "✕"));
+  }));
+  draw();
+  return h("details", { open: Boolean(when || daily) }, h("summary", {}, "Time of the story (experimental)"), h("div", { className: "form" },
+    h("p", { className: "hint" }, "As soon as a card uses this, each bot starts its replies with a line such as [Day 3, Saturday, evening], and the lorebook reads the last one. In SillyTavern, the export does the rest. On JanitorAI, you also paste a script."),
+    h("strong", {}, "When it comes up"), choices("parts", PARTS), choices("days", DAYS), said,
+    h("strong", {}, "A text for each day, such as the weather"), h("p", { className: "hint" }, "One is drawn for each new day of the story, and stays until the next day. The model gets it after the text of the card, and never sees the others. With 3, a text comes three times as often as with 1."), rows,
+    h("div", {}, h("button", { type: "button", onclick: () => { draws = [...draws, { text: "" }]; draw(); [...rows.querySelectorAll<HTMLInputElement>(".row")].at(-1)?.querySelector("input")?.focus(); } }, "+ Text"))));
+}
+
+/** The levels of a bot: a simple list. */
+function levelsField(file: string): HTMLElement {
   const bot = botAt(file)!, saved = botValue(bot, LEVELS) as { label?: string; list?: Level[]; start?: string; pace?: number } | "" | undefined;
   let list: Level[] = (saved ? saved.list ?? [] : []).map((l) => ({ ...l }));
   const label = h("input", { value: (saved && saved.label) || "Bond" }), rows = h("div", { className: "levels" });
@@ -1269,8 +1303,8 @@ function levelsField(file: string): HTMLElement | false {
   }));
   draw();
   showStarts();
-  return h("details", { open: list.length > 0 }, h("summary", {}, "Levels of the story (experimental)"),
-    h("div", { className: "form" }, h("p", { className: "hint" }, "The bot ends each reply with a line such as [Bond: Friends], goes up one level at a time, and down after something serious. In a card, you can then choose from which level it comes up. The export to SillyTavern does the rest."),
+  return h("details", { open: list.length > 0 }, h("summary", {}, "Levels of the story"),
+    h("div", { className: "form" }, h("p", { className: "hint" }, "The bot ends each reply with a line such as [Bond: Friends], goes up one level at a time, and down after something serious. In a card, you can then choose from which level it comes up. In SillyTavern, the export does the rest. On JanitorAI, you also paste a script."),
       field("Label of the line", label), rows, h("div", { className: "row" }, field("The story starts at", starts), field("Messages before the next level (optional)", pace)),
       h("p", { className: "hint" }, "With 30, for example, a level holds for 30 messages, yours and those of the bot, before the bot can go up again. It can still drop at any time. Only in SillyTavern: a script of JanitorAI does not see far enough to count."),
       h("div", {}, h("button", { type: "button", onclick: () => { list = [...list, { name: "" }]; keep(); draw(); [...rows.querySelectorAll<HTMLInputElement>(".row")].at(-1)?.querySelector("input")?.focus(); } }, "+ Level"))));
@@ -1287,7 +1321,7 @@ function renderSimLevel() {
   $("sim-level").replaceChildren(...(choices.length ? [select] : []));
 }
 /** Why a card stayed out. */
-const blockedBy = () => (state.cards.some((c) => c.meta.level) ? "secondary keys or their level" : "secondary keys");
+const blockedBy = () => ["secondary keys", state.cards.some((c) => c.meta.level) && "level", state.cards.some((c) => c.meta.when) && "time"].filter(Boolean).join(" or ");
 
 /** The texts of a card where other cards can be named. */
 const textsOf = (card: CardView) => `${String(value(card, "summary") ?? "")}\n\n${bodyOf(card)}`;
@@ -2113,7 +2147,7 @@ function renderPanel() {
       h("small", {}, hit.keys.length ? `matched ${hit.keys.join(", ")}` : "always active"),
       hit.chance !== undefined && h("small", {}, `by chance: ~${hit.tokens} tokens, not in the total`),
       hit.scripted && h("small", {}, "its script is not simulated"),
-      hit.level !== undefined ? h("small", {}, `only from the level ${hit.level}`) : !hit.triggered && h("small", {}, `secondary keys found: ${hit.secondary.join(", ") || "none"}`))),
+      hit.level !== undefined ? h("small", {}, `only from the level ${hit.level}`) : hit.when !== undefined ? h("small", {}, `only ${hit.when}. To try it, add a line such as [Day 1, Saturday, evening] to the message`) : !hit.triggered && h("small", {}, `secondary keys found: ${hit.secondary.join(", ") || "none"}`))),
     ...(typed ? [h("div", { className: "total" }, preview.hits.length ? `~${preview.total} tokens injected` : "No entry triggers.")] : []));
   const count = preview.problems.length + preview.conflicts.length, label = count ? `Checks: ${count} to look at` : "Checks: nothing to report";
   $("checks").replaceChildren(count ? warningIcon() : fineIcon(), ...(count ? [h("span", { className: `count-badge${preview.problems.some((p) => p.level === "error") ? " error" : ""}` }, String(count))] : []));
@@ -3046,7 +3080,7 @@ function renderGuest({ known, view, error }: NonNullable<typeof guest>) {
 /** The libraries of other authors, which the official one knows. Each stays in the repo of its author. */
 function communityOf(others: KnownLibrary[]) {
   const { libraries, isHere } = shelf!;
-  return h("section", { className: "library-group" }, h("h3", {}, `Community (${others.length})`),
+  return h("section", { className: "library-group others" }, h("h3", {}, `Community (${others.length})`),
     h("p", { className: "hint" }, "Libraries that their authors keep in their own repos. They were looked at when they came in this list, and can change since."),
     others.length > 0 && h("ul", { className: "community" }, ...others.map(({ name, link }) => {
       const known = libraries.find((l) => l.link === link);
@@ -5601,8 +5635,8 @@ function experimentalSettings(settings: ToolSettings): Child[] {
   return [settingsForm([
     h("label", { className: "checkbox" }, box, "Show the experimental features"),
     h("p", { className: "hint" }, "They work, but they may still change. Tell us what you think of them ", h("a", { href: "https://github.com/lore-toolbox/lore-builder/issues", target: "_blank", rel: "noreferrer" }, "on GitHub"), "."),
-    h("p", {}, h("strong", {}, "Levels of a story"), ": a bot goes from stranger to friend, and a card only comes up from the level that you choose. You find it in the form of a bot, then in its cards. To see one at work: Try a demo…, on the start screen, Brackenhold with levels."),
-    h("p", { className: "hint" }, "If you turn this off, nothing is lost: a bot that has levels keeps and shows them, and so do its exports. A secret never comes out too early because of it."),
+    h("p", {}, h("strong", {}, "Time of the story"), ": the market on Saturday, the inn in the evening, and a weather that changes each day. You find it in each card."),
+    h("p", { className: "hint" }, "If you turn this off, nothing is lost: a card that uses it keeps and shows it, and so do its exports."),
     isForced && h("p", { className: "hint" }, "They are shown now in any case: Lore Builder was started with --experimental."),
   ], async () => {
     Object.assign(settings, await api<ToolSettings>("tool/experimental", { isOn: box.checked }));

@@ -1,5 +1,5 @@
 /**
- * The levels of a story, such as Strangers, Friends, Close. An experimental feature: without it, the page only shows them for a bot that has some.
+ * The levels of a story, such as Strangers, Friends, Close.
  * The bot ends each reply with a line such as [Bond: Friends], and the lorebook only lets a card in from a level up.
  * Also used by the page. What SillyTavern does with these keys is in its public/scripts/world-info.js (version 1.20.1).
  */
@@ -58,8 +58,10 @@ const gate = (levels: Levels, from: number, to?: number) => `(?:(?!${line(levels
 /** How many messages back the line is looked for: a bot that forgets it for some replies keeps its level. */
 export const LEVEL_DEPTH = 20;
 
-/** The key of SillyTavern for a level: that one or a later one, or only that one. */
-export const levelKey = (levels: Levels, i: number, only = false) => `/^${gate(levels, i, only ? i : undefined)}/i`;
+/** For a level: that one or a later one, or only that one. */
+export const levelGate = (levels: Levels, i: number, only = false) => gate(levels, i, only ? i : undefined);
+/** The same, as a key of SillyTavern. */
+export const levelKey = (levels: Levels, i: number, only = false) => `/^${levelGate(levels, i, only)}/i`;
 /** After this level, the newest one, a higher one further back: the story went down from it. */
 const fallen = (levels: Levels, i: number) => `${gate(levels, i, i)}[\\s\\S]*${line(levels, i + 1)}`;
 /**
@@ -84,16 +86,16 @@ export const reminderDepth = (levels: Levels) => LEVEL_DEPTH + (levels.pace ?? 0
 /** The key of SillyTavern for a chat where no line says the level. */
 export const noLevelKey = (levels: Levels) => `/^(?![\\s\\S]*${line(levels)})/i`;
 
-export interface KeyOptions { wholeWords: boolean; isCaseSensitive: boolean; /** Asks for this level too. */ from?: number; /** Only in this many of the newest messages. */ within?: number }
+export interface KeyOptions { wholeWords: boolean; isCaseSensitive: boolean; /** Also asks for this, from the start of the messages, see gate. */ gate?: string; /** Only in this many of the newest messages. */ within?: number }
 
 /**
- * A key that also asks for the level, or that stays in the newest messages when the entry searches further for the level.
+ * A key that also asks for the level or the time of the story, or that stays in the newest messages when the entry searches further for them.
  * It finds the key as SillyTavern does, in matchKeys: a single word between characters that are not of a word, or else the text anywhere.
  */
-export function keyFromLevel(key: string, levels: Levels, { wholeWords, isCaseSensitive, from, within }: KeyOptions): string {
+export function keyBehind(key: string, { wholeWords, isCaseSensitive, gate, within }: KeyOptions): string {
   const own = /^\/([\s\S]+?)\/([gimsuy]*)$/.exec(key), isRegex = own && !/(^|[^\\])\//.test(own[1]!);
   // Not ^, which the flag m would let match at any line.
-  const start = from === undefined ? "" : `(?<![\\s\\S])(?=${gate(levels, from)})[\\s\\S]*?`;
+  const start = gate === undefined ? "" : `(?<![\\s\\S])(?=${gate})[\\s\\S]*?`;
   // SillyTavern puts \x01 before each message. The count comes after the key, so that it is only done where the key is.
   const end = within === undefined ? "" : `(?<=(?<![\\s\\S])(?:\\x01[^\\x01]*){1,${within}})`;
   if (isRegex) return `/${start}(?:${own[1]})${end}/${own[2]!.replace("y", "")}`;

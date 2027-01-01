@@ -306,7 +306,7 @@ export function importJson(universe: Universe, raw: unknown, { acceptIds = false
     const mine = comparable(toJson(card, 0, cards)), theirs = comparable(e);
     for (const field of Object.keys({ ...mine, ...theirs })) {
       if (sameValue(mine[field], theirs[field])) continue;
-      if (field === "enabled" && card.level) continue; // off there because of its level, not by its own switch
+      if (field === "enabled" && (card.level || card.when || card.daily)) continue; // off there because a script brings it, not by its own switch
       const sides = { local: mine, online: theirs };
       if (field === "enabled" && isSettledByParent(card, e, theirs.enabled === true)) continue;
       const state = field === "enabled" ? enabledBase(card, e, theirs.enabled === true) : undefined;

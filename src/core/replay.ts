@@ -7,7 +7,8 @@ import { isByChance } from "./chance.js";
 import { type Card, LoreError, tokens } from "./card.js";
 import { isOn, ordered, render } from "./export.js";
 import { LEVEL_DEPTH } from "./levels.js";
-import { callsOf, levelSaid, noLevel, patternOf } from "./sim.js";
+import { atTime, callsOf, levelSaid, noLevel, patternOf } from "./sim.js";
+import { timeIn } from "./story-time.js";
 import type { Universe } from "./universe.js";
 
 export interface ReplayRequest {
@@ -84,7 +85,7 @@ export function replay(universe: Universe, request: ReplayRequest): ReplayView {
     path: c.rel, name: c.name, tokens: sizes.get(c)!, isConstant: c.constant, hasKeys: c.keys.length > 0, used: 0, blocked: 0, cut: 0, keys: [], counts: new Map(), isPartial: isPartial(c),
   }]));
   const turns = beforeReplies(messages).map((message): ReplayTurn => {
-    const reached = bot ? levelSaid(bot, messages.slice(Math.max(0, message + 1 - LEVEL_DEPTH), message + 1).map((m) => m.text)) : noLevel;
+    const far = messages.slice(Math.max(0, message + 1 - LEVEL_DEPTH), message + 1).map((m) => m.text), lacks = atTime(bot ? levelSaid(bot, far) : noLevel, timeIn(far));
     const here = new Map<Card, ReplayCard>(), blocked = new Map<Card, ReplayCard>();
     let sum = 0, isFull = false;
     /** Takes the cards that these calls bring, as long as the budget allows. */
@@ -94,7 +95,7 @@ export function replay(universe: Universe, request: ReplayRequest): ReplayView {
         if (here.has(card) || Number(card.meta.minMessages ?? 0) > message + 1) continue;
         const found = callsFor(card);
         if (!found) continue;
-        if (!found.triggered || !reached(card)) { if (!blocked.has(card)) blocked.set(card, { path: card.rel, calls: found.calls, out: "blocked" }); continue; }
+        if (!found.triggered || lacks(card)) { if (!blocked.has(card)) blocked.set(card, { path: card.rel, calls: found.calls, out: "blocked" }); continue; }
         const size = sizes.get(card)!, isFree = card.sillytavern.ignoreBudget === true;
         if (!isFree && (isFull || sum + size >= budget)) { isFull = true; here.set(card, { path: card.rel, calls: found.calls, out: "budget" }); continue; }
         sum += size;

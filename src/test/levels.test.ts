@@ -9,12 +9,13 @@ import { readCharacter, worldFromCharacter } from "../core/character-file.js";
 import { Card, type Meta } from "../core/card.js";
 import { build } from "../core/export.js";
 import { importJson } from "../core/import.js";
-import { greetingWithLevel, isNoteWithLevels, keyFromLevel, levelIn, levelKey, LEVELS, levelsOf, levelsProblem, momentIn, noteWithLevels, reminderOf } from "../core/levels.js";
+import { greetingWithLevel, isNoteWithLevels, keyBehind, levelGate, levelIn, levelKey, LEVELS, levelsOf, levelsProblem, momentIn, noteWithLevels, reminderOf } from "../core/levels.js";
 import { janitorScript } from "../core/janitor-script.js";
 import { buildSillyTavern, exportBot } from "../core/sillytavern.js";
 import { atLevel, simulate } from "../core/sim.js";
 import { lookAtTry } from "../core/try-bot.js";
 import { Universe } from "../core/universe.js";
+import { inSillyTavern } from "./in-sillytavern.js";
 import { demoNamed, LEVELS_DEMO, openDemo, openLevelsDemo } from "../core/worlds.js";
 
 const root = mkdtempSync(join(tmpdir(), "lore-levels-")), dir = join(root, "world"), ODILE = "odile-marsh.yaml";
@@ -26,25 +27,6 @@ const bot = (file = ODILE) => listBots(u).bots.find((b) => b.file === file)!;
 const setLevels = (value: unknown = LEVEL_FIELD, file = ODILE) => saveBot(u, file, bot(file).hash, { [LEVELS]: value });
 const secret = (more: Meta = {}, name = "wreck") => u.save(new Card(`locations/${name}.md`, { name: "The wreck", summary: "SECRETLINE", keys: ["wreck"], level: { bot: ODILE, from: "Friends" }, ...more }, "She saw it sink."));
 
-/** Which entries SillyTavern brings, as in world-info.js 1.20.1: parseRegexFromString, matchKeys, and the start of checkWorldInfo. */
-function inSillyTavern(entries: Meta[], chat: string[], depth = 2, injected = ""): string[] {
-  const regexOf = (key: string) => { const m = /^\/([\w\W]+?)\/([gimsuy]*)$/.exec(key); return m && !/(^|[^\\])\//.test(m[1]!) ? new RegExp(m[1]!.replace("\\/", "/"), m[2]) : undefined; };
-  const names = (t: string) => t.replaceAll("{{user}}", "Sam").replaceAll("{{char}}", "Odile Marsh");
-  return entries.filter((e) => {
-    if (e.disable) return false;
-    if (e.constant) return true;
-    const found = chat.toReversed().slice(0, (e.scanDepth as number | null) ?? depth).map((t) => t.trim()), text = `\x01${found.join("\n\x01")}${injected && `\n\x01${injected}`}`;
-    const isThere = (raw: string) => {
-      const key = names(raw).trim(), regex = regexOf(key), low = (t: string) => (e.caseSensitive ? t : t.toLowerCase());
-      if (regex) return regex.test(text);
-      if (!e.matchWholeWords || /\s/.test(key)) return low(text).includes(low(key));
-      return new RegExp(`(?:^|\\W)(${low(key).replace(/[/\-\\^$*+?.()|[\]{}]/g, "\\$&")})(?:$|\\W)`).test(low(text));
-    };
-    if (!(e.key as string[]).some(isThere)) return false;
-    const second = e.keysecondary as string[], hits = second.filter(isThere).length;
-    return !e.selective || !second.length || [hits > 0, hits < second.length, hits === 0, hits === second.length][e.selectiveLogic as number]!;
-  }).map((e) => String(e.comment));
-}
 const entriesNow = () => Object.values(JSON.parse(buildSillyTavern(u).json!).entries as Record<string, Meta>);
 const comes = (level: string, say = "Tell me about the wreck.") => inSillyTavern(entriesNow(), [`Sam: Hello`, `Odile Marsh: *She nods.*\n\n${level}`, `Sam: ${say}`]).includes("The wreck");
 
@@ -56,7 +38,7 @@ test("only the newest line counts, whatever the names look like", () => {
   assert.equal(levelIn(levels, ["We are friends."]), -1);
   assert.equal(levelIn(french, ["[Lien: Ami(e) / proche]"]), 1);
   assert.equal(levelIn(french, ["[LIEN: HABITUÉ]"]), 0);
-  for (const key of [levelKey(french, 0), keyFromLevel("a/b", french, { wholeWords: true, isCaseSensitive: false, from: 1, within: 2 })]) assert.doesNotMatch(key.slice(1, key.lastIndexOf("/")), /\//, "a slash would end the key");
+  for (const key of [levelKey(french, 0), keyBehind("a/b", { wholeWords: true, isCaseSensitive: false, gate: levelGate(french, 1), within: 2 })]) assert.doesNotMatch(key.slice(1, key.lastIndexOf("/")), /\//, "a slash would end the key");
   for (const wrong of [{ label: "", list: [{ name: "A" }] }, { label: "Bond", list: [] }, { label: "Bond", list: [{ name: "A" }, { name: "a " }] }, { label: "Bond", list: [{ name: "[A]" }] }, { label: "a:b", list: [{ name: "A" }] }]) assert.ok(levelsProblem(wrong));
 });
 

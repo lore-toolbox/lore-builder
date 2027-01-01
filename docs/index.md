@@ -32,6 +32,7 @@ You already have a lorebook? Bring it from [JanitorAI](janitorai.md) or from [Si
 - [Learn from a chat](chats.md): AI proposes what your world should remember of it.
 - [Check a whole world](checkup.md): names without a card, cards that never come up, contradictions, and a map of what links them.
 - [Let things happen by chance](events.md): a storm, a stranger at the door, when nobody expects it.
+- [Levels of a story](levels.md): a bot goes from stranger to friend, and tells its secret only then.
 - [Learn from the demo worlds](examples.md): what each card is there to show.
 - [Go back to an earlier version](first-world.md#go-back-to-an-earlier-version) of a card, without git.
 - [Try a bot](try.md): a short chat, with the cards that each message brings.

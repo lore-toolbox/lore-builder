@@ -177,7 +177,7 @@ The [official library](https://github.com/lore-toolbox/lore-library) is in every
 3. **Save the image**, then **Open the form on GitHub**. It is already filled in.
 4. Drop the image at the top of the form. When it has become a link, click **Create**.
 
-Lore Builder sends nothing by itself. Everyone can see the form, and download the image, as soon as you send it. A person then reads the bot, and the answer comes on the same page. If it is accepted, it is added to the library.
+Lore Builder sends nothing by itself. Everyone can see the form, and download the image, as soon as you send it. A first check then writes on that page what is inside the image. A person reads it, and the answer comes on the same page. If it is accepted, it is added to the library.
 
 **The rules**
 
@@ -191,6 +191,17 @@ Lore Builder sends nothing by itself. Everyone can see the form, and download th
 These rules are for the official library only. In your own library, you decide.
 
 GitHub takes an image of up to 10 MB. To send a new version of a bot that is already there, or to have one removed, open another form and say so.
+
+## Propose your own library
+
+You have a [library on GitHub](#put-it-on-git), and it is public? It can be in the **Community** list of the official library. Your bots stay in your repo, and you go on changing them there.
+
+1. In **Library**, choose **Lore Builder** in the menu at the top right.
+2. At the bottom, under **Community**, click **Propose yours…**.
+3. Paste the address of your repo, and give the name to show.
+4. Read the rules, which count for every bot in it, then click **Open the form on GitHub**, and **Create**.
+
+The answer comes on that page. To leave the list, open a new form there and say so.
 
 ## Open the library of someone
 

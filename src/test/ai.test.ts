@@ -74,14 +74,13 @@ test("the settings can only be changed from this computer", async () => {
   assert.equal(await isShown(), false);
   assert.deepEqual(((await (await post("tool/debug", { isOn: true })).json()) as ToolSettings).debug, { isOn: true, isForced: false });
   assert.equal(await isShown(), true);
-  // The experimental features are another choice, which adds a demo.
+  // The experimental features are another choice.
   const experiments = async () => [((await (await fetch(`${base}/api/state`, { headers: world })).json()) as State).experiments, ((await (await fetch(`${base}/api/home`)).json()) as Home).demos.length];
-  assert.deepEqual(await experiments(), [false, 2]);
-  assert.equal((await post("world/demo", { id: "brackenhold-levels" })).status, 400);
+  assert.deepEqual(await experiments(), [false, 3]);
   assert.deepEqual(((await (await post("tool/experimental", { isOn: true })).json()) as ToolSettings).experimental, { isOn: true, isForced: false });
   assert.deepEqual(await experiments(), [true, 3]);
   await post("tool/experimental", { isOn: false });
-  assert.deepEqual(await experiments(), [false, 2]);
+  assert.deepEqual(await experiments(), [false, 3]);
   // What is not given stays.
   const signer = { name: "Odile Marsh", email: "odile@example.invalid" };
   await post("tool/git", { repo: "https://github.com/a/b" });

@@ -48,7 +48,7 @@ JanitorAI gives each new card a number, its id, to recognize it later. Bring the
 
 ### Paste the script too
 
-This is only for a world with [events that last or have a pause](events.md), or with a bot that has [levels](reference.md#experimental-features). A lorebook of JanitorAI cannot do these, so Lore Builder writes a script for them. You do not have to read it.
+This is only for a world with [events that last or have a pause](events.md), or with a bot that has [levels](levels.md). A lorebook of JanitorAI cannot do these, so Lore Builder writes a script for them. You do not have to read it.
 
 1. After the lorebook, Lore Builder says **One more thing to paste: the script**. If a bot has levels, choose for which bot it is. Then click **Copy to clipboard**.
 2. On JanitorAI, open **Scripts** in the menu of your profile, then **Create New Script**. Choose **Advanced**, not Lorebook.

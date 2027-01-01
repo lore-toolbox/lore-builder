@@ -51,7 +51,8 @@ import { linksOf } from "./core/links.js";
 import { lostLinks } from "./core/follow-links.js";
 import { lostNotes, readNotes, readSecretLinks, versionOf } from "./core/notes.js";
 import { replay } from "./core/replay.js";
-import { atLevel, simulate } from "./core/sim.js";
+import { timeIn } from "./core/story-time.js";
+import { atLevel, atTime, simulate } from "./core/sim.js";
 import { emptyTrash, listTrash, restoreCard } from "./core/trash.js";
 import { isInside } from "./core/tree.js";
 import { hash, Universe } from "./core/universe.js";
@@ -73,6 +74,7 @@ const STATIC: Record<string, [file: string, type: string]> = {
   "/core/tree.js": [join(LIB, "core", "tree.js"), "text/javascript"],
   "/core/bot-fields.js": [join(LIB, "core", "bot-fields.js"), "text/javascript"],
   "/core/accents.js": [join(LIB, "core", "accents.js"), "text/javascript"],
+  "/core/story-time.js": [join(LIB, "core", "story-time.js"), "text/javascript"],
   "/core/levels.js": [join(LIB, "core", "levels.js"), "text/javascript"],
   "/core/chance.js": [join(LIB, "core", "chance.js"), "text/javascript"],
   "/core/bot-language.js": [join(LIB, "core", "bot-language.js"), "text/javascript"],
@@ -134,7 +136,7 @@ function preview(universe: Universe, learnt: LearnStore, { text, path, edit, lev
     hiddenChecks: checks.hidden,
     problems: checks.shown.sort((a, b) => Number(b.level === "error") - Number(a.level === "error")),
     conflicts: conflictsNow(universe, learnt),
-    ...(text.trim() ? simulate(text, cards, at && level ? atLevel(at, level.index) : undefined) : { hits: [], total: 0 }),
+    ...(text.trim() ? simulate(text, cards, at && level ? atTime(atLevel(at, level.index), timeIn([text])) : undefined) : { hits: [], total: 0 }),
     ...(open && { open: { links: linksOf(open.meta).map((l) => { const said = sentenceFor(open, l, cards); return "sentence" in said ? said : { silent: said.silent }; }), rendered: render(open, cards), tokens: tokens(render(open, cards)) } }),
   };
 }
@@ -217,7 +219,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   const library = new Library(), onGit = new Library();
   const gitOf = ({ root }: Universe): State["git"] => { const ownRepo = publisher.ownRepo(root); return { repo: ownRepo || config.git_repo, ownRepo, library: config.library_repo }; };
   const isExperimental = () => experimental || config.experimental;
-  const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), worlds: worldFolders(recent).length, deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), demos: [...DEMOS, ...(isExperimental() && existsSync(LEVELS_DEMO.root) ? [LEVELS_DEMO] : [])].map(({ id, name, about }) => ({ id, name, about })), separator: sep, ...(apartFolder() && { apart: apartFolder() }) });
+  const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), worlds: worldFolders(recent).length, deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), demos: [...DEMOS, ...(existsSync(LEVELS_DEMO.root) ? [LEVELS_DEMO] : [])].map(({ id, name, about }) => ({ id, name, about })), separator: sep, ...(apartFolder() && { apart: apartFolder() }) });
 
   const settings = async (): Promise<ToolSettings> => {
     const network: ToolSettings["network"] = { file: resolve(configFile), needsRestart: false, addresses: ownAddresses(), refused: [...refused] };
@@ -413,7 +415,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/folder": (b) => listFolder(b.path, (path) => path === resolve(folder.root) || basename(path) === DELETED_FOLDER),
     "/api/world/create": (b) => fresh(createWorld(b.name, b.folder).root),
     "/api/world/demo": async (b) => {
-      if (isExperimental() && b.id === LEVELS_DEMO.id) return openLevelsDemo(undefined, b.renew === true ? (...all) => renewDemo(recent, ...all) : undefined);
+      if (b.id === LEVELS_DEMO.id) return openLevelsDemo(undefined, b.renew === true ? (...all) => renewDemo(recent, ...all) : undefined);
       const { root, name } = demoNamed(b.id), isFirst = root === DEMOS[0]!.root; // only this one can be newer in the library
       if (b.renew === true) return renewDemo(recent, undefined, isFirst ? demo.root : root, name);
       if (isFirst) await demo.update();

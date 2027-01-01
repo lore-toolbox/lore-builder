@@ -52,9 +52,9 @@ export function repliesOf(meta: Meta): { lasts: number; pause: number } {
 }
 
 /** Whether JanitorAI needs a script for it, see janitor-script.ts. Its lorebooks have a chance, but no duration, no pause and no level. */
-export function needsScript(card: Something & { level?: unknown }): boolean {
+export function needsScript(card: Something & { level?: unknown; when?: unknown; daily?: unknown }): boolean {
   const { lasts, pause } = repliesOf(card.meta);
-  return !!card.level || (isByChance(card) && (lasts > 1 || pause > 0));
+  return !!card.level || !!card.when || !!card.daily || (isByChance(card) && (lasts > 1 || pause > 0));
 }
 
 /** What to expect of an event, in a chat between two: a reply of the bot for each message of the user. `rivals`: the other events of its group. */

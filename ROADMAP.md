@@ -40,7 +40,7 @@
 - Levels in a story, as an experiment that is off at first (0.7).
 - A download window for a bot, for SillyTavern or for JanitorAI, also in the library (0.9).
 - My worlds: a page with every world, to open, duplicate, export or delete it (0.9).
-- Levels that need nothing from the player: a reminder at each reply, and a forgotten line changes nothing (0.9, experimental).
+- Levels that need nothing from the player: a reminder at each reply, and a forgotten line changes nothing (0.9).
 - Hide a warning of the checks that is fine, until what causes it changes (0.9).
 - The history of a card or a bot, without git: compare a version with now, and go back to it (0.9).
 - `--folder`: a separate copy with its own worlds, library and settings, next to the usual one (0.9).
