@@ -5255,7 +5255,9 @@ async function tryIt(bot: Bot) {
   restart.onclick = () => { trials.set(file, trial = fresh(trial)); error.textContent = ""; render(); box.focus(); };
 
   const you = h("input", { value: trial.you }), persona = h("textarea", { rows: 3, value: trial.persona }), depth = h("input", { type: "number", min: "0", max: "50", value: String(trial.depth) }), chain = h("input", { type: "checkbox", checked: trial.chain });
-  you.oninput = () => { trial.you = you.value; };
+  const nameless = h("p", { className: "hint" }, "Without a name of yours, the bot calls you “User”."), sayName = () => { nameless.hidden = !["", "User"].includes(you.value.trim()); };
+  sayName();
+  you.oninput = () => { trial.you = you.value; sayName(); };
   you.onchange = render;
   persona.oninput = () => { trial.persona = persona.value; };
   depth.oninput = () => { if (depth.checkValidity() && depth.value) trial.depth = depth.valueAsNumber; };
@@ -5265,11 +5267,14 @@ async function tryIt(bot: Bot) {
   greeting.value = String(trial.greeting);
   greeting.onchange = () => { trial.greeting = Number(greeting.value); restart.click(); };
   const settings = h("details", {}, h("summary", {}, "Who you play, and how the cards come up"),
-    field("Your name", you), field("What the bot knows about you", persona),
+    field("Your name", you), nameless, field("What the bot knows about you", persona),
     (playedAs || suggested) && h("div", {}, h("button", { type: "button", onclick: () => {
       if (playedAs) you.value = trial.you = playedAs;
       persona.value = trial.persona = suggested;
+      sayName();
       render();
+      // Its author may have given a description only.
+      if (!nameless.hidden) you.select();
     } }, "Use the recommended persona")),
     greetings.length > 1 && field("First message. Another one starts the chat again", greeting),
     field("How many of the last messages are searched for keys. SillyTavern starts with 2", depth),
