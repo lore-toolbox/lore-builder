@@ -5266,16 +5266,22 @@ async function tryIt(bot: Bot) {
   const greeting = h("select", {}, ...greetings.map((g, i) => h("option", { value: String(i) }, `${i + 1}. ${filled(g).replace(/\s+/g, " ").slice(0, 60)}`)));
   greeting.value = String(trial.greeting);
   greeting.onchange = () => { trial.greeting = Number(greeting.value); restart.click(); };
+  // Also above the chat, until it is used: the section below is closed at first.
+  const offer = h("p", { className: "offer", hidden: !(playedAs || suggested) || (trial.persona === suggested && (!playedAs || trial.you === playedAs)) },
+    playedAs ? `This bot suggests that you play ${playedAs}. ` : "This bot suggests who you play. ", h("button", { type: "button", onclick: () => playAs() }, "Use the recommended persona"));
+  const playAs = () => {
+    if (playedAs) you.value = trial.you = playedAs;
+    persona.value = trial.persona = suggested;
+    offer.hidden = true;
+    sayName();
+    render();
+    // Its author may have given a description only.
+    if (!nameless.hidden) { settings.open = true; you.select(); }
+  };
   const settings = h("details", {}, h("summary", {}, "Who you play, and how the cards come up"),
     field("Your name", you), nameless, field("What the bot knows about you", persona),
-    (playedAs || suggested) && h("div", {}, h("button", { type: "button", onclick: () => {
-      if (playedAs) you.value = trial.you = playedAs;
-      persona.value = trial.persona = suggested;
-      sayName();
-      render();
-      // Its author may have given a description only.
-      if (!nameless.hidden) you.select();
-    } }, "Use the recommended persona")),
+    playedAs || suggested ? h("div", {}, h("button", { type: "button", onclick: () => playAs() }, "Use the recommended persona"))
+      : h("p", { className: "hint" }, "This bot has no recommended persona. You can write one in its form, then save."),
     greetings.length > 1 && field("First message. Another one starts the chat again", greeting),
     field("How many of the last messages are searched for keys. SillyTavern starts with 2", depth),
     h("label", { className: "checkbox" }, chain, "The text of a card can trigger other cards"));
@@ -5288,7 +5294,7 @@ async function tryIt(bot: Bot) {
   const closed = choose(title, [{ label: "Close", value: true }],
     h("p", { className: "hint" }, "An approximation: the prompt is built like the one of SillyTavern with its default settings. Your preset there, or JanitorAI, gives other answers."),
     unsaved && h("p", { className: "warning" }, "⚠ Some changes are not saved yet: this chat does not use them."),
-    log, box, h("div", { className: "actions" }, send, again, stop, restart), error, happening, settings, seen, size,
+    offer, log, box, h("div", { className: "actions" }, send, again, stop, restart), error, happening, settings, seen, size,
     h("p", { className: "hint" }, "This chat is not saved. You can close this window, change a card, save it, and come back for another answer. It is gone once you close or reload the page."));
   const dialog = $<HTMLDialogElement>("dialog");
   dialog.classList.add("wide");

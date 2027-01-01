@@ -29,7 +29,7 @@ Under your message are the cards that it brought to the AI, with the words that 
 
 ## Who you play
 
-Open **Who you play, and how the cards come up** to give your name and a few words about you, or to choose another first message. If the bot has a recommended persona, one click takes it, with its name.
+Open **Who you play, and how the cards come up** to give your name and a few words about you, or to choose another first message. If the bot has a recommended persona, a button above the chat takes it, with its name.
 
 ## It is an approximation
 
