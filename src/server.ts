@@ -25,6 +25,7 @@ import { downloadWorld, NotPublicError } from "./core/download.js";
 import { GitError } from "./core/git.js";
 import { DemoSource } from "./core/demo.js";
 import { LibraryList, OFFICIAL, RemoteLibraries } from "./core/libraries.js";
+import { MAX_SHARED, shareOf } from "./core/share.js";
 import { Library } from "./core/library.js";
 import { LibraryFolder, type Origin } from "./core/library-folder.js";
 import { SOURCE } from "./core/library-source.js";
@@ -298,6 +299,8 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
       const image = folder.read(file);
       return { ...await publisher.libraryPlan(config.library_repo, { name: String(file), image }, folder.list().identified, signal, sourceFor(file, source)), inside: viewOf(readCharacter(image)) };
     },
+    // Only looked at here. The author sends the form on GitHub.
+    "/api/library/share": ({ file }) => ({ ...shareOf(folder.read(file), OFFICIAL.link), limit: MAX_SHARED }),
     "/api/library/publish": ({ file, id, source }) => {
       const along = sourceFor(file, source);
       if (along) keepShareId(along.world.universe, along.world.id); // another computer then knows whose source it is

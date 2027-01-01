@@ -17,6 +17,7 @@ import type { BotSuggestion } from "../core/bot-ai.js";
 import type { BotAt, Origin, TrashedImage } from "../core/library-folder.js";
 import type { KnownLibrary } from "../core/libraries.js";
 import type { LibraryImage, LibraryView } from "../core/library.js";
+import type { Share } from "../core/share.js";
 import type { Change, LibraryPlan, PagePlan, PublishOptions, PublishPlan, PublishResult, Signer, SourceOptions, SourcePart, SourcePlan, WorldOnGit, WorldsOnGit } from "../core/publish.js";
 import { forReaders, headingsOf, pageBlocks, type PageItem, type PageSource, type Picture, resolve, toHtml, toMarkdown, TO_ADD } from "../core/page-format.js";
 import type { PageView } from "../core/page.js";
@@ -131,7 +132,7 @@ const GUIDE = "https://lore-toolbox.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title, or by its end after a space. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["One more thing to paste", "janitorai.html#paste-the-script-too"], ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["History of", "first-world.html#go-back-to-an-earlier-version"], ["Export the lorebook", "first-world.html#all-your-worlds"], ["Open another folder", "first-world.html#all-your-worlds"], ["Delete world", "first-world.html#all-your-worlds"], ["Export ", "sillytavern.html#export-a-bot"], ["Download ", "library.html#play-one"], [" for SillyTavern", "sillytavern.html#export-a-bot"], [" for JanitorAI", "janitorai.html#bring-your-bot-there"],
+  ["One more thing to paste", "janitorai.html#paste-the-script-too"], ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Share ", "library.html#propose-a-bot-for-the-official-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["History of", "first-world.html#go-back-to-an-earlier-version"], ["Export the lorebook", "first-world.html#all-your-worlds"], ["Open another folder", "first-world.html#all-your-worlds"], ["Delete world", "first-world.html#all-your-worlds"], ["Export ", "sillytavern.html#export-a-bot"], ["Download ", "library.html#play-one"], [" for SillyTavern", "sillytavern.html#export-a-bot"], [" for JanitorAI", "janitorai.html#bring-your-bot-there"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -3048,6 +3049,7 @@ function renderShelf({ images, others, missing, trashed, repo, isHere, folder, l
           : tool("✓ On git", `${name}: on git, and the same. Take it off git`, () => takeOffGit(image, there), "same")
         : at === "other" ? sendTool(`image ${image.path}`, "Compare…", `${name}: the source of its world on git is not the one that this computer sent last`, () => publishImage(image), "changed")
         : sendTool(`image ${image.path}`, "↑ Update", `${name}: the one on git is not up to date. Publish it again`, () => publishImage(image), "changed")),
+      image.isOurs && image.bot && tool("Share…", `Propose ${name} for the official library`, () => shareImage(image), git ? "wide" : ""),
       tool(downloadIcon(), `Download ${name}, for SillyTavern or JanitorAI`, () => (image.bot ? exportBot(image.bot.file, image.bot.root) : downloadStored(image)), "end"),
       tool(trashIcon(), `Remove ${name} from the library`, () => removeImage(image)));
   });
@@ -3414,6 +3416,36 @@ async function removeImage(image: Stored): Promise<void> {
   await api("library/remove", { file: image.path });
   await loadLibrary();
   toast(`${name} is in the trash can${there && alsoGit.checked ? ", and no longer on git" : ""}`);
+}
+
+/** Shows what goes out and the rules, then saves the image and leads to the form of GitHub. Nothing is sent from here. */
+async function shareImage(image: Stored) {
+  const { inside, size, tags, language, missing, rules, form, limit } = await api<Share & { limit: number }>("library/share", { file: image.path }), isTooLarge = size > limit, title = `Share ${image.name}`;
+  const agreed = h("input", { type: "checkbox", required: true });
+  if (!await choose(title, [isTooLarge ? { label: "Close", value: false } : { label: "Continue", value: true }],
+    h("p", {}, "Propose this bot for the official library, where everyone can find it. Each proposal is read by a person before it is added, so it can take some time."),
+    h("div", { className: "found" }, h("img", { src: storedUrl(image), alt: `Image of ${image.name}` }), h("div", {},
+      h("p", {}, h("strong", {}, image.name), inside.world !== undefined && `, of the world ${inside.world}, with ${countOf(inside.cards.length, "card")}`),
+      h("p", { className: "hint" }, [tags.length ? `Tags: ${tags.join(", ")}` : "", language !== undefined ? `Language: ${language}` : ""].filter(Boolean).join(" · ")),
+      inside.cards.length > 0 && h("details", {}, h("summary", {}, "See the cards"), messageList(inside.cards.map((c) => c.name + (c.isOff ? " (draft or off)" : "")))),
+      inside.persona !== "" && h("details", {}, h("summary", {}, "The recommended persona is inside too"), h("pre", {}, inside.persona)))),
+    isTooLarge && h("p", { className: "form-error", role: "alert" }, `GitHub only takes an image of up to ${limit / 1_000_000} MB, and this one has ${(size / 1_000_000).toFixed(1)} MB. Give the bot a smaller picture first.`),
+    !isTooLarge && missing.length > 0 && h("div", {}, h("p", {}, "You may want to complete this first:"), messageList(missing)),
+    !isTooLarge && h("p", { className: "banner" }, "Everyone can take this image and read everything inside. Once it is sent, others may keep a copy, even if you ask to remove it."),
+    !isTooLarge && h("details", { open: true }, h("summary", {}, "The rules of the official library"), messageList(rules)),
+    !isTooLarge && h("label", { className: "checkbox" }, agreed, "This bot follows these rules, and I have the right to share it"))) return;
+  const save = h("button", { type: "button", onclick: () => void attempt(async () => {
+    const res = await fetch(storedUrl(image));
+    if (!res.ok) throw new Error((await res.json()).error);
+    downloadFile(`${fileTitle(image.path)}.png`, new Uint8Array(await res.arrayBuffer()), "image/png");
+    saved.textContent = `Saved as ${fileTitle(image.path)}.png, where your browser puts its downloads.`;
+  }) }, "Save the image"), saved = h("small", { role: "status" });
+  await choose(title, [{ label: "Close", value: undefined }], h("p", {}, "Lore Builder sends nothing by itself. You send the form, with your account on GitHub, which is free."),
+    h("ol", { className: "share-steps" },
+      h("li", {}, save, " ", saved),
+      h("li", {}, h("a", { className: "button", href: form, target: "_blank", rel: "noreferrer" }, "Open the form on GitHub"), h("p", { className: "hint" }, "It is already filled in. Sign in there if it asks.")),
+      h("li", {}, "Drop the image at the top of the form, wait until it becomes a link, and click Create."),
+      h("li", {}, "The answer comes there, and GitHub tells you by email.")));
 }
 
 /** Shows what goes out, then sends an image of the library to its repo. */

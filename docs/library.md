@@ -168,6 +168,30 @@ Before version 0.7.1, each bot had a folder at the root of the repo, or was ther
 
 Update Lore Builder on all your computers. If one of them still publishes with an earlier version, it uses the former folders again. **My library…** then shows a button that puts everything back in its place.
 
+## Propose a bot for the official library
+
+The [official library](https://github.com/lore-toolbox/lore-library) is in every copy of Lore Builder. You can propose a bot of yours, without knowing git. You need a free account on GitHub.
+
+1. In **Library**, **My library**, click **Share…** under the bot.
+2. Look at what is inside, read the rules, and click **Continue**.
+3. **Save the image**, then **Open the form on GitHub**. It is already filled in.
+4. Drop the image at the top of the form. When it has become a link, click **Create**.
+
+Lore Builder sends nothing by itself. Everyone can see the form, and download the image, as soon as you send it. A person then reads the bot, and the answer comes on the same page. If it is accepted, it is added to the library.
+
+**The rules**
+
+- You have the right to share the image and the text.
+- No real people.
+- No nudity in the image.
+- Nothing openly sexual in the text: the scenario, the first messages, the examples and the cards.
+- Never anything sexual about a minor, or about a character who looks like one.
+- Hard themes, such as war or captivity, are fine with the tag **Mature**. Everything else is for all audiences.
+
+These rules are for the official library only. In your own library, you decide.
+
+GitHub takes an image of up to 10 MB. To send a new version of a bot that is already there, or to have one removed, open another form and say so.
+
 ## Open the library of someone
 
 **My library…** can show the libraries of other people too. The [official one](https://github.com/lore-toolbox/lore-library), with the demo worlds, is already in the list.

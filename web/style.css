@@ -391,6 +391,9 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .stored-tools .end { margin-left: auto; padding: 5px; }
 .stored-tools .end + button:last-child { margin-left: 0; }
 .stored-tools .same { color: var(--accent); border-color: transparent; background: none; }
+/* Under the others: there is no room for it next to them */
+.stored-tools:has(.wide) { flex-wrap: wrap; }
+.stored-tools .wide { order: 1; flex: 1 0 100%; }
 .stored-tools .quiet { color: var(--muted); border-color: transparent; background: none; }
 .stored-tools > span:not(.sends) { padding: 4px 8px; font-size: 13px; }
 .library-tools select { flex: 0 1 auto; width: auto; max-width: 240px; }
@@ -540,3 +543,5 @@ dialog.with-map { width: min(1300px, 96vw); max-height: 94vh; }
 .see-deleted .link, #library .hint .link { text-decoration: underline; }
 /* On a phone, the name of the world needs the room. */
 @media (max-width: 480px) { #import span { display: none; } }
+.share-steps { display: grid; gap: 14px; padding-left: 22px; }
+.share-steps .hint { margin: 6px 0 0; }
