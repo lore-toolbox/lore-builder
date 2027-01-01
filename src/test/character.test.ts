@@ -31,7 +31,7 @@ test("a world goes into an image and comes back whole, with its tree", () => {
   writeFileSync(u.file(OWN), u.read(OWN).replace("---\n", "---\n# mine\nbots: [odile-marsh.yaml, hidden-one.yaml]\n"));
   const png = share(false, OWN), character = readCharacter(png), view = viewOf(character);
   assert.ok(!Buffer.from(exportBot(u, ODILE, true).json!).includes("hidden-one")); // the name of another bot
-  assert.deepEqual([view.name, view.world, view.isStale, view.flat, view.persona], ["Odile Marsh", "Saltmere", false, [], "Name: Tess\nAge: "]);
+  assert.deepEqual([view.name, view.world, view.isStale, view.flat, view.persona], ["Odile Marsh", "Saltmere", false, [], "Name: Tess"]);
   assert.deepEqual(view.cards.map((c) => c.path), u.paths());
 
   const got = new Universe(worldFromCharacter(character, join(dir, "got")));
@@ -124,4 +124,20 @@ test("a file made to do harm writes nothing outside, and says what is wrong", ()
   const huge = Buffer.from(PIXEL, "base64");
   huge.writeUInt32BE(50_000, 16);
   assert.throws(() => readCharacter(huge), /too large/);
+});
+
+test("the persona of a bot without its world comes back apart from the notes, unless someone changed them", () => {
+  saveBot(u, ODILE, bot(u).hash, { creator_notes: "Best at night.", recommended_persona_name: "Tess", recommended_persona: "A cartographer.", recommended_settings: "Long replies." });
+  const json = exportBot(u, ODILE, false).json!, { fields } = readCharacter(Buffer.from(json));
+  assert.deepEqual([fields.recommended_persona_name, fields.recommended_persona], ["Tess", "A cartographer."]);
+  assert.equal(fields.creator_notes, "Best at night.\n\n## Recommended settings for SillyTavern\n\nLong replies.");
+  const changed = JSON.parse(json);
+  changed.data.creator_notes = "Mine.";
+  assert.equal(readCharacter(Buffer.from(JSON.stringify(changed))).fields.creator_notes, "Mine.");
+  changed.data.extensions.lore_builder_persona = { name: 4, description: ["x"] };
+  assert.equal(readCharacter(Buffer.from(JSON.stringify(changed))).fields.recommended_persona, undefined, "what is not a text is left out");
+  saveBot(u, ODILE, bot(u).hash, { creator_notes: "", recommended_settings: "", recommended_persona: "Age: 30" });
+  const back = readCharacter(Buffer.from(exportBot(u, ODILE, true).json!));
+  assert.deepEqual([back.fields.recommended_persona_name, back.fields.recommended_persona, back.fields.creator_notes], ["Tess", "Age: 30", undefined]);
+  assert.equal(viewOf(back).persona, "Name: Tess\nAge: 30");
 });

@@ -29,7 +29,7 @@ export interface Checkup {
 }
 
 interface Written { place: Source; text: string }
-const NOT_SAID = ["creator_notes", "recommended_persona", "system_prompt", "post_history_instructions", "character_note"];
+const NOT_SAID = ["creator_notes", "recommended_persona", "recommended_persona_name", "system_prompt", "post_history_instructions", "character_note"];
 
 function sourcesOf(universe: Universe, cards: Card[]): Written[] {
   const clean = (t: string) => t.replace(new RegExp(LIST, "gi"), "").replace(/\{\{[^{}]*\}\}|<START>/g, "\n");

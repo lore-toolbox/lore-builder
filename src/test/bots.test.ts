@@ -157,12 +157,24 @@ test("the recommended persona goes at the end of the creator's notes, without it
   assert.equal(notes(), "");
   saveBot(u, file, bot(file).hash, { recommended_persona: PERSONA_OUTLINE });
   assert.equal(notes(), "");
-  const persona = PERSONA_OUTLINE.replace("Name: ", "Name: Tess").replace("Background: ", "Background:\nA cartographer.");
+  const persona = `Name: Tess\n${PERSONA_OUTLINE}`.replace("Background: ", "Background:\nA cartographer.");
   saveBot(u, file, bot(file).hash, { recommended_persona: persona });
   assert.equal(notes(), "## Recommended persona\n\nName: Tess\nBackground:\nA cartographer.");
   saveBot(u, file, bot(file).hash, { creator_notes: "Best at night." });
   assert.equal(notes(), "Best at night.\n\n## Recommended persona\n\nName: Tess\nBackground:\nA cartographer.");
   assert.deepEqual([bot(file).fields.creator_notes, bot(file).fields.recommended_persona], ["Best at night.", persona]);
+});
+
+test("the persona has its name apart in the file, also when it was written in one text", () => {
+  const file = "odile-marsh.yaml", data = () => JSON.parse(exportBot(u, file, false).json!).data, apart = () => data().extensions.lore_builder_persona;
+  assert.equal(apart(), undefined);
+  saveBot(u, file, bot(file).hash, { recommended_persona: "Name: Tess\nA cartographer.\nAge: " });
+  assert.deepEqual(apart(), { name: "Tess", description: "A cartographer." });
+  const before = data().creator_notes;
+  saveBot(u, file, bot(file).hash, { recommended_persona_name: "Tess", recommended_persona: "A cartographer.\nAge: " });
+  assert.deepEqual([apart(), data().creator_notes], [{ name: "Tess", description: "A cartographer." }, before], "the same once it is split");
+  saveBot(u, file, bot(file).hash, { recommended_persona_name: "", recommended_persona: "Anyone who knows the sea. Name: free." });
+  assert.deepEqual(apart(), { name: "", description: "Anyone who knows the sea. Name: free." }, "nothing is guessed");
 });
 
 test("a character made from a bot joins the world, and both remember each other", () => {

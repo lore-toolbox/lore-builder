@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { languageOf, tagsWithLanguage } from "./bot-language.js";
-import { BOT_FIELDS, filledPersona, GREETINGS, NOTE, PERSONA, SETTINGS } from "./bot-fields.js";
+import { BOT_FIELDS, GREETINGS, NOTE, personaOf, personaText, filledPersona, SETTINGS } from "./bot-fields.js";
 import { imagePath, listBots } from "./bots.js";
 import { isByChance, positionOf } from "./chance.js";
 import { type Card, DEFAULTS, LoreError, type Meta, sameValue, tokens } from "./card.js";
@@ -194,10 +194,14 @@ function toBookEntry(e: Meta): Meta {
   };
 }
 
+/** Where a tool finds the persona, with its name apart. SillyTavern keeps what it does not know there. */
+export const PERSONA_EXTENSION = "lore_builder_persona";
+/** Before version 0.12 this was in the notes only. */
+export const personaSection = (text: string) => `## Recommended persona\n\n${text}`;
 /** The notes of the creator as they are exported, with the persona and the settings at the end. */
 export function creatorNotes(fields: Meta, withSettings = true): string {
-  const persona = filledPersona(String(fields[PERSONA] ?? "")), settings = withSettings ? String(fields[SETTINGS] ?? "").trim() : "";
-  return [String(fields.creator_notes ?? ""), ...(persona ? [`## Recommended persona\n\n${persona}`] : []), ...(settings ? [`## Recommended settings for SillyTavern\n\n${settings}`] : [])].filter(Boolean).join("\n\n");
+  const persona = personaText(fields), settings = withSettings ? String(fields[SETTINGS] ?? "").trim() : "";
+  return [String(fields.creator_notes ?? ""), ...(persona ? [personaSection(persona)] : []), ...(settings ? [`## Recommended settings for SillyTavern\n\n${settings}`] : [])].filter(Boolean).join("\n\n");
 }
 
 /**
@@ -231,6 +235,7 @@ export function exportBot(universe: Universe, file: string, withLorebook: boolea
   const shared = entries && shareWorld(universe, { file, fields: bot.fields }, universe.loadAll(), withOff, sealOf(entries), given);
   // SillyTavern replaces the world of the same name: without a card, it must not take the place of the whole one.
   const world = universe.config().name, bookName = ownCard === undefined ? world : `${world} for ${bot.name}`;
+  const { name: played, description } = personaOf(bot.fields), persona = { name: played, description: filledPersona(description) };
   const character = {
     ...main, // the first version of the format, read by other tools
     spec: "chara_card_v2", spec_version: "2.0",
@@ -239,7 +244,7 @@ export function exportBot(universe: Universe, file: string, withLorebook: boolea
       creator_notes: creatorNotes(bot.fields, !forJanitor), system_prompt: text("system_prompt"), post_history_instructions: text("post_history_instructions"),
       alternate_greetings: ((bot.fields[GREETINGS] as string[] | null | undefined) ?? []).map(greeting), tags: tagsWithLanguage(bot.fields), creator: text("creator"), character_version: text("character_version"),
       // 4 messages before the end, as the system: the defaults of SillyTavern.
-      extensions: { ...(text(NOTE).trim() && { depth_prompt: { prompt: text(NOTE), depth: 4, role: "system" } }), ...(shared && { [EXTENSION]: shared }) },
+      extensions: { ...(text(NOTE).trim() && { depth_prompt: { prompt: text(NOTE), depth: 4, role: "system" } }), ...((persona.name || persona.description) && { [PERSONA_EXTENSION]: persona }), ...(shared && { [EXTENSION]: shared }) },
       ...(entries?.length && { character_book: { name: bookName, extensions: {}, entries } }),
     },
   };

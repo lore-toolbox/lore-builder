@@ -1,6 +1,6 @@
 /** Brings in a character file, from this tool, SillyTavern or anywhere else: the bot, and the world or the flat lorebook inside. */
 import { stringify } from "yaml";
-import { BOT_FIELDS, GREETINGS, NOTE, PERSONA, SETTINGS } from "./bot-fields.js";
+import { BOT_FIELDS, GREETINGS, NOTE, PERSONA, PERSONA_NAME, personaText, SETTINGS } from "./bot-fields.js";
 import { LANGUAGE, languageOf, withoutLanguage } from "./bot-language.js";
 import { addBot, listBots } from "./bots.js";
 import { Card, CHILDREN, LoreError, type Meta, sameValue } from "./card.js";
@@ -13,7 +13,7 @@ import { greetingWithLevel, isNoteWithLevels, LEVELS, levelsOf } from "./levels.
 import { cleanPng, characterIn, isPng } from "./png.js";
 import { isNoImage } from "./no-image.js";
 import { checkShared, copiesOf, EXTENSION, type SharedWorld, sealOf } from "./shared-world.js";
-import { creatorNotes } from "./sillytavern.js";
+import { creatorNotes, PERSONA_EXTENSION, personaSection } from "./sillytavern.js";
 import { isInside } from "./tree.js";
 import type { Universe } from "./universe.js";
 import { LAYOUT } from "./upgrade.js";
@@ -73,7 +73,7 @@ export function readCharacter(file: Buffer, picture?: Buffer): Character {
   const fields: Meta = { name };
   for (const { key } of BOT_FIELDS) {
     const value = text(key === NOTE ? note : key === "creator_notes" ? data[key] ?? data.creatorcomment : data[key]);
-    if (key !== PERSONA && key !== SETTINGS && value.trim()) fields[key] = value;
+    if (![PERSONA, PERSONA_NAME, SETTINGS].includes(key) && value.trim()) fields[key] = value;
   }
   const greetings = list(data.alternate_greetings).filter((g) => typeof g === "string").map(text);
   if (greetings.length) fields[GREETINGS] = greetings;
@@ -84,11 +84,21 @@ export function readCharacter(file: Buffer, picture?: Buffer): Character {
     if (others.length) fields.tags = others;
   }
   // The notes have the persona and the settings at the end: they are put apart again, unless someone changed them.
-  const own = world?.shared.bot.fields;
-  if (own && [PERSONA, SETTINGS].some((k) => text(own[k]).trim()) && creatorNotes(own) === text(fields.creator_notes)) {
-    for (const k of [PERSONA, SETTINGS]) if (text(own[k]).trim()) fields[k] = text(own[k]);
+  const own = world?.shared.bot.fields, apart = extensions[PERSONA_EXTENSION];
+  if (own && [PERSONA, PERSONA_NAME, SETTINGS].some((k) => text(own[k]).trim()) && creatorNotes(own) === text(fields.creator_notes)) {
+    for (const k of [PERSONA, PERSONA_NAME, SETTINGS]) if (text(own[k]).trim()) fields[k] = text(own[k]);
     if (text(own.creator_notes).trim()) fields.creator_notes = text(own.creator_notes);
     else delete fields.creator_notes;
+  } else if (isObject(apart)) {
+    // Without its world, or with notes that changed since: the persona is taken out of the notes if it is still there as it was.
+    const { name: played, description } = apart, said = { ...(line(played) && { [PERSONA_NAME]: line(played) }), ...(text(description).trim() && { [PERSONA]: text(description) }) };
+    const notes = text(fields.creator_notes), section = personaSection(personaText(said)), at = `\n\n${notes}\n\n`.indexOf(`\n\n${section}\n\n`);
+    Object.assign(fields, said);
+    if (at >= 0) {
+      const left = [notes.slice(0, at).trim(), notes.slice(at + section.length).trim()].filter(Boolean).join("\n\n");
+      if (left) fields.creator_notes = left;
+      else delete fields.creator_notes;
+    }
   }
   // The levels are written in the note and in the first messages: what the author wrote comes back, unless someone changed them.
   const levels = own && levelsOf(own);
@@ -108,7 +118,7 @@ export function viewOf(character: Character): CharacterView {
   const { fields, world, flat, problem } = character, cards = world?.cards ?? flat, has = (k: string) => text(fields[k]);
   const isOff = (c: Card) => !c.enabled || cards.some((p) => !p.enabled && isInside(c.rel, p.rel));
   return {
-    name: String(fields.name), creator: has("creator"), description: has("description").slice(0, 600), notes: has("creator_notes").slice(0, 2000), persona: has(PERSONA).slice(0, 4000), settings: has(SETTINGS).slice(0, 4000),
+    name: String(fields.name), creator: has("creator"), description: has("description").slice(0, 600), notes: has("creator_notes").slice(0, 2000), persona: personaText(fields).slice(0, 4000), settings: has(SETTINGS).slice(0, 4000),
     fields: [...BOT_FIELDS.map((f) => f.key), GREETINGS].filter((k) => k in fields),
     ...(world && { world: world.name }), isStale: world?.isStale ?? false, ...(problem && { problem }),
     cards: cards.map((c) => ({ path: c.rel, name: c.name, tags: c.tags, isOff: isOff(c) })),

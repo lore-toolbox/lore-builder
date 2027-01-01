@@ -2,7 +2,7 @@ import type { BotExportOptions, BotSaved, CardView, Got, Home, LibraryGit, Libra
 import type { WorldTile } from "../core/my-worlds.js";
 import type { AiContext, Suggestion } from "../core/ai.js";
 import type { Meta } from "../core/card.js";
-import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA } from "../core/bot-fields.js";
+import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA, PERSONA_NAME, personaOf } from "../core/bot-fields.js";
 import type { Bot } from "../core/bots.js";
 import type { Check } from "../core/hidden-checks.js";
 import type { History, Row } from "../core/history.js";
@@ -1757,7 +1757,7 @@ function botField(file: string, { key, label, hint, rows, start }: BotField): HT
   const bot = botAt(file)!, id = `bot-${key}`;
   const text = h("textarea", { id, rows, value: botText(bot, key), oninput: () => changeBot(file, key, text.value) });
   const count = h("span", { className: "mark" });
-  const toCopy = () => (key === PERSONA ? filledPersona(text.value) : text.value);
+  const toCopy = () => text.value;
   const copy = h("button", { type: "button", ariaLabel: `Copy ${label}`, onclick: () => void attempt(async () => {
     if (await copyText(toCopy(), label)) toast(`${label} copied`);
   }) }, "Copy");
@@ -1780,6 +1780,23 @@ function botField(file: string, { key, label, hint, rows, start }: BotField): HT
 }
 /** Update the token counts and copy buttons of the open form. */
 let counters: (() => void)[] = [];
+
+/** Its name and its description. Both are written as soon as one changes: they may come from one text of an earlier version. */
+function personaField(file: string, { hint, start }: BotField): HTMLElement {
+  const read = () => { const bot = botAt(file)!; return personaOf({ [PERSONA_NAME]: botText(bot, PERSONA_NAME), [PERSONA]: botText(bot, PERSONA) }); }, known = read();
+  const name = h("input", { id: `bot-${PERSONA_NAME}`, value: known.name, maxLength: 100, placeholder: "Name", ariaLabel: "Name of the recommended persona" }), text = h("textarea", { id: `bot-${PERSONA}`, rows: 6, value: known.description, placeholder: "Description", ariaLabel: "Description of the recommended persona" });
+  const change = () => { changeBot(file, PERSONA_NAME, name.value); changeBot(file, PERSONA, text.value); };
+  name.oninput = text.oninput = change;
+  const copyOf = (label: string, what: () => string) => {
+    const button = h("button", { type: "button", onclick: () => void attempt(async () => { if (await copyText(what(), label)) toast(`${label} copied`); }) }, label === "Name" ? "Copy the name" : "Copy the description");
+    counters.push(() => { button.disabled = !what(); });
+    return button;
+  };
+  const insert = h("button", { type: "button", onclick: () => { text.value = start!.text; change(); text.focus(); text.setSelectionRange(5, 5); } }, start!.button);
+  counters.push(() => { insert.hidden = text.value.trim() !== ""; });
+  return h("fieldset", { className: "field persona" }, h("legend", {}, "Recommended persona"),
+    h("div", { className: "bot-label" }, insert, copyOf("Name", () => name.value.trim()), copyOf("Description", () => filledPersona(text.value))), name, text, h("p", { className: "hint" }, hint));
+}
 
 function greetingFields(file: string): HTMLElement {
   const list = h("div", { className: "field" });
@@ -1863,7 +1880,7 @@ function renderBotEditor() {
   const name = h("input", { value: botText(bot, "name"), oninput: () => changeBot(file, "name", name.value) });
   const total = h("p", { className: "hint" });
   let tags = botTagsField(file);
-  const fields = (group: BotField["group"]) => BOT_FIELDS.filter((f) => f.group === group).map((f) => botField(file, f));
+  const fields = (group: BotField["group"]) => BOT_FIELDS.filter((f) => f.group === group).filter((f) => f.key !== PERSONA_NAME).map((f) => (f.key === PERSONA ? personaField : botField)(file, f));
   $("editor").replaceChildren(h("div", { className: "form" },
     banner,
     h("div", { className: "card-tools" },
@@ -5165,13 +5182,17 @@ async function tryIt(bot: Bot) {
   persona.oninput = () => { trial.persona = persona.value; };
   depth.oninput = () => { if (depth.checkValidity() && depth.value) trial.depth = depth.valueAsNumber; };
   chain.onchange = () => { trial.chain = chain.checked; };
-  const suggested = filledPersona(String(bot.fields[PERSONA] ?? ""));
+  const { name: playedAs, description } = personaOf(bot.fields), suggested = filledPersona(description);
   const greeting = h("select", {}, ...greetings.map((g, i) => h("option", { value: String(i) }, `${i + 1}. ${filled(g).replace(/\s+/g, " ").slice(0, 60)}`)));
   greeting.value = String(trial.greeting);
   greeting.onchange = () => { trial.greeting = Number(greeting.value); restart.click(); };
   const settings = h("details", {}, h("summary", {}, "Who you play, and how the cards come up"),
     field("Your name", you), field("What the bot knows about you", persona),
-    suggested && h("div", {}, h("button", { type: "button", onclick: () => { persona.value = trial.persona = suggested; } }, "Use the recommended persona")),
+    (playedAs || suggested) && h("div", {}, h("button", { type: "button", onclick: () => {
+      if (playedAs) you.value = trial.you = playedAs;
+      persona.value = trial.persona = suggested;
+      render();
+    } }, "Use the recommended persona")),
     greetings.length > 1 && field("First message. Another one starts the chat again", greeting),
     field("How many of the last messages are searched for keys. SillyTavern starts with 2", depth),
     h("label", { className: "checkbox" }, chain, "The text of a card can trigger other cards"));
