@@ -1,6 +1,6 @@
 {
   "name": "lore-builder",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "license": "Beerware",
   "description": "Write a lorebook for JanitorAI and SillyTavern card by card, as Markdown files, with a local web editor",
