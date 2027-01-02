@@ -4,6 +4,7 @@ title: Levels of a story
 
 # Levels of a story
 
+{% raw %}
 A bot goes from stranger to friend, and tells its secret only then:
 
 1. In the form of the bot, open **Levels of the story**, and add them in order, such as Strangers, Regular, Friends. For each one, say what leads to it. If you wish, also say what makes it drop.
@@ -35,3 +36,4 @@ Levels work on both. Some things are only possible in SillyTavern, because a scr
 | **Messages before the next level** | Yes | No |
 | It remembers a drop | For 20 messages | For 3 messages |
 | It finds the level when the bot forgets its line | For 20 messages | For 3 messages |
+{% endraw %}
