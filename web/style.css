@@ -145,12 +145,12 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 /* The top of a card, as the one of a bot, but with its image on the side: its text then starts on the first screen. */
 .card-head { display: flex; gap: 18px; align-items: flex-start; padding-top: 6px; }
 .card-head .avatar { width: 150px; height: 225px; }
-.card-head .facts .always { text-align: left; }
-.card-head .bot-tags .hint { text-align: left; }
+.always .hint { margin: 0; padding: 0; }
 .card-head .facts { flex: 1; min-width: 0; flex-flow: column; align-items: stretch; gap: 12px; }
 .card-head .name > * { padding-left: 0; text-align: left; justify-content: flex-start; }
 .type-and-place { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .facts .type-and-place select { width: auto; min-width: 0; max-width: min(260px, 100%); margin: 0; color: var(--text); }
+.facts .type-and-place select:has(+ .help) { max-width: min(260px, 100% - 30px); }
 .facts > div:empty { display: none; }
 .card-image { flex: none; }
 .card-image button { display: block; width: 150px; padding: 0; overflow: hidden; border-radius: 12px; }
@@ -191,7 +191,6 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .facts .text-help { width: 100%; margin: 0; }
 .facts .text-help p { margin: 0 0 6px; }
 .facts .text-help p:last-child { margin: 0; }
-.facts .always { width: 100%; padding: 0; text-align: center; }
 #editor { scroll-padding-top: 70px; }
 .avatar > button:has(.nobody) { border: 1px dashed var(--muted); background: #3b424b; }
 .avatar > button:has(.nobody):hover { border-color: var(--accent); }
@@ -590,19 +589,15 @@ dialog.with-map { width: min(1300px, 96vw); max-height: 94vh; }
 .levels { display: grid; gap: 8px; }
 .levels .row { align-items: end; }
 #sim-level select { width: 100%; margin: 4px 0; }
-/* Its tags are in the line of the language, and the ones to add under it. */
-.bot-tags, .bot-tags > .types:first-child { display: contents; }
-.bot-tags > :not(.types:first-child) { order: 1; width: 100%; }
-.facts > :is(.text-help, .always) { order: 2; }
 .tag-icon { margin-right: 5px; font-size: .9em; }
 .types .apart, .chips .apart { margin-left: 14px; }
-.bot-tags .types { gap: 6px; align-items: center; }
+.bot-tags .types { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .bot-tags .types[hidden] { display: none; }
 .bot-tags .types button { padding: 3px 10px; font-size: 13px; }
 .bot-tags .tag { padding: 2px 0 2px 9px; }
 .bot-tags .tag button { padding: 2px 9px; }
 #tag-list { margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
-.bot-tags .hint { padding: 0; text-align: center; }
+.bot-tags .hint { margin: 6px 0 0; padding: 0; }
 .bot-tags .link { color: var(--accent); font-size: inherit; }
 .report > .proposal + .proposal { margin-top: 12px; }
 #apart { margin-left: 8px; padding: 2px 8px; align-self: center; border-radius: 10px; font-size: 12px; background: light-dark(#fdf0c8, #4a3c12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

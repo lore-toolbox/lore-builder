@@ -2062,7 +2062,6 @@ function nameField(now: () => string, keep: (name: string) => void, otherwise = 
 }
 
 /** What the top of the form of a bot is about, for who asks. */
-let botHelpOpen = false;
 
 function renderBotEditor() {
   const bot = botAt(openBot);
@@ -2078,18 +2077,10 @@ function renderBotEditor() {
   }
   const { file } = bot, own = ownCardOf(bot);
   actions = h("div", { className: "actions" });
-  const total = h("p", { className: "hint always" });
-  const explained = h("div", { className: "text-help", id: "bot-help", hidden: !botHelpOpen },
-    h("p", {}, h("strong", {}, "Image"), ": it becomes the avatar in SillyTavern. Click it, or drop a PNG, JPEG or WebP on the form."),
-    h("p", {}, h("strong", {}, "Language"), ": the one of its first message, which the chat then follows. To have replies in this language, say so in the bot."),
-    h("p", {}, h("strong", {}, "Tags"), ": like the language, they are there to find the bot in a library. The model gets neither."),
-    h("p", {}, h("strong", {}, "Tokens"), ": the name, description, personality, scenario and note go with every message. The first message and the examples are part of the chat, and leave it when it gets long."));
-  const about = h("button", { type: "button", className: "help", title: "What these are", ariaLabel: "What these are", ariaExpanded: String(botHelpOpen), onclick: () => {
-    botHelpOpen = !botHelpOpen;
-    explained.hidden = !botHelpOpen;
-    about.ariaExpanded = String(botHelpOpen);
-  } }, "?");
-  about.setAttribute("aria-controls", explained.id);
+  const total = h("p", { className: "hint" });
+  const [aboutLanguage, languageHelp] = helpButton("help-language", "Language", "The one of its first message, which the chat then follows. To have replies in this language, say so in the bot.");
+  const [aboutTags, tagsHelp] = helpButton("help-bot-tags", "Tags", "Like the language, they are there to find the bot in a library. The model gets neither.");
+  const [aboutTokens, tokensHelp] = helpButton("help-tokens", "Tokens", "The name, description, personality, scenario and note go with every message. The first message and the examples are part of the chat, and leave it when it gets long.");
   let tags = botTagsField(file);
   const fields = (group: BotField["group"]) => BOT_FIELDS.filter((f) => f.group === group).filter((f) => f.key !== PERSONA_NAME).map((f) => (f.key === PERSONA ? personaField : botField)(file, f));
   $("editor").replaceChildren(h("div", { className: "form" },
@@ -2102,7 +2093,9 @@ function renderBotEditor() {
     banner,
     h("div", { className: "card-head" }, imageField(file),
       h("div", { className: "facts" }, botNameField(file),
-        h("div", { className: "type-and-place" }, botLanguageField(file, () => { const now = botTagsField(file); tags.replaceWith(now); tags = now; }), tags, about), explained, total)),
+        h("div", { className: "type-and-place" }, botLanguageField(file, () => { const now = botTagsField(file); tags.replaceWith(now); tags = now; }), aboutLanguage), languageHelp,
+        h("div", { className: "field main-field" }, h("div", { className: "option-label" }, h("span", {}, "Tags"), aboutTags), tagsHelp, tags),
+        h("div", { className: "explained always" }, total, aboutTokens, tokensHelp))),
     ...fields("main"), greetingFields(file), levelsField(file),
     h("details", { open: BOT_FIELDS.some((f) => f.group === "more" && botText(bot, f.key)) }, h("summary", {}, "More fields"), h("div", { className: "form" }, ...fields("more"))),
     h("div", { className: "path" }, `bots/${file}`)));
