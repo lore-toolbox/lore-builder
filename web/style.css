@@ -156,6 +156,11 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .card-image button { display: block; width: 150px; padding: 0; overflow: hidden; border-radius: 12px; }
 .card-image img { display: block; width: 100%; max-height: 225px; object-fit: cover; object-position: top; }
 /* Without an image: the size of a portrait, so that nothing moves once there is one. */
+/* As high as a portrait, and then as wide as it is, up to where the fields next to it get too narrow. Without room for both, it goes above them. */
+.card-head:has(.landscape) { flex-wrap: wrap; }
+.card-head:has(.landscape) .facts { flex-basis: 320px; }
+.card-image.landscape { max-width: 100%; }
+.card-image.landscape button { width: min(340px, 225px * var(--ratio)); max-width: 100%; }
 .empty-image button { aspect-ratio: 2 / 3; border: 1px dashed var(--muted); background: #3b424b; }
 .empty-image button:hover { border-color: var(--accent); }
 /* The one of the world: a map, most of the time. It shows whole, and the same picture, blurred, fills the sides. */
@@ -364,7 +369,7 @@ dialog p { margin: 0; }
   body { height: auto; }
   main, #settings { display: block; }
   .card-tools { top: 0; }
-  .card-image:not(.wide-image) button { width: 100px; }
+  .card-image:not(.wide-image, .landscape) button { width: 100px; }
   .wide-image button { height: 200px; }
   .card-head .avatar { width: 100px; height: 150px; }
   nav, #editor, aside { border: 0; border-bottom: 1px solid var(--line); overflow: visible; }

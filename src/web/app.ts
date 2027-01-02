@@ -1230,6 +1230,8 @@ async function showImagePrompt(subject: Subject, home: string) {
 
 /** Shows the image of the open card again, once it changed. */
 let showCardImage = () => {};
+/** Width by height, by address: the form then has its shape at once the next time. */
+const imageRatios = new Map<string, number>();
 /** The image of a card, which can be dropped anywhere on its form. */
 function cardImageField(path: string): HTMLElement {
   const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/*", hidden: true }), isWorld = path === WORLD_CARD, box = h("div", { className: `card-image${isWorld ? " wide-image" : ""}` });
@@ -1253,8 +1255,18 @@ function cardImageField(path: string): HTMLElement {
   showCardImage = () => {
     const card = cardAt(path);
     if (!card) return;
-    const src = address(card), image = () => h("img", { src, alt: "" });
+    const src = address(card), image = () => h("img", { src, alt: "", onload: (e) => {
+      const { naturalWidth, naturalHeight } = e.target as HTMLImageElement;
+      imageRatios.set(src!, naturalWidth / (naturalHeight || 1));
+      fit();
+    } });
     box.classList.toggle("empty-image", src === undefined);
+    const fit = () => {
+      const ratio = src === undefined || isWorld ? 0 : imageRatios.get(src) ?? 0;
+      box.classList.toggle("landscape", ratio >= 1);
+      box.style.setProperty("--ratio", String(ratio));
+    };
+    fit();
     box.replaceChildren(src !== undefined
       ? h("button", { type: "button", title: "See it whole, change it or remove it", ariaLabel: `Image of ${nameOf(card)}`, onclick: () => void attempt(open) }, isWorld && image(), image())
       : h("button", { type: "button", title: "Click to add an image to this card, or drop one on it. Only for you and for the page of the world: no export has it.", ariaLabel: "Add an image to this card", onclick: () => void attempt(open) },
