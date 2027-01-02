@@ -80,6 +80,8 @@ export interface State {
   invalid: { path: string; message: string }[];
   /** The folders of the sections. */
   sections: string[];
+  /** The picture of the page of the world: its World card shows it when it has none of its own. */
+  pagePicture?: string;
   trash: Trashed[];
   /** The other worlds in the trash can, latest first. */
   deleted: TrashedWorld[];

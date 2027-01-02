@@ -153,6 +153,17 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 /* Without an image: the size of a portrait, so that nothing moves once there is one. */
 .empty-image button { aspect-ratio: 2 / 3; border: 1px dashed var(--muted); background: #3b424b; }
 .empty-image button:hover { border-color: var(--accent); }
+/* The one of the world: a map, most of the time. It shows whole, and the same picture, blurred, fills the sides. */
+.wide-image, .wide-image button { width: 100%; }
+.wide-image button { position: relative; height: 300px; }
+.wide-image img { position: absolute; inset: 0; height: 100%; max-height: none; object-fit: contain; object-position: center; }
+.wide-image img:first-child { object-fit: cover; filter: blur(14px); transform: scale(1.15); opacity: .7; }
+.wide-image.empty-image button { height: 150px; aspect-ratio: auto; }
+.counts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; width: 100%; }
+.counts button { padding: 3px 8px; border: 0; background: none; color: var(--muted); font-size: 13px; }
+.counts button:hover { background: var(--soft); color: var(--text); }
+.pointed { animation: pointed 2s; }
+@keyframes pointed { 0%, 60% { background: var(--soft); border-color: var(--accent); } }
 .of-type { font-size: 56px; opacity: .55; filter: grayscale(.6); }
 .whole-image { display: block; max-width: 100%; max-height: 68vh; margin: 0 auto; border-radius: 6px; }
 /* The top of a bot, as the one of a character sheet: a large image, the name under it, then the rest in one line. */
@@ -249,7 +260,7 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .explained { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .explained .text-help { width: 100%; }
 .row > :has(> .text-help:not([hidden])) { flex-basis: 100%; }
-.text-label label, .facts .option-label > span, .facts > .field > span { color: var(--text); font-size: 14px; font-weight: 600; }
+.text-label label, .main-field .option-label > span, .facts > .field > span { color: var(--text); font-size: 14px; font-weight: 600; }
 button.help { width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: 12px; font-weight: 600; line-height: 1; }
 button.help[aria-expanded="true"] { background: var(--soft); border-color: var(--accent); }
 .text-help { padding: 10px 12px; margin-bottom: 4px; background: var(--soft); border-radius: 6px; font-size: 13px; }
@@ -338,7 +349,8 @@ dialog p { margin: 0; }
   body { height: auto; }
   main, #settings { display: block; }
   .card-tools { top: 0; }
-  .card-image button { width: 100px; }
+  .card-image:not(.wide-image) button { width: 100px; }
+  .wide-image button { height: 200px; }
   nav, #editor, aside { border: 0; border-bottom: 1px solid var(--line); overflow: visible; }
   #tree { max-height: 40vh; overflow-y: auto; }
 }

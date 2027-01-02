@@ -13,7 +13,7 @@ import { botFiles, createBot, imagePath, listBots, ownCardOf, removeBot, restore
 import { cardImagePath, cardImages, cardImagesOf, imageVersion, lostCardImages, setCardImage } from "./core/card-images.js";
 import { type Card, LoreError, parseCard, sameValue, tokens } from "./core/card.js";
 import { DELETED_FOLDER, deleteWorld, eraseWorld, listDeleted, renewDemo, restoreWorld } from "./core/deleted.js";
-import { listWorlds, worldFolders } from "./core/my-worlds.js";
+import { listWorlds, pagePictureOf, worldFolders } from "./core/my-worlds.js";
 import { addMissingLists, addSection, applyEdit, ConflictError, createCard, createMissingCard, createWorldCard, moveCard, removeCard, removeSection, saveCard, sections } from "./core/edit.js";
 import { type Config, DEFAULTS, deviceFilter, parseConfig, saveConfig } from "./core/config.js";
 import { build, ordered, render, sentenceFor } from "./core/export.js";
@@ -112,8 +112,8 @@ function state(universe: Universe): Omit<State, "ai" | "git" | "debug" | "experi
     }
   }
   const { bots, invalid: invalidBots } = listBots(universe);
-  const { name, maxTokens, ownMaxTokens, genericKeys, language } = universe.config();
-  return { name, root: universe.root, maxTokens, ...(ownMaxTokens !== undefined && { ownMaxTokens }), defaultMaxTokens: Universe.defaultMaxTokens, genericKeys: [...genericKeys], ...(language && { language }), cards, invalid, sections: sections(universe), trash: listTrash(universe), bots, invalidBots };
+  const { name, maxTokens, ownMaxTokens, genericKeys, language } = universe.config(), pagePicture = pagePictureOf(universe);
+  return { name, ...(pagePicture !== undefined && { pagePicture }), root: universe.root, maxTokens, ...(ownMaxTokens !== undefined && { ownMaxTokens }), defaultMaxTokens: Universe.defaultMaxTokens, genericKeys: [...genericKeys], ...(language && { language }), cards, invalid, sections: sections(universe), trash: listTrash(universe), bots, invalidBots };
 }
 
 /** Checks and simulation, as if the open card's draft were saved. */
@@ -144,7 +144,7 @@ function preview(universe: Universe, learnt: LearnStore, { text, path, edit, lev
 /** Changes whenever a file the page depends on is added, removed or modified. */
 function signature(universe: Universe): string {
   const files = [...universe.paths().flatMap((p) => [universe.file(p), universe.notesOf(p)]), universe.notes, universe.settings, universe.ids, universe.out, universe.trash, universe.world,
-    ...botFiles(universe).flatMap((f) => [join(universe.bots, f), imagePath(universe, f)]), universe.bots];
+    ...botFiles(universe).flatMap((f) => [join(universe.bots, f), imagePath(universe, f)]), universe.bots, join(universe.root, "page"), join(universe.root, "page", "page.yaml")];
   const images = [...cardImages(universe).values()].map((f) => join(cardImagesOf(universe), f));
   return [...files, ...images].map((f) => {
     const s = statSync(f, { throwIfNoEntry: false });

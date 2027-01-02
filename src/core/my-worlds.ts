@@ -26,13 +26,18 @@ export function worldFolders(recent: RecentWorlds, folder = defaultFolder()): st
 function pictureOf(universe: Universe): WorldTile["picture"] {
   const own = cardImages(universe).get(WORLD_CARD);
   if (own !== undefined) return { of: "card", file: WORLD_CARD, version: imageVersion(universe, own) };
-  let chosen: unknown;
-  try { chosen = readPage(universe).choices.picture; } catch { /* the page has a problem of its own */ }
-  const files = pageFiles(universe).map((f) => f.slice("page/".length)).filter((f) => /^[^.].*\.(jpe?g|png)$/i.test(f));
-  const file = files.find((f) => f === chosen) ?? files.sort()[0];
+  const file = pagePictureOf(universe);
   if (file !== undefined) return { of: "page", file, version: file };
   const bot = listBots(universe).bots.find((b) => b.image !== undefined);
   return bot && { of: "bot", file: bot.file, version: bot.image! };
+}
+
+/** The picture that the author chose for the page of the world, or else the first one there. */
+export function pagePictureOf(universe: Universe): string | undefined {
+  let chosen: unknown;
+  try { chosen = readPage(universe).choices.picture; } catch { /* the page has a problem of its own */ }
+  const files = pageFiles(universe).map((f) => f.slice("page/".length)).filter((f) => /^[^.].*\.(jpe?g|png)$/i.test(f));
+  return files.find((f) => f === chosen) ?? files.sort()[0];
 }
 
 /** Last edited first. */

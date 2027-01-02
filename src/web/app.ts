@@ -466,7 +466,7 @@ async function refresh(rebuild = true) {
     return schedulePreview();
   }
   const openChanged = !after || before?.hash !== after?.hash || before?.path !== after?.path || formPath !== openPath;
-  if (after && after.image !== before?.image) showCardImage();
+  if (after && (after.image !== before?.image || after.path === WORLD_CARD)) showCardImage();
   if (openChanged && rebuild && !(openPath && drafts.has(openPath) && formPath === openPath)) renderEditor();
   else renderActions();
   schedulePreview();
@@ -570,6 +570,8 @@ function childrenByPlace(): Map<string, string[]> {
   return places;
 }
 
+/** A picture of the page of the world. */
+const pictureUrl = (file: string) => `api/page/picture?${new URLSearchParams({ world: state.root, file })}`;
 const cardImageUrl = (card: CardView) => `api/card/image?${new URLSearchParams({ world: state.root, path: card.path, version: card.image ?? "" })}`;
 /** The small pictures of the tree, by address. A photo can be large: each one is only read once it shows, one at a time, and what is kept is small. */
 const smallImages = new Map<string, HTMLCanvasElement>(), SMALL = 48;
@@ -1112,7 +1114,9 @@ async function setCardImage(path: string, image: File | null | { bot: string }) 
 let showCardImage = () => {};
 /** The image of a card, which can be dropped anywhere on its form. */
 function cardImageField(path: string): HTMLElement {
-  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/*", hidden: true }), box = h("div", { className: "card-image" });
+  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/*", hidden: true }), isWorld = path === WORLD_CARD, box = h("div", { className: `card-image${isWorld ? " wide-image" : ""}` });
+  /** Its own, or for the world, the one of its page. */
+  const address = (card: CardView) => card.image !== undefined ? cardImageUrl(card) : isWorld && state.pagePicture !== undefined ? pictureUrl(state.pagePicture) : undefined;
   input.onchange = () => void attempt(async () => {
     const chosen = input.files?.[0];
     input.value = ""; // so that the same file can be chosen again
@@ -1129,7 +1133,8 @@ function cardImageField(path: string): HTMLElement {
   const look = async () => {
     const card = cardAt(path)!, dialog = $("dialog");
     dialog.classList.add("wide");
-    const answer = choose(`Image of ${nameOf(card)}`, [{ label: "Close", value: "" }, { label: "Another image…", value: "file" }, { label: "Remove", value: "remove", className: "remove" }], h("img", { className: "whole-image", src: cardImageUrl(card), alt: `Image of ${nameOf(card)}` }));
+    const answer = choose(`Image of ${nameOf(card)}`, [{ label: "Close", value: "" }, { label: "Another image…", value: "file" }, ...(card.image !== undefined ? [{ label: "Remove", value: "remove", className: "remove" }] : [])],
+      h("img", { className: "whole-image", src: address(card), alt: `Image of ${nameOf(card)}` }), card.image === undefined && h("p", { className: "hint" }, "It is the one of the page of the world. Another image here does not change the page."));
     const chosen = await answer;
     dialog.classList.remove("wide");
     if (chosen === "file") input.click();
@@ -1138,9 +1143,10 @@ function cardImageField(path: string): HTMLElement {
   showCardImage = () => {
     const card = cardAt(path);
     if (!card) return;
-    box.classList.toggle("empty-image", card.image === undefined);
-    box.replaceChildren(card.image !== undefined
-      ? h("button", { type: "button", title: "See it whole, change it or remove it", onclick: () => void attempt(look) }, h("img", { src: cardImageUrl(card), alt: `Image of ${nameOf(card)}` }))
+    const src = address(card), image = () => h("img", { src, alt: "" });
+    box.classList.toggle("empty-image", src === undefined);
+    box.replaceChildren(src !== undefined
+      ? h("button", { type: "button", title: "See it whole, change it or remove it", ariaLabel: `Image of ${nameOf(card)}`, onclick: () => void attempt(look) }, isWorld && image(), image())
       : h("button", { type: "button", title: "Click to choose an image for this card, or drop one on it. Only for you and for the page of the world: no export has it.", ariaLabel: "Choose an image for this card", onclick: () => void attempt(add) },
         isOfType(tagsOf(card), "character") ? nobody() : h("span", { className: "of-type", ariaHidden: "true" }, path === WORLD_CARD ? "🗺️" : iconOf(card))), input);
   };
@@ -1175,7 +1181,8 @@ function renderEditor() {
   count = h("span", { className: "count" });
   rendered = h("pre");
   mentions = h("div", { className: "mentions" });
-  const usual = h("div", {}), inList = isListed(card) && !isChanceEvent(card);
+  const usual = h("div", {}), inList = isListed(card) && !isChanceEvent(card), keys = explained("keys", tagInput(card, "keys", "Keys"));
+  keys.classList.add("main-field");
   $("editor").replaceChildren(h("div", { className: "form" },
     h("div", { className: "card-tools" }, actions,
       h("button", { id: "write-ai", className: state.ai.ready ? "" : "dimmed", onclick: () => void attempt(() => writeWithAi(current(card))) }, "Write with AI…"),
@@ -1186,13 +1193,16 @@ function renderEditor() {
     isDraft(card.path) && h("p", { className: "hint" }, "Draft: exported as disabled, so it never triggers. Turn it on or change its place to publish it."),
     by && h("p", { className: "hint" }, `Off because ${nameOf(by)}, which contains it, is off. ${isEnabled(card)
       ? "It comes back on with it." : "It is also disabled itself, so it stays off when that one comes back on."}`),
-    h("div", { className: "card-head" }, cardImageField(card.path), h("div", { className: "facts" },
-      cardNameField(card),
-      !world && h("div", { className: "type-and-place" }, labelled("Type", typeInput(card)), "in", labelled("Place in the tree", placeInput(card))),
-      explained("keys", tagInput(card, "keys", "Keys")),
-      accentsField(card),
-      inList && field(parent ? `Short description in the list of ${nameAt(parent)}` : "Short description in the world's list",
-        textInput(card, "summary", "Without it, only the name is listed")))),
+    ...(world ? [
+      h("div", { className: "sheet" }, cardImageField(card.path), h("div", { className: "facts" }, cardNameField(card), worldCounts())), keys, accentsField(card),
+    ] : [
+      h("div", { className: "card-head" }, cardImageField(card.path), h("div", { className: "facts" },
+        cardNameField(card),
+        h("div", { className: "type-and-place" }, labelled("Type", typeInput(card)), "in", labelled("Place in the tree", placeInput(card))),
+        keys, accentsField(card),
+        inList && field(parent ? `Short description in the list of ${nameAt(parent)}` : "Short description in the world's list",
+          textInput(card, "summary", "Without it, only the name is listed")))),
+    ]),
     chanceField(card, usual),
     textField(card, !world && !allInside(card.path).length && parent ? `Without a text, it is only a line in the list of ${nameAt(parent)}` : ""),
     linksField(card),
@@ -1217,6 +1227,29 @@ function renderEditor() {
   renderMentions();
 }
 
+/** What the world holds, by type. Each one leads to its part of the tree. */
+function worldCounts(): HTMLElement {
+  const byType = new Map<string, { icon: string; label: string; rank: number; tag: string; paths: string[] }>();
+  for (const card of state.cards) {
+    if (card.path === WORLD_CARD || isDraft(card.path)) continue;
+    const tags = tagsOf(card), type = typeOf(tags), known = byType.get(type.label) ?? { ...type, tag: tags[mainTag(tags)] ?? "", paths: [] };
+    byType.set(type.label, { ...known, paths: [...known.paths, card.path] });
+  }
+  return h("div", { className: "counts" },
+    ...[...byType.values()].sort((a, b) => a.rank - b.rank).map(({ icon, label, tag, paths }) =>
+      h("button", { type: "button", title: "Show in the tree", onclick: () => showInTree(label, paths) }, `${icon} ${paths.length} ${(paths.length === 1 && tag ? typeName(tag) : label).toLowerCase()}`)),
+    state.bots.length > 0 && h("button", { type: "button", title: "Show the bots", onclick: () => showTab("bots") }, `💬 ${countOf(state.bots.length, "bot")}`));
+}
+/** The section of this type. Without one, as for an item that someone carries, the first card. */
+function showInTree(label: string, paths: string[]) {
+  const dir = sectionsShown().find((d) => paths.some((p) => topOf(p) === d) && sectionType(d).label === label), path = paths[0]!;
+  $<HTMLInputElement>("filter").value = "";
+  if (dir) closed.set(dir, false); else reveal(path);
+  renderTree();
+  const line = [...document.querySelectorAll<HTMLElement>("#tree [data-to]")].find((e) => e.dataset.to === (dir ?? path));
+  line?.scrollIntoView({ block: dir ? "start" : "center" });
+  line?.classList.add("pointed");
+}
 const labelled = <T extends HTMLElement>(label: string, control: T) => { control.ariaLabel = label; control.title = label; return control; };
 
 /** The groups of settings that stay open from one card to the next. */
@@ -4531,7 +4564,6 @@ async function worldPage() {
     view.replaceChildren(...body.childNodes);
   };
   const changed = () => { isChanged = true; clearTimeout(timer); timer = window.setTimeout(() => void saveNow(), 500); show(); };
-  const pictureUrl = (file: string) => `api/page/picture?${new URLSearchParams({ world: state.root, file })}`;
   /** Draws the form again, and gives the focus back to the button that was used. */
   const redraw = (focus = "") => { changed(); render(); if (focus) form.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus(); };
   const button = (label: string, key: string, onclick: () => unknown, props: Partial<HTMLButtonElement> = {}) => {
