@@ -11,7 +11,7 @@ import { listBots } from "./bots.js";
 import { type Card, LOGIC } from "./card.js";
 import { isByChance, needsScript, ONCE, repliesOf } from "./chance.js";
 import { isOn, ordered, render } from "./export.js";
-import { indexOfLevel, type Levels, levelsOf, noteWithLevels, reminderOf, startOf } from "./levels.js";
+import { countedReminder, countsOf, indexOfLevel, type Levels, levelsOf, noteWithLevels, reminderOf, startOf, stepsOf } from "./levels.js";
 import { janitorScriptFile } from "./names.js";
 import { languageOfAll } from "./sillytavern.js";
 import { DAYS, drawsOf, PARTS, TIME_WORDS, timeRule } from "./story-time.js";
@@ -74,7 +74,9 @@ function entryOf(card: Card, from: number, text: string) {
 const literal = (v: unknown) => JSON.stringify(v).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
 
 function codeOf(entries: unknown[], levels: Levels | undefined, language?: string, time?: object): string {
-  const story = levels && { label: levels.label, names: levels.list.map((l) => l.name), behaviors: levels.list.map((l) => l.behavior ?? ""), rule: noteWithLevels("", levels, language), start: startOf(levels), reminders: levels.list.map((_, i) => reminderOf(levels, i, language)), dropped: levels.list.map((_, i) => (i < levels.list.length - 1 ? reminderOf(levels, i, language, "dropped") : "")), lost: reminderOf(levels, undefined, language) };
+  // With points, one reminder for each level, where the script puts the lines of the count.
+  const counted = levels?.points && { points: levels.points, reminders: levels.list.map((_, i) => countedReminder(levels, i, { now: "{{line 0}}", up: "{{line 1}}", big: "{{line 2}}", down: "{{line 3}}" }, language)), lines: levels.list.map((_, i) => countsOf(levels, i).map((n) => { const { now, up, big, down } = stepsOf(levels, i, n); return [now, up, big, down]; })) };
+  const story = levels && { label: levels.label, names: levels.list.map((l) => l.name), behaviors: levels.list.map((l) => l.behavior ?? ""), rule: noteWithLevels("", levels, language), start: startOf(levels), reminders: levels.list.map((_, i) => reminderOf(levels, i, language)), dropped: levels.list.map((_, i) => (i < levels.list.length - 1 ? reminderOf(levels, i, language, "dropped") : "")), lost: reminderOf(levels, undefined, language), ...counted };
   return `// Made by Lore Builder. Do not change it here: change your cards, and export again.
 // On JanitorAI, this is a script of the type Advanced. It goes with the lorebook.
 (function () {
@@ -119,14 +121,25 @@ const ENGINE = String.raw`
     return [n > 0, n < all, n === 0, n === all][card.logic];
   }
 
+  // The points just after the line, such as <!-- 3/10 -->. Without any, 0.
+  function pointsAfter(rest) {
+    var said = LEVELS.points ? /^\s*<!--\s*(\d+)\s*\/\s*(\d+)\s*-->/.exec(rest) : null;
+    return said && Number(said[2]) === LEVELS.points && Number(said[1]) <= LEVELS.points ? Number(said[1]) : 0;
+  }
+  function counted() {
+    var lines = LEVELS.lines[level], now = lines[Math.min(points, lines.length - 1)], text = LEVELS.reminders[level];
+    for (var l = 0; l < now.length; l++) text = text.split("{{line " + l + "}}").join(now[l]);
+    return text;
+  }
+
   // The level in the newest line such as [Bond: Friends]. A higher one before it: the story just went down. The first message may have no line yet.
-  var level = -1, highest = -1;
+  var level = -1, highest = -1, points = 0;
   if (LEVELS) {
     for (var m = messages.length - 1; m >= 0; m--) {
       var line = /\[\s*([^:\]]+?)\s*:\s*([^\]]+?)\s*\]/g, one;
       while ((one = line.exec(messages[m]))) {
         if (one[1].toLowerCase() !== LEVELS.label.toLowerCase()) continue;
-        for (var n = 0; n < LEVELS.names.length; n++) if (LEVELS.names[n].toLowerCase() === one[2].toLowerCase()) { if (level < 0) level = n; highest = Math.max(highest, n); }
+        for (var n = 0; n < LEVELS.names.length; n++) if (LEVELS.names[n].toLowerCase() === one[2].toLowerCase()) { if (level < 0) { level = n; points = pointsAfter(messages[m].slice(line.lastIndex)); } highest = Math.max(highest, n); }
       }
     }
     if (level < 0 && count <= 2) level = highest = LEVELS.start;
@@ -199,10 +212,10 @@ const ENGINE = String.raw`
   // Last, and said to be now: a text in the scenario is far from the end of the chat.
   if (now.length) known.push("This happens right now, and changes the scene:\n" + now.join("\n\n"));
   // The nearest to the end that a script can put it.
-  if (LEVELS) known.push(named(level < 0 ? LEVELS.lost : highest > level ? LEVELS.dropped[level] : LEVELS.reminders[level]));
+  if (LEVELS) known.push(named(level < 0 ? LEVELS.lost : LEVELS.points ? counted() : highest > level ? LEVELS.dropped[level] : LEVELS.reminders[level]));
   if (TIME) known.push(TIME.rule);
   if (known.length) context.character.scenario = [String(character.scenario || "")].concat(known).join("\n\n");
-  console.log("Lore Builder: reply " + reply + (LEVELS ? ", level " + (level < 0 ? "not found" : LEVELS.names[level]) : "") + (TIME ? ", time " + (day ? "day " + day + ", " + TIME.days[weekday][0] + ", " + TIME.parts[part][0] : "not found") : "") + ", cards: " + (names.join(", ") || "none"));
+  console.log("Lore Builder: reply " + reply + (LEVELS ? ", level " + (level < 0 ? "not found" : LEVELS.names[level] + (LEVELS.points ? " " + points + "/" + LEVELS.points : "")) : "") + (TIME ? ", time " + (day ? "day " + day + ", " + TIME.days[weekday][0] + ", " + TIME.parts[part][0] : "not found") : "") + ", cards: " + (names.join(", ") || "none"));
 `;
 
 /** The files of `lore build`: one for each bot with levels, and one for the others. */

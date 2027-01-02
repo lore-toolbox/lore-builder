@@ -221,6 +221,21 @@ As soon as one card uses this, the bot starts each reply with a line such as `[D
 
 In the file of a card, these are `when`, with `parts` and `days`, and `daily`, a list of `text` and `weight`.
 
+**Points for the levels**. With the [levels of a story](levels.md), one moment takes the bot to the next level. With points, small things add up too:
+
+1. In the form of the bot, open **Levels of the story**, and fill in **Points before the next level**, such as 10.
+2. Export, and import it again. For JanitorAI, [paste the script too](janitorai.md#paste-the-script-too).
+
+- **One point more** when {{user}} does something that {{char}} truly appreciates, **one less** when {{user}} hurts or annoys {{char}}. Most replies change nothing. **What leads to the next level** is worth three.
+- **At the top of the count**, the bot goes to the next level, and starts again at 0. Below 0, it goes back to the level before.
+- **After something serious**, the level still drops at once, by one or more. The bot is then in the middle of the count of its new level.
+- **The points are hidden** at the end of each reply, in a comment: `[Bond: Friends] <!-- 3/10 -->`. SillyTavern does not show it, with its usual settings. To see or change the points, edit the reply. On JanitorAI, nobody has checked yet that the comment is hidden.
+- **If the bot forgets the points**, or if you write the line without them, they start again at 0. The level stays.
+- **They replace Messages before the next level**: the points already slow the story down.
+- **In Try it**, you see the points under each reply.
+
+In the file of the bot, this is `points`, next to the `label` of the levels.
+
 If you turn the experimental features off, nothing is lost: a card that uses them keeps and shows them, and the exports stay the same.
 
 ### Network

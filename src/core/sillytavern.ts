@@ -10,7 +10,7 @@ import { imagePath, listBots } from "./bots.js";
 import { isByChance, positionOf } from "./chance.js";
 import { type Card, DEFAULTS, LoreError, type Meta, sameValue, tokens } from "./card.js";
 import { isOn, ordered, render, toJson } from "./export.js";
-import { greetingWithLevel, indexOfLevel, keyBehind, LEVEL_DEPTH, levelGate, levelKey, type Levels, levelsOf, type Moment, momentKeys, noLevelKey, noteWithLevels, reminderDepth, reminderOf } from "./levels.js";
+import { countKey, countsOf, greetingWithLevel, indexOfLevel, keyBehind, LEVEL_DEPTH, levelGate, levelKey, type Levels, levelsOf, type Moment, momentKeys, noLevelKey, noteWithLevels, reminderDepth, reminderOf } from "./levels.js";
 import { lint, type Problem } from "./lint.js";
 import { botFile, sillyTavernFile } from "./names.js";
 import { noImage } from "./no-image.js";
@@ -127,7 +127,9 @@ function entriesOf(bot: string, levels: Levels, language: string | undefined, ui
   const reminder = { scanDepth: reminderDepth(levels), depth: 1, ignoreBudget: true, triggers: REPLIES };
   return [
     ...levels.list.flatMap((l, i) => (l.behavior ? [[named(i), levelKey(levels, i, true), l.behavior, {}] as const] : [])),
-    ...levels.list.flatMap((_, i) => momentKeys(levels, i).map(([moment, key]) => [`${named(i)}${more[moment]} (reminder)`, key, reminderOf(levels, i, language, moment), reminder] as const)),
+    // With points, one for each count: a reminder cannot copy a number that its key found.
+    ...levels.list.flatMap((_, i) => (levels.points ? countsOf(levels, i).map((n) => [`${named(i)}, ${n}/${levels.points} (reminder)`, countKey(levels, i, n), reminderOf(levels, i, language, "usual", n), reminder] as const) : [])),
+    ...levels.list.flatMap((_, i) => (levels.points ? [] : momentKeys(levels, i)).map(([moment, key]) => [`${named(i)}${more[moment]} (reminder)`, key, reminderOf(levels, i, language, moment), reminder] as const)),
     [`${bot}, ${levels.label} (reminder)`, noLevelKey(levels), reminderOf(levels, undefined, language), reminder] as const,
   ].map(([name, key, content, more], n) => ofLevels(name, key, content, uid + n, more));
 }

@@ -33,7 +33,7 @@ import { followed, type Link, linksOf } from "../core/links.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
 import { addHeadings, beforeHeadings, CHARACTERS, headingsFor, headingsIn, headingsToFill, isOfType, LIST, listOf, LOCATIONS, mainTag, sameTag, sectionIn, sectionNamed, SECTIONS, typeOf, withMainTag, withoutEmptyHeadings } from "../core/sections.js";
 import { shortForm, WITHOUT_ACCENTS } from "../core/accents.js";
-import { type Level, LEVELS, levelsOf, MAX_PACE } from "../core/levels.js";
+import { type Level, LEVELS, levelsOf, MAX_PACE, MAX_POINTS, MIN_POINTS, momentIn } from "../core/levels.js";
 import { LANGUAGE, LANGUAGE_CODES, languageLabel, languageName, languageOf, withoutLanguage } from "../core/bot-language.js";
 import type { BotImage, JanitorFiles } from "../core/janitor-bot.js";
 import type { ScriptNeeds, ScriptResult } from "../core/janitor-script.js";
@@ -1276,21 +1276,25 @@ function timeField(card: CardView): HTMLElement | false {
 
 /** The levels of a bot: a simple list. */
 function levelsField(file: string): HTMLElement {
-  const bot = botAt(file)!, saved = botValue(bot, LEVELS) as { label?: string; list?: Level[]; start?: string; pace?: number } | "" | undefined;
+  const bot = botAt(file)!, saved = botValue(bot, LEVELS) as { label?: string; list?: Level[]; start?: string; pace?: number; points?: number } | "" | undefined;
   let list: Level[] = (saved ? saved.list ?? [] : []).map((l) => ({ ...l }));
   const label = h("input", { value: (saved && saved.label) || "Bond" }), rows = h("div", { className: "levels" });
   let start: Level | undefined = list.find((l) => l.name === (saved && saved.start)); // the level itself: its name can change
   const pace = h("input", { type: "number", min: "1", max: String(MAX_PACE), value: String((saved && saved.pace) || ""), placeholder: "None" });
+  const points = h("input", { type: "number", min: String(MIN_POINTS), max: String(MAX_POINTS), value: String((saved && saved.points) || ""), placeholder: "None" });
+  const hasPoints = state.experiments || points.value !== "";
   const starts = h("select", {}), showStarts = () => {
     starts.replaceChildren(...list.map((l, i) => h("option", { value: String(i) }, l.name || `Level ${i + 1}`)));
     starts.value = String(Math.max(0, start ? list.indexOf(start) : 0));
   };
   const keep = () => {
-    changeBot(file, LEVELS, list.length ? { label: label.value, ...(start && list.indexOf(start) > 0 && { start: start.name }), ...(pace.value && { pace: Number(pace.value) }), list } : "");
+    changeBot(file, LEVELS, list.length ? { label: label.value, ...(start && list.indexOf(start) > 0 && { start: start.name }), ...(points.value ? { points: Number(points.value) } : pace.value && { pace: Number(pace.value) }), list } : "");
+    pace.disabled = points.value !== "";
     showStarts();
   };
   starts.onchange = () => { start = list[Number(starts.value)]; keep(); };
-  label.oninput = pace.oninput = keep;
+  label.oninput = pace.oninput = points.oninput = keep;
+  pace.disabled = points.value !== "";
   const draw = () => rows.replaceChildren(...list.map((level, i) => {
     const input = (key: keyof Level, name: string, placeholder: string) => {
       const box = h("input", { value: level[key] ?? "", placeholder });
@@ -1305,8 +1309,9 @@ function levelsField(file: string): HTMLElement {
   showStarts();
   return h("details", { open: list.length > 0 }, h("summary", {}, "Levels of the story"),
     h("div", { className: "form" }, h("p", { className: "hint" }, "The bot ends each reply with a line such as [Bond: Friends], goes up one level at a time, and down after something serious. In a card, you can then choose from which level it comes up. In SillyTavern, the export does the rest. On JanitorAI, you also paste a script."),
-      field("Label of the line", label), rows, h("div", { className: "row" }, field("The story starts at", starts), field("Messages before the next level (optional)", pace)),
+      field("Label of the line", label), rows, h("div", { className: "row" }, field("The story starts at", starts), field("Messages before the next level (optional)", pace), hasPoints && field("Points before the next level (experimental, optional)", points)),
       h("p", { className: "hint" }, "With 30, for example, a level holds for 30 messages, yours and those of the bot, before the bot can go up again. It can still drop at any time. Only in SillyTavern: a script of JanitorAI does not see far enough to count."),
+      hasPoints && h("p", { className: "hint" }, `With points, from ${MIN_POINTS} to ${MAX_POINTS}, small things add up: the bot gains one when {{user}} pleases {{char}}, and loses one when {{user}} hurts {{char}}. What leads to the next level is worth three. They are hidden in the last line of each reply, and replace the number of messages.`),
       h("div", {}, h("button", { type: "button", onclick: () => { list = [...list, { name: "" }]; keep(); draw(); [...rows.querySelectorAll<HTMLInputElement>(".row")].at(-1)?.querySelector("input")?.focus(); } }, "+ Level"))));
 }
 
@@ -5220,6 +5225,9 @@ async function tryIt(bot: Bot) {
   const box = h("textarea", { rows: 2, autofocus: true, placeholder: "Your message", ariaLabel: "Your message" });
   const send = h("button", { type: "button", className: "primary" }, "Send"), again = h("button", { type: "button", title: "Sends the same message again, with the cards and the bot as they are now" }, "Another answer"), restart = h("button", { type: "button" }, "Start again"), stop = h("button", { type: "button" }, "Stop");
   const filled = (text: string) => text.replace(/\{\{\s*char\s*\}\}/gi, () => botName(bot)).replace(/\{\{\s*user\s*\}\}/gi, () => trial.you || "User");
+  // The chat hides the points, as SillyTavern does. Who writes the bot can see them below.
+  const levels = levelsOf(bot.fields), shown = (text: string) => filled(levels?.points ? text.replace(/<!--[\s\S]*?-->/g, "").trimEnd() : text);
+  const pointsOf = (text: string) => { const { at, count } = levels?.points ? momentIn(levels, [text]) : { at: -1, count: 0 }; return at >= 0 && h("small", {}, `${levels!.label}: ${levels!.list[at]!.name}, ${count} of ${levels!.points} points`); };
   const cardsOf = (cards: TryCard[]) => {
     const [here, blocked] = [cards.filter((c) => !c.isBlocked), cards.filter((c) => c.isBlocked)];
     const names = (list: TryCard[]) => list.flatMap((c, i) => [i ? ", " : "", h("button", { type: "button", className: "link", title: `Open this card. Called by: ${c.by}`, onclick: () => { dismiss(); select(c.path); } }, c.name), ` (${c.by})`]);
@@ -5228,8 +5236,8 @@ async function tryIt(bot: Bot) {
   const render = () => {
     const busy = running !== undefined;
     log.replaceChildren(...trial.said.map((m) => h("div", { className: m.isUser ? "said you" : "said" }, h("strong", {}, m.isUser ? trial.you || "User" : botName(bot)),
-      h("div", { className: "words" }, ...withActions(filled(m.text))), m.cut && h("small", { className: "warning" }, "⚠ This answer was cut before its end."), m.cards && cardsOf(m.cards),
-      m.before && h("details", {}, h("summary", {}, `Earlier answers: ${m.before.length}`), ...m.before.map((t) => h("div", { className: "words" }, ...withActions(filled(t))))))),
+      h("div", { className: "words" }, ...withActions(shown(m.text))), !m.isUser && pointsOf(m.text), m.cut && h("small", { className: "warning" }, "⚠ This answer was cut before its end."), m.cards && cardsOf(m.cards),
+      m.before && h("details", {}, h("summary", {}, `Earlier answers: ${m.before.length}`), ...m.before.map((t) => h("div", { className: "words" }, ...withActions(shown(t))))))),
       ...(busy ? [h("p", { className: "hint", role: "status" }, `${botName(bot)} is writing…`)] : []));
     log.scrollTop = log.scrollHeight;
     for (const el of [box, send, restart, ...[settings, happening].flatMap((part) => (part ? [...part.querySelectorAll<HTMLInputElement>("input, textarea, select, button")] : []))]) el.disabled = busy;
@@ -5664,7 +5672,8 @@ function experimentalSettings(settings: ToolSettings): Child[] {
     h("label", { className: "checkbox" }, box, "Show the experimental features"),
     h("p", { className: "hint" }, "They work, but they may still change. Tell us what you think of them ", h("a", { href: "https://github.com/lore-toolbox/lore-builder/issues", target: "_blank", rel: "noreferrer" }, "on GitHub"), "."),
     h("p", {}, h("strong", {}, "Time of the story"), ": the market on Saturday, the inn in the evening, and a weather that changes each day. You find it in each card."),
-    h("p", { className: "hint" }, "If you turn this off, nothing is lost: a card that uses it keeps and shows it, and so do its exports."),
+    h("p", {}, h("strong", {}, "Points for the levels"), ": small things add up between two levels of a story, in place of one moment. You find them in the form of a bot, with its levels."),
+    h("p", { className: "hint" }, "If you turn this off, nothing is lost: a card or a bot that uses them keeps and shows them, and so do its exports."),
     isForced && h("p", { className: "hint" }, "They are shown now in any case: Lore Builder was started with --experimental."),
   ], async () => {
     Object.assign(settings, await api<ToolSettings>("tool/experimental", { isOn: box.checked }));
