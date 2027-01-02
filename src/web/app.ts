@@ -87,6 +87,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
 
 const trashIcon = () => icon("M2 4h12M6 4V2h4v2M3.5 4l.7 10h7.6l.7-10M6.5 7v4.5M9.5 7v4.5");
 const warningIcon = () => icon("M8 2L14.5 13.5h-13zM8 6.5v3.5M8 11.8v.1"), fineIcon = () => icon("M8 1.8a6.2 6.2 0 1 0 0 12.4a6.2 6.2 0 1 0 0-12.4M5.2 8.2l2 2l3.6-4");
+const pencilIcon = () => icon("M3 13l.7-3L11 2.7l2.3 2.3L6 12.3zM9.5 4.2l2.3 2.3");
 const downloadIcon = () => icon("M8 2v8M4.5 7L8 10.5 11.5 7M2.5 13.5h11");
 function icon(drawing: string): SVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
@@ -1912,6 +1913,34 @@ function botTagsField(file: string): HTMLElement {
   return h("div", { className: "bot-tags", role: "group", ariaLabel: "Tags" }, chosen, list, others.length > 0 && kept);
 }
 
+/** The name, as a title. It is a field only while someone writes in it, or without a name. */
+function botNameField(file: string): HTMLElement {
+  const now = () => botText(botAt(file)!, "name"), box = h("div", { className: "name" });
+  const show = (isFocused = false) => {
+    if (!now().trim()) return edit(false);
+    const title = h("button", { type: "button", title: "Edit the name", ariaLabel: `Edit the name: ${now()}`, onclick: () => edit() }, h("span", {}, now()), pencilIcon());
+    box.replaceChildren(title);
+    if (isFocused) title.focus();
+  };
+  const edit = (isAsked = true) => {
+    const before = now(), input = h("input", { placeholder: "Name", ariaLabel: "Name", value: before, oninput: () => changeBot(file, "name", input.value) });
+    let isDone = false;
+    // Taking the field away also makes it lose the focus.
+    const close = (isFocused: boolean) => { if (!isDone && box.isConnected && now().trim()) { isDone = true; show(isFocused); } };
+    input.onblur = () => close(false);
+    input.onkeydown = (e) => {
+      if (e.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
+      e.preventDefault();
+      if (e.key === "Escape") { input.value = before; changeBot(file, "name", before); }
+      close(true);
+    };
+    box.replaceChildren(input);
+    if (isAsked) { input.focus(); input.select(); }
+  };
+  show();
+  return box;
+}
+
 /** What the top of the form of a bot is about, for who asks. */
 let botHelpOpen = false;
 
@@ -1929,7 +1958,6 @@ function renderBotEditor() {
   }
   const { file } = bot, own = ownCardOf(bot);
   actions = h("div", { className: "actions" });
-  const name = h("input", { className: "name", placeholder: "Name", ariaLabel: "Name", value: botText(bot, "name"), oninput: () => changeBot(file, "name", name.value) });
   const total = h("p", { className: "hint always" });
   const explained = h("div", { className: "text-help", id: "bot-help", hidden: !botHelpOpen },
     h("p", {}, h("strong", {}, "Image"), ": it becomes the avatar in SillyTavern. Click it, or drop a PNG, JPEG or WebP on the form."),
@@ -1953,7 +1981,7 @@ function renderBotEditor() {
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
     banner,
     h("div", { className: "sheet" }, imageField(file),
-      h("div", { className: "facts" }, name, botLanguageField(file, () => { const now = botTagsField(file); tags.replaceWith(now); tags = now; }), tags, about, explained, total)),
+      h("div", { className: "facts" }, botNameField(file), botLanguageField(file, () => { const now = botTagsField(file); tags.replaceWith(now); tags = now; }), tags, about, explained, total)),
     ...fields("main"), greetingFields(file), levelsField(file),
     h("details", { open: BOT_FIELDS.some((f) => f.group === "more" && botText(bot, f.key)) }, h("summary", {}, "More fields"), h("div", { className: "form" }, ...fields("more"))),
     h("div", { className: "path" }, `bots/${file}`)));

@@ -155,8 +155,13 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .avatar .off { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; padding: 0; border-radius: 50%; line-height: 1; }
 @media (hover: hover) { .avatar:not(:hover, :focus-within) .off { opacity: 0; } }
 .facts { width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
-.facts .name { width: 100%; padding: 2px 8px 6px; border-width: 0 0 1px; border-radius: 0; background: none; text-align: center; font-size: 26px; font-weight: 600; }
-.facts .name:hover { border-color: var(--accent); }
+.facts .name { width: 100%; border-bottom: 1px solid var(--line); font-size: 26px; font-weight: 600; }
+.facts .name:hover, .facts .name:focus-within { border-color: var(--accent); }
+.name > * { width: 100%; padding: 2px 8px 6px; border: 0; background: none; text-align: center; }
+.name button { display: flex; justify-content: center; align-items: center; gap: 10px; white-space: normal; overflow-wrap: anywhere; }
+.name span { min-width: 0; }
+.name .trash-icon { color: var(--muted); }
+.name button:hover .trash-icon { color: var(--accent); }
 .facts select { width: 120px; padding: 3px 8px; font-size: 13px; }
 .facts select:has(option[value=""]:checked) { width: 190px; }
 .facts .text-help { width: 100%; margin: 0; }
