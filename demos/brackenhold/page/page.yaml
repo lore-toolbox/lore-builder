@@ -11,8 +11,17 @@ items:
   - bot: hobb-grindle.yaml
     text: Captain of the Dragon Watch. He whispers, knits, and writes down every snore of the dragon.
     picture: true
+  - card: characters/old-cinder.md
+    text: The dragon under the Sleeping Mountain. Her breath keeps the snow off the roofs, and she talks in her sleep, always politely.
+    picture: old-cinder.jpg
   - card: locations/market-square.md
+    picture: market-square.jpg
   - card: locations/market-square/crooked-kettle.md
+    picture: crooked-kettle.jpg
   - card: locations/old-wood.md
   - card: locations/old-wood/moth-road.md
+    picture: moth-road.jpg
   - card: locations/sleeping-mountain.md
+  - card: events/lantern-night.md
+    text: The great feast of the town, on the first night of autumn. All the windows are lit, nobody speaks above a whisper, and everyone sings a lullaby to the dragon from the walls.
+    picture: lantern-night.jpg

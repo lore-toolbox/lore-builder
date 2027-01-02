@@ -10,5 +10,14 @@ items:
     picture: true
   - card: locations/harbor.md
   - card: locations/harbor/drowned-bell.md
+    picture: drowned-bell.jpg
+  - card: factions/ferry-guild/ticket-booth.md
+    picture: ticket-booth.jpg
   - card: locations/cliff-top.md
+    picture: cliff-top.jpg
+  - card: locations/cliff-top/lamp-room.md
+    picture: lamp-room.jpg
   - card: locations/cliff-top/weather-garden.md
+  - card: events/unknown-boat.md
+    text: One morning, a boat that nobody knows is tied up at the quay. It has no name on its hull and nobody on deck, only a lamp that still burns.
+    picture: unknown-boat.jpg

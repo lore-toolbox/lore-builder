@@ -2804,8 +2804,8 @@ async function loadDemo(id: string) {
   openInPage((await api<DemoCopy>("world/demo", { id, renew: true })).root);
 }
 
-/** From anywhere. The world that is open is then closed. */
-async function goToStart() {
+/** Back to the start screen. */
+async function closeWorld() {
   if (!await settleUnsaved("Close without them", "These changes are lost if you close the world now:")) return;
   drafts.clear();
   botDrafts.clear();
@@ -4321,12 +4321,12 @@ function renderWorldsMenu({ recent, deleted, deletedImages }: Pick<Home, "recent
   const removed = deleted.length + deletedImages.length;
   const others = recent.filter((w) => w.root !== state.root);
   $("worlds-menu").replaceChildren(
-    menuItem("Start screen", goToStart), h("hr"),
     menuItem("New world…", () => newWorld()), menuItem("Try a demo…", tryDemo), menuItem("My worlds…", openMyWorlds),
     ...(others.length ? submenu("Recent worlds", ...others.map((w) => menuItem(w.name, () => openInPage(w.root), folderNote(w, recent)))) : []),
     menuItem("Get a world from a link…", getWorld),
     h("hr"),
-    menuItem(`Trash can${removed && !worldOpen() ? ` (${removed})` : ""}`, openTrash));
+    menuItem(`Trash can${removed && !worldOpen() ? ` (${removed})` : ""}`, openTrash),
+    ...(worldOpen() ? [menuItem("Close current world", closeWorld)] : []));
 }
 
 function renderLibraryMenu() {
