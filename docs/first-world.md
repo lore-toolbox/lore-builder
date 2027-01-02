@@ -35,7 +35,13 @@ Click **Save**, or press `Ctrl+S`. A card is not saved by itself.
 
 ### Give it an image
 
-Any card can have an image: a face, a place, a coat of arms. Click **+ Image** next to its name, or drop a picture on the card. If the card has a bot, the image of the bot is offered first. The tree then shows it as a small round picture.
+Any card can have an image: a face, a place, a coat of arms. Click the box at the left of its name, then choose:
+
+- **Generate an image prompt…** writes a text from your card, to paste in the image tool you like. Choose a **Style**: the world remembers it, so that all its images go together. No AI key is needed. If you have one, **Shorten with AI** keeps only what an eye can see.
+- **Upload from this computer…** takes a file. You can also drop it on the card.
+- **From a URL…** downloads the image, and the world keeps its own copy.
+
+If the card has a bot with an image, you can use that one too. The tree then shows it as a small round picture. The image of a bot works the same way.
 
 ![A card with its image, and the small pictures in the tree](images/card-image.png)
 

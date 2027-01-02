@@ -1,0 +1,78 @@
+/** A text to paste in an image tool, made from a card or a bot. Also used by the page. Private notes never come here. */
+import { isOfType, LIST } from "./sections.js";
+
+/** The look of an image. `name` is shown, and `style` goes in the prompt. */
+export const STYLES: { name: string; style: string }[] = [
+  { name: "Inked graphic novel", style: "graphic novel, ink lines with watercolor, muted colors" },
+  { name: "Watercolor", style: "soft watercolor on paper, light and airy" },
+  { name: "Oil painting", style: "classic oil painting, visible brush strokes, warm light" },
+  { name: "Digital painting", style: "detailed digital painting, cinematic light" },
+  { name: "Anime", style: "anime illustration, clean lines, soft shading" },
+  { name: "Realistic photo", style: "realistic photo, natural light, shallow depth of field" },
+  { name: "Pencil sketch", style: "pencil sketch on old paper, fine hatching" },
+];
+export const MAX_STYLE = 300;
+/** On one line, since it is one in the prompt and in world.yaml. */
+export const styleIn = (style: unknown) => (typeof style === "string" ? style.replace(/\s+/g, " ").trim().slice(0, MAX_STYLE) : "");
+
+export interface Subject {
+  name: string;
+  /** The world itself is a map, and a bot is a character. */
+  kind: "world" | "card" | "bot";
+  tags?: string[];
+  summary?: string;
+  text: string;
+  /** What the world is like, for the time and the place. */
+  setting?: string;
+  /** For a map: what is on it. */
+  places?: string[];
+}
+
+const LONGEST = 900, SETTING = 300, PLACES = 12;
+const STYLE_LINE = /^Style:.*$/m;
+/** How a part on the look of someone starts: "## Appearance", "**Appearance**: …" or "Appearance: …". */
+const LOOK = /^[ \t]*(?:#{1,6}[ \t]*|[-*+][ \t]+)?(?:\*\*|__)?(?:physical |physique et )?(?:appearance|apparence|looks?|physique)\b[^\n:*_]{0,20}(?:\*\*|__|:)*[ \t]*/im;
+const NEXT_PART = /\n[ \t]*(?:#{1,6}[ \t]|(?:[-+*][ \t]+)?(?:\*\*|__)[^*_\n]{1,40}(?:\*\*|__)[ \t]*:?|(?:\*\*|__)[^*_\n]{1,40}:(?:\*\*|__))/;
+
+const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max).replace(/\s\S*$/, "")}…` : text);
+
+/** Plain words: no list of cards, comment, heading or placeholder. */
+function plain(text: string, name: string): string {
+  return text.replace(/<!--[\s\S]*?-->/g, "").replace(new RegExp(LIST, "gi"), "").replace(/\{\{char\}\}/gi, name).replace(/\{\{user\}\}/gi, "someone").replace(/\{\{[^{}]*\}\}/g, "")
+    .replace(/^[ \t]*#{1,6}[ \t].*$/gm, "").replace(/\*\*|__/g, "").replace(/^[ \t]*[-*+][ \t]+/gm, "")
+    // A label alone announced a list, and the name of the world is already told.
+    .replace(/^[^\n:]{1,40}:[ \t]*$/gm, "").replace(/^(?:world|name):.*$/gim, "").replace(/^(?:setting|overview|description):[ \t]*/gim, "").replace(/\s+/g, " ").trim();
+}
+
+const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?…"”»)]$/.test(text) ? "" : "."}`;
+
+/** What can be seen of a character: how it starts, then the part on its look. Without one, all of it. */
+function looksOf(text: string, name: string): string {
+  const at = LOOK.exec(text);
+  if (!at) return cut(plain(text, name), LONGEST);
+  const after = text.slice(at.index + at[0].length), end = NEXT_PART.exec(after), look = plain(after.slice(0, end?.index), name);
+  if (!look) return cut(plain(text, name), LONGEST);
+  const start = plain(text.slice(0, at.index), name);
+  return [cut(start, SETTING), cut(look, LONGEST)].filter(Boolean).map(sentence).join(" ");
+}
+
+export function imagePrompt({ name, kind, tags = [], summary, text, setting, places = [] }: Subject, style = ""): string {
+  const isPerson = kind === "bot" || (kind === "card" && isOfType(tags, "character")), isPlace = kind === "card" && isOfType(tags, "location");
+  const shown = isPerson ? looksOf(text, name) : cut(plain(text, name), LONGEST), around = cut(plain(setting ?? "", ""), SETTING);
+  const what = kind === "world" ? `An illustrated map of ${name}, seen from above, in a wide 16:9 format.`
+    : isPerson ? `A portrait of ${name}, one person, from the waist up, in a vertical 2:3 format.`
+    : isPlace ? `A view of ${name}, a place, in a wide 3:2 format.`
+    : isOfType(tags, "item") ? `${name}, an object, alone in the middle of the image, in a square format.`
+    : `An illustration of ${name}, in a wide 3:2 format.`;
+  return withStyle([what, [cut(plain(summary ?? "", name), SETTING), shown].filter(Boolean).map(sentence).join("\n"),
+    places.length && `On the map: ${places.slice(0, PLACES).join(", ")}.`,
+    around && `The world around: ${sentence(around)}`,
+    kind === "world" ? "No text other than the names of the places." : "No text, no frame, no watermark."].filter(Boolean).join("\n\n"), style);
+}
+
+/** The same prompt with another style. What was written by hand stays. */
+export function withStyle(prompt: string, style: string): string {
+  const line = styleIn(style) && `Style: ${styleIn(style)}.`.replace(/\.\.$/, ".");
+  if (STYLE_LINE.test(prompt)) return prompt.replace(STYLE_LINE, () => line).trim();
+  return line ? `${prompt.trim()}\n\n${line}` : prompt;
+}

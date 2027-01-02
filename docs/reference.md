@@ -118,6 +118,8 @@ A card can have one image. It is a file in `card-images/`, at the same path as i
 - **What is hidden in the file is left out**: where a photo was taken, the camera, the prompt of a generated image.
 - **It follows its card** when it is renamed, moved, deleted or restored. If you move the file of a card by hand, move the one of its image too: the checks tell you about an image without a card.
 - It is in the backups and in the copies of the world. **History** does not keep the earlier images of a card.
+- **From a URL…** takes a PNG, a JPEG or a WebP of up to 15 MB, from a public address only, never from your own network.
+- **The style** of the prompts is `image_style`, in `world.yaml`. A prompt is made from the text of the card and of the World card, never from your private notes.
 - It is in no export, in no image of a bot, and never sent to an AI. **Publish…** and the [source of a world](library.md#the-source-of-a-world) send it to git.
 
 ### The list of what is inside

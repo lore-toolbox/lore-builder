@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { Home, State, ToolSettings } from "../api.js";
-import { type AiSettings, aiContext, AiStore, complete, suggestText } from "../core/ai.js";
+import { type AiSettings, aiContext, AiStore, complete, shortenPrompt, suggestText } from "../core/ai.js";
 import { botAiContext, suggestBotText } from "../core/bot-ai.js";
 import { DEFAULTS } from "../core/config.js";
 import { Universe } from "../core/universe.js";
@@ -269,4 +269,14 @@ test("AI drafts how the chat of a bot starts, from the bot and its world", async
   await assert.rejects(suggestBotText(universe, settings, { file: "none.yaml", field: "scenario", idea: "x" }), /no longer there/);
   answer = says("<text>\nA cut one", "length");
   assert.deepEqual(await suggestBotText(universe, settings, { file, field: "scenario", idea: "x" }), { text: "A cut one", cut: true });
+});
+
+test("a prompt of an image gets shorter, and keeps its style", async () => {
+  const settings: AiSettings = { provider: "other", url, model: "m", key: KEY };
+  answer = says("A portrait of Ines, grey hair, in green.");
+  assert.equal(await shortenPrompt(settings, "A portrait of Ines. She lies.\n\nStyle: ink."), "A portrait of Ines, grey hair, in green.\n\nStyle: ink.");
+  assert.match(got.body.messages[1].content, /She lies/);
+  answer = says("```\nA portrait.\n\nStyle: oil\n```");
+  assert.equal(await shortenPrompt(settings, "A portrait.\n\nStyle: ink."), "A portrait.\n\nStyle: ink.");
+  await assert.rejects(shortenPrompt(settings, " "), /a prompt first/);
 });

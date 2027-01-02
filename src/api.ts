@@ -76,6 +76,8 @@ export interface State {
   genericKeys: string[];
   /** The language AI writes in, in this world. Missing: it follows the card. */
   language?: string;
+  /** The style of the images of this world, for the prompts. */
+  imageStyle?: string;
   cards: CardView[];
   invalid: { path: string; message: string }[];
   /** The folders of the sections. */

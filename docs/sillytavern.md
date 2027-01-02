@@ -51,7 +51,7 @@ Open the **Bots** tab, above the tree, and create one. Or open the card of a cha
 - The fields have the same names as in SillyTavern. The size of each one is next to it. Their total is sent with every message, so keep it reasonable.
 - **Start from a sheet…**, above an empty **Description**, asks for the age, the occupation, the looks, the personality and the habits. Fill in what you like: it becomes the text of the description, which you can then change.
 - Click the name, or the pencil next to it, to change it.
-- Drop an image on the bot to give it an avatar.
+- Click the image, or drop one on the bot, to give it an avatar. It can also [write a prompt](first-world.md#give-it-an-image) for your image tool.
 - To play it on JanitorAI, see [Bring your bot there](janitorai.md#bring-your-bot-there).
 - **Recommended settings for SillyTavern**, under **More fields**, is a text for the people who download the bot. It is optional: a good bot works without it.
 

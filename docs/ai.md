@@ -71,6 +71,8 @@ This is about **Write with AI**. The pages of the other features say what they s
 
 Only when you click **Write**, the provider gets your request, the card, the cards that contain it, the card of the world, and a few words on the cards that are mentioned. For a bot, it gets the fields of the bot instead of the cards that contain it. The window shows this text before you send it. The private notes are never in it.
 
+**Shorten with AI**, in the [prompt of an image](first-world.md#give-it-an-image), sends the text of its box, and nothing else.
+
 Each provider has its own rules on what it keeps, and on what it accepts to write. Free models in particular may keep what you send: read their page first.
 
 ## Without a provider

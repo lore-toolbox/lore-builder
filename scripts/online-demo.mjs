@@ -23,7 +23,7 @@ images.forEach((f) => put(f));
 const texts = Object.fromEntries([...demo.filter((f) => !isImage(f)), "package.json"].map((f) => [f, readFileSync(join(ROOT, f), "utf8")]));
 writeFileSync(join(out, "files.json"), JSON.stringify({ texts, images }));
 
-const node = Object.fromEntries(["child_process", "crypto", "fs", "http", "net", "os", "path", "url", "zlib"].map((m) => [`node:${m}`, `./node/${m}.js`]));
+const node = Object.fromEntries(["child_process", "crypto", "dns", "fs", "http", "https", "net", "os", "path", "url", "zlib"].map((m) => [`node:${m}`, `./node/${m}.js`]));
 const { version } = JSON.parse(texts["package.json"]);
 const head = `<script type="importmap">${JSON.stringify({ imports: { ...node, yaml: "./yaml/index.js" } })}</script>
 ${[...program, ...yaml.map((f) => f.replace("node_modules/yaml/browser", "yaml"))].map((f) => `  <link rel="modulepreload" href="${f}">`).join("\n")}

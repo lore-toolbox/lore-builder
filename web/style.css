@@ -170,14 +170,19 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .pointed { animation: pointed 2s; }
 @keyframes pointed { 0%, 60% { background: var(--soft); border-color: var(--accent); } }
 .of-type { font-size: 56px; opacity: .55; filter: grayscale(.6); }
+/* The image, and what can be done with it, side by side when there is room. */
+.image-window { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; justify-content: center; }
+dialog:has(.image-window) { width: min(760px, 92vw); }
+.image-window .whole-image { max-width: min(100%, 520px); max-height: min(62vh, 640px); margin: 0; }
+.image-window .ways { flex: 1 1 230px; }
+@media (max-width: 700px) { .image-window .whole-image { max-height: 36vh; } }
+.ways .recent img { float: left; width: 36px; height: 36px; margin-right: 10px; object-fit: cover; border-radius: 6px; }
 .whole-image { display: block; max-width: 100%; max-height: 68vh; margin: 0 auto; border-radius: 6px; }
 /* The top of a bot, as the one of a character sheet: a large image, the name under it, then the rest in one line. */
 .sheet { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 6px; }
 .avatar { position: relative; flex: none; width: 200px; height: 300px; }
 .avatar > button:first-child { display: block; width: 100%; height: 100%; padding: 0; overflow: hidden; border-radius: 12px; }
 .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.avatar .off { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; padding: 0; border-radius: 50%; line-height: 1; }
-@media (hover: hover) { .avatar:not(:hover, :focus-within) .off { opacity: 0; } }
 .facts { width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
 .facts .name { width: 100%; border-bottom: 1px solid var(--line); font-size: 26px; font-weight: 600; }
 .facts .name:hover, .facts .name:focus-within { border-color: var(--accent); }

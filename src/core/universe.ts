@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
+import { styleIn } from "./image-prompt.js";
 import { languageIn } from "./languages.js";
 import { Card, compare, formatCard, LoreError, parseCard } from "./card.js";
 import { keepVersion } from "./versions.js";
 
 /** `maxTokens` is the limit of the world or, without one, the one of the tool. `ownMaxTokens` is only the one of the world. */
-export interface Config { name: string; genericKeys: Set<string>; maxTokens: number; ownMaxTokens?: number; /** The one AI writes in. Without it, AI follows the card. */ language?: string }
+export interface Config { name: string; genericKeys: Set<string>; maxTokens: number; ownMaxTokens?: number; /** The one AI writes in. Without it, AI follows the card. */ language?: string; imageStyle?: string }
 export interface Loaded { cards: Card[]; invalid: { path: string; message: string }[] }
 /** Ids known at the last import or build. `path` is missing when they come from lorebook.json. */
 export type KnownIds = Record<string, { name: string; path?: string }>;
@@ -117,6 +118,7 @@ export class Universe {
       maxTokens: own ?? Universe.defaultMaxTokens,
       ...(own !== undefined && { ownMaxTokens: own }),
       ...(language && { language }),
+      ...(styleIn(raw.image_style) && { imageStyle: styleIn(raw.image_style) }),
     };
   }
 

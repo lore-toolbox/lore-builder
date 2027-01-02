@@ -8,6 +8,7 @@ import { botFiles } from "./bots.js";
 import { cardImagesOf } from "./card-images.js";
 import { LoreError } from "./card.js";
 import { createWorldCard } from "./edit.js";
+import { styleIn } from "./image-prompt.js";
 import { languageIn } from "./languages.js";
 import { defaultFolder, settingsFolder } from "./settings-folder.js";
 import { hash, Universe, writeAtomic } from "./universe.js";
@@ -171,6 +172,16 @@ export function saveSettings(universe: Universe, { name, maxTokens, genericKeys,
   if (language) doc.set("language", languageIn(language));
   else if (language !== undefined) doc.delete("language");
   doc.set("generic_keys", doc.createNode(genericKeys, { flow: true }));
+  writeAtomic(universe.settings, doc.toString({ lineWidth: 0 }));
+}
+
+/** Remembers the style of the images of a world. An empty one is forgotten. */
+export function saveImageStyle(universe: Universe, style: unknown) {
+  const next = styleIn(style);
+  if (next === (universe.config().imageStyle ?? "")) return;
+  const doc = parseDocument(readFileSync(universe.settings, "utf8"));
+  if (!doc.contents) doc.contents = doc.createNode({}) as never;
+  if (next) doc.set("image_style", next); else doc.delete("image_style");
   writeAtomic(universe.settings, doc.toString({ lineWidth: 0 }));
 }
 

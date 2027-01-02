@@ -6,7 +6,8 @@ import { networkInterfaces } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BotExportOptions, type BotSaved, type CardView, type Got, type Home, type LibraryGit, type LibraryPage, type OtherLibrary, type Preview, type PreviewRequest, type State, type ToolSettings, type NewVersion, UpdateView, WORLD_HEADER, type WorldsPage } from "./api.js";
-import { aiContext, AiStore, listModels, suggestText, testAi } from "./core/ai.js";
+import { aiContext, AiStore, listModels, shortenPrompt, suggestText, testAi } from "./core/ai.js";
+import { imageFromLink } from "./core/image-link.js";
 import { botAiContext, suggestBotText } from "./core/bot-ai.js";
 import { backUp, listBackups, restoreBackup } from "./core/backup.js";
 import { botFiles, createBot, imagePath, listBots, ownCardOf, removeBot, restoreBot, saveBot, setBotImage } from "./core/bots.js";
@@ -59,7 +60,7 @@ import { hash, Universe } from "./core/universe.js";
 import { Updates } from "./core/updates.js";
 import { upgrade } from "./core/upgrade.js";
 import { defaultFolder, apartFolder } from "./core/settings-folder.js";
-import { createWorld, listFolder, demoNamed, DEMOS, exampleChat, LEVELS_DEMO, openDemo, openLevelsDemo, openWorld, RecentWorlds, saveSettings } from "./core/worlds.js";
+import { createWorld, listFolder, demoNamed, DEMOS, exampleChat, LEVELS_DEMO, openDemo, openLevelsDemo, openWorld, RecentWorlds, saveImageStyle, saveSettings } from "./core/worlds.js";
 
 const LIB = fileURLToPath(new URL(".", import.meta.url));
 const WEB = join(LIB, "..", "web");
@@ -82,6 +83,7 @@ const STATIC: Record<string, [file: string, type: string]> = {
   "/core/map-layout.js": [join(LIB, "core", "map-layout.js"), "text/javascript"],
   "/core/links.js": [join(LIB, "core", "links.js"), "text/javascript"],
   "/core/mentions.js": [join(LIB, "core", "mentions.js"), "text/javascript"],
+  "/core/image-prompt.js": [join(LIB, "core", "image-prompt.js"), "text/javascript"],
   "/core/languages.js": [join(LIB, "core", "languages.js"), "text/javascript"],
   "/core/names.js": [join(LIB, "core", "names.js"), "text/javascript"],
   "/core/page-format.js": [join(LIB, "core", "page-format.js"), "text/javascript"],
@@ -112,8 +114,8 @@ function state(universe: Universe): Omit<State, "ai" | "git" | "debug" | "experi
     }
   }
   const { bots, invalid: invalidBots } = listBots(universe);
-  const { name, maxTokens, ownMaxTokens, genericKeys, language } = universe.config(), pagePicture = pagePictureOf(universe);
-  return { name, ...(pagePicture !== undefined && { pagePicture }), root: universe.root, maxTokens, ...(ownMaxTokens !== undefined && { ownMaxTokens }), defaultMaxTokens: Universe.defaultMaxTokens, genericKeys: [...genericKeys], ...(language && { language }), cards, invalid, sections: sections(universe), trash: listTrash(universe), bots, invalidBots };
+  const { name, maxTokens, ownMaxTokens, genericKeys, language, imageStyle } = universe.config(), pagePicture = pagePictureOf(universe);
+  return { name, ...(pagePicture !== undefined && { pagePicture }), root: universe.root, maxTokens, ...(ownMaxTokens !== undefined && { ownMaxTokens }), defaultMaxTokens: Universe.defaultMaxTokens, genericKeys: [...genericKeys], ...(language && { language }), ...(imageStyle && { imageStyle }), cards, invalid, sections: sections(universe), trash: listTrash(universe), bots, invalidBots };
 }
 
 /** Checks and simulation, as if the open card's draft were saved. */
@@ -412,6 +414,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     /** Someone clicked: GitHub is asked now. */
     "/api/updates": async (): Promise<UpdateView> => ({ version, found: await updates.look(version), isAutomatic: config.check_updates, isGit: existsSync(join(LIB, "..", ".git")) }),
     // These two are no place for a world, nor worlds.
+    "/api/image/link": async (b) => { const { type, image } = await imageFromLink(b.link); return { type, data: image.toString("base64") }; },
     "/api/folder": (b) => listFolder(b.path, (path) => path === resolve(folder.root) || basename(path) === DELETED_FOLDER),
     "/api/world/create": (b) => fresh(createWorld(b.name, b.folder).root),
     "/api/world/demo": async (b) => {
@@ -494,6 +497,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   const worldActions: Record<string, (universe: Universe, b: any, signal: AbortSignal) => unknown> = {
     "/api/ai/bot/context": (u, b) => botAiContext(u, b),
     "/api/ai/bot/suggest": (u, b, signal) => suggestBotText(u, ai.read(), b, signal),
+    "/api/ai/image-prompt": async (_, b, signal) => ({ prompt: await shortenPrompt(ai.read(), b.prompt, signal) }),
     "/api/ai/context": (u, b) => aiContext(u, b),
     "/api/ai/suggest": (u, b, signal) => suggestText(u, ai.read(), b, signal),
     "/api/learn/look": (u, b) => lookAtChat(u, learnt, ai.read(), b),
@@ -568,6 +572,7 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     "/api/backup/restore": (u, b) => ({ folder: restoreBackup(u, b.name) }),
     "/api/world/duplicate": (u, b) => fresh(duplicateWorld(u, b.name, b.folder).root),
     "/api/world/delete": (u, b) => deleteWorld(u, b.name, recent),
+    "/api/image/style": (u, b) => { saveImageStyle(u, b.style); return {}; },
     "/api/settings": (u, b) => { saveSettings(u, b); return {}; },
   };
 

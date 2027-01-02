@@ -162,6 +162,22 @@ export async function complete(settings: AiSettings, messages: Message[], effort
 /** Checks the provider, the key and the model with a very short question. */
 export const testAi = async (settings: AiSettings) => { await complete(settings, [{ role: "user", content: "Reply with the word OK." }], "none"); };
 
+/** Keeps what can be seen in the prompt of an image. It is only a suggestion: nothing is written. */
+export async function shortenPrompt(settings: AiSettings, prompt: unknown, signal?: AbortSignal): Promise<string> {
+  if (typeof prompt !== "string" || !prompt.trim()) throw new LoreError("Write a prompt first.");
+  const { text, cut } = await complete(settings, [
+    { role: "system", content: `You prepare prompts for an image model. Rewrite the prompt you are given, in English, in at most 120 words.
+- Keep only what an eye can see: face, age, build, hair, clothes, objects, place, light, weather. Leave out thoughts, habits, past, relations and secrets.
+- Add nothing that the prompt does not say or clearly mean.
+- Keep the kind of image, its format and the names of the places on a map. Keep the line that starts with "Style:" exactly as it is, and last.
+- Reply with the prompt only.` },
+    { role: "user", content: prompt.slice(0, 8000) },
+  ], "none", signal);
+  if (cut) throw new LoreError("The answer was cut before its end. Try again.");
+  const answer = /^```\w*\n([\s\S]*?)\n```$/.exec(text)?.[1] ?? text, style = /^Style:.*$/m.exec(prompt)?.[0];
+  return style && !answer.includes(style) ? `${answer.replace(/^Style:.*$/m, "").trim()}\n\n${style}` : answer.trim();
+}
+
 /** The names of the models of the provider. */
 export async function listModels(settings: AiSettings): Promise<string[]> {
   // The list of OpenRouter is public: the key stays here.
