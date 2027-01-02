@@ -32,7 +32,7 @@ You already have a lorebook in SillyTavern? Start from it.
 What to expect:
 
 - **An entry without a key** goes to the drafts, since nothing can trigger it. Give it a key, then drag it to a section. An entry that is always there, or found by meaning (🔗), needs no key.
-- **The settings that only SillyTavern has**, such as the position or the sticky time, are kept in the card, under **Advanced**. They go back when you export to SillyTavern, and have no effect on JanitorAI.
+- **The settings that only SillyTavern has**, such as the position or the sticky time, are kept in the card, under **Order and tags**. They go back when you export to SillyTavern, and have no effect on JanitorAI.
 - **The order** stays the same, but its numbers become 1, 2, 3…
 - **Case and whole words**, when the entry follows the global setting, get the usual one: any case, whole words only.
 - **If the entries trigger each other**, tick **The text of a card can trigger other cards** when you export back, under **More options** for a bot.

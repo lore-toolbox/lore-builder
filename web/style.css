@@ -140,11 +140,16 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .type.portrait { margin: 0 0 0 -3px; width: 22px; height: 22px; border-radius: 50%; overflow: hidden; background: var(--soft); }
 .portrait canvas { display: block; width: 100%; height: 100%; }
-.card-head { display: flex; gap: 14px; align-items: flex-start; }
-.card-head > div:last-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+/* The top of a card, as the one of a bot, but with its image on the side: its text then starts on the first screen. */
+.card-head { display: flex; gap: 18px; align-items: flex-start; padding-top: 6px; }
+.card-head .facts { flex: 1; min-width: 0; flex-flow: column; align-items: stretch; gap: 12px; }
+.card-head .name > * { padding-left: 0; text-align: left; justify-content: flex-start; }
+.type-and-place { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.facts .type-and-place select { width: auto; min-width: 0; max-width: min(260px, 100%); margin: 0; color: var(--text); }
+.facts > div:empty { display: none; }
 .card-image { flex: none; }
-.card-image button { display: block; width: 120px; height: 150px; padding: 0; overflow: hidden; }
-.card-image img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.card-image button { display: block; width: 150px; padding: 0; overflow: hidden; border-radius: 12px; }
+.card-image img { display: block; width: 100%; max-height: 225px; object-fit: cover; object-position: top; }
 .empty-image button { width: 62px; height: 62px; border-style: dashed; color: var(--muted); font-size: 12px; }
 .whole-image { display: block; max-width: 100%; max-height: 68vh; margin: 0 auto; border-radius: 6px; }
 /* The top of a bot, as the one of a character sheet: a large image, the name under it, then the rest in one line. */
@@ -231,9 +236,17 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .body { min-height: 260px; line-height: 1.55; }
 .list-menu { align-self: flex-start; font-size: 12px; margin-top: 4px; }
 .headings > button { font-size: 12px; margin-top: 4px; }
+.under-text { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 8px; }
+.headings:empty { display: none; }
 .headings .hint { padding: 6px 0 0; }
 .headings ul { margin: 4px 0 0; padding-left: 18px; }
-.text-label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.text-label, .option-label { display: flex; align-items: center; gap: 6px; }
+.option-label { color: var(--muted); font-size: 12px; }
+.option-label .help, .explained .help, summary .help { width: 17px; height: 17px; font-size: 11px; }
+.explained { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.explained .text-help { width: 100%; }
+.row > :has(> .text-help:not([hidden])) { flex-basis: 100%; }
+.text-label label, .facts .option-label > span, .facts > .field > span { color: var(--text); font-size: 14px; font-weight: 600; }
 button.help { width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: 12px; font-weight: 600; line-height: 1; }
 button.help[aria-expanded="true"] { background: var(--soft); border-color: var(--accent); }
 .text-help { padding: 10px 12px; margin-bottom: 4px; background: var(--soft); border-radius: 6px; font-size: 13px; }
@@ -258,7 +271,11 @@ button.help[aria-expanded="true"] { background: var(--soft); border-color: var(-
 details { border-top: 1px solid var(--line); padding-top: 10px; }
 summary { cursor: pointer; }
 details .row { margin-top: 12px; }
-.private-notes .hint { margin: 8px 0; }
+.private-notes textarea, details > .text-help, .links { margin-top: 8px; }
+.settings > .form { margin-top: 12px; }
+.settings .row { margin: 0; }
+.settings .explained + .row { margin-top: 14px; }
+summary .set { margin-left: 8px; color: var(--muted); font-size: 12px; }
 textarea.notes { min-height: 110px; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 10px 0 0; padding: 10px; background: var(--panel); border-radius: 6px; }
 .versions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -318,6 +335,8 @@ dialog p { margin: 0; }
   body { height: auto; }
   main, #settings { display: block; }
   .card-tools { top: 0; }
+  .card-image button { width: 100px; }
+  .empty-image button { width: 62px; }
   nav, #editor, aside { border: 0; border-bottom: 1px solid var(--line); overflow: visible; }
   #tree { max-height: 40vh; overflow-y: auto; }
 }

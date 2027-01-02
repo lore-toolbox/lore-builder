@@ -23,9 +23,11 @@ A card is one person, one place, one thing. On the left, click the **+** next to
 
 What matters most:
 
-- **Keys that trigger the entry**: the words that call this card. When one of them comes up in the chat, the AI gets the text. For Bram Tillery the ferryman, *Bram* and *ferryman* are good keys. Avoid everyday words such as *boat*, or the card will come up all the time.
-- **Text sent to the model**: what the AI learns. Write short facts, not a story. **Insert sections** under it adds headings to fill in, such as Appearance or Atmosphere, so that you do not start from a blank page.
+- **Keys**: the words that call this card. When one of them comes up in the chat, the AI gets the text. For Bram Tillery the ferryman, *Bram* and *ferryman* are good keys. Avoid everyday words such as *boat*, or the card will come up all the time.
+- **Text**: what the AI learns. Write short facts, not a story. **Insert sections** under it adds headings to fill in, such as Appearance or Atmosphere, so that you do not start from a blank page.
 - **Short description**: a few words shown in the list of the place that contains this card.
+
+You can leave the rest as it is. What few cards need is folded under the text, in **When it triggers** and **Order and tags**, and a **?** explains each option.
 
 **Private notes**, under the text, is for you alone: a secret, or what is still undecided. It never goes to the AI. [More about them](reference.md#private-notes)
 

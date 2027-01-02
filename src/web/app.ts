@@ -256,6 +256,7 @@ function changed(card: CardView) {
   if (draft && draft.hash === card.hash && draft.body === undefined && draft.notes === undefined && draft.secretLinks === undefined && !Object.keys(draft.fields).length) drafts.delete(card.path);
   renderTree();
   renderActions();
+  showFolds();
   schedulePreview();
 }
 
@@ -931,9 +932,9 @@ function headingsField(card: CardView, body: HTMLTextAreaElement): HTMLElement {
 }
 
 /** The text of the card, with a "?" that explains the automatic lists. */
-function textField(card: CardView, label: string): HTMLElement {
+function textField(card: CardView, placeholder: string): HTMLElement {
   const world = card.path === WORLD_CARD;
-  const body = h("textarea", { className: "body", id: "card-text", value: bodyOf(card) });
+  const body = h("textarea", { className: "body", id: "card-text", value: bodyOf(card), placeholder });
   body.oninput = () => changeBody(current(card), body.value);
   const example = (list: string, meaning: string) => h("li", {},
     h("button", { type: "button", title: "Insert it in the text", onclick: () => insertList(card, body, list) }, list), ` ${meaning}`);
@@ -950,9 +951,9 @@ function textField(card: CardView, label: string): HTMLElement {
   }, "?");
   button.setAttribute("aria-controls", help.id);
   return h("div", { className: "field" },
-    h("div", { className: "text-label" }, h("label", { htmlFor: body.id }, label), button),
-    help, body, headingsField(card, body),
-    (world || allInside(card.path).length > 0 || LIST.test(bodyOf(card))) && listMenu(card, body));
+    h("div", { className: "text-label" }, h("label", { htmlFor: body.id }, "Text"), button),
+    help, body, h("div", { className: "under-text" }, headingsField(card, body),
+      (world || allInside(card.path).length > 0 || LIST.test(bodyOf(card))) && listMenu(card, body)));
 }
 let helpOpen = false;
 
@@ -965,7 +966,7 @@ function botButtons(card: CardView): Child[] {
 
 const isChanceEvent = (card: CardView) => isByChance({ meta: { probability: value(card, "probability") }, tags: tagsOf(card) });
 const timesOf = (card: CardView) => (value(card, "sillytavern") ?? {}) as Meta;
-/** Draws the settings of an event by chance again, and those under Advanced. */
+/** Draws the settings of an event by chance again, and those under "When it triggers". */
 let showChance = () => {};
 /** What an event had before its box was unticked, to find it again. */
 const chancesBefore = new Map<string, Meta>();
@@ -1001,7 +1002,7 @@ function chanceField(card: CardView, advanced: HTMLElement): HTMLElement {
   };
   showChance = () => {
     const isEvent = isOfType(tagsOf(now()), EVENT), isOn = isChanceEvent(now());
-    advanced.replaceChildren(...(isOn ? [] : [checkbox(now(), "constant", "Always active", false), h("div", { className: "row" }, field("Probability (%)", numberInput(now(), "probability", "100")), field("Minimum messages", numberInput(now(), "minMessages", "0")))]));
+    advanced.replaceChildren(...(isOn ? [] : [explained("constant", checkbox(now(), "constant", "Always active", false)), h("div", { className: "row" }, explained("probability", field("Probability (%)", numberInput(now(), "probability", "100"))), explained("minMessages", field("Minimum messages", numberInput(now(), "minMessages", "0"))))]));
     if (!isEvent) return box.replaceChildren();
     const tick = h("input", { id: "by-chance", type: "checkbox", checked: isOn, onchange: () => turn(tick.checked) });
     const top = h("label", { className: "checkbox" }, tick, "🎲 It happens by chance, while the story goes on");
@@ -1053,8 +1054,7 @@ function chanceField(card: CardView, advanced: HTMLElement): HTMLElement {
 function notesField(card: CardView): HTMLElement {
   const notes = h("textarea", { className: "notes", value: notesOf(card), ariaLabel: "Private notes", placeholder: "What is still undecided, what this card hides, what the scene is for…" });
   notes.oninput = () => changeNotes(current(card), notes.value);
-  return h("details", { className: "private-notes", open: notesOf(card) !== "" }, h("summary", {}, "🔒 Private notes"),
-    h("p", { className: "hint" }, "Only for you. Never exported, never in the image of a bot, and never sent to an AI."), notes);
+  return h("details", { className: "private-notes", open: notesOf(card) !== "" }, ...helpedSummary("🔒 Private notes", "notes-help", "Only for you. Never exported, never in the image of a bot, and never sent to an AI."), notes);
 }
 
 const SILENT = {
@@ -1094,8 +1094,7 @@ function linksField(card: CardView): HTMLElement {
     }
   };
   showLinks();
-  return h("details", { className: "links-field", open: rows.length > 0 }, h("summary", {}, "Links to other cards"),
-    h("p", { className: "hint" }, "What ties this card to another one. Write it once, on one of the two: the other one shows it too. Each link adds a sentence to the end of the text that the model gets."),
+  return h("details", { className: "links-field", open: rows.length > 0 }, ...helpedSummary("Links to other cards", "links-help", "What ties this card to another one. Write it once, on one of the two: the other one shows it too. Each link adds a sentence to the end of the text that the model gets."),
     list, h("button", { type: "button", onclick: () => { rows.push(row({ to: "", text: "" }, false)); draw(); [...list.querySelectorAll("select")].at(-1)?.focus(); } }, "+ Link"));
 }
 
@@ -1151,6 +1150,7 @@ function cardImageField(path: string): HTMLElement {
 function renderEditor() {
   updateAddress();
   showCardImage = () => {};
+  foldsShown = [];
   void listVersions();
   if (tab === "bots" && !trashOpen) return renderBotEditor();
   const card = cardAt(openPath);
@@ -1166,7 +1166,6 @@ function renderEditor() {
     return;
   }
   const world = card.path === WORLD_CARD, parent = parentOf(card.path), by = offBy(card.path);
-  const textLabel = !world && !allInside(card.path).length && parent ? "Text sent to the model (empty: only a line in the list of the card that contains it)" : "Text sent to the model";
   const logic = h("select", { value: "" }, ...Object.entries(LOGIC_LABELS).map(([v, label]) => h("option", { value: v }, label)));
   logic.value = String(value(card, "logic") ?? "and_any");
   logic.onchange = () => change(current(card), "logic", logic.value === "and_any" ? null : logic.value);
@@ -1175,7 +1174,7 @@ function renderEditor() {
   count = h("span", { className: "count" });
   rendered = h("pre");
   mentions = h("div", { className: "mentions" });
-  const usual = h("div", {});
+  const usual = h("div", {}), inList = isListed(card) && !isChanceEvent(card);
   $("editor").replaceChildren(h("div", { className: "form" },
     h("div", { className: "card-tools" }, actions,
       h("button", { id: "write-ai", className: state.ai.ready ? "" : "dimmed", onclick: () => void attempt(() => writeWithAi(current(card))) }, "Write with AI…"),
@@ -1186,39 +1185,107 @@ function renderEditor() {
     isDraft(card.path) && h("p", { className: "hint" }, "Draft: exported as disabled, so it never triggers. Turn it on or change its place to publish it."),
     by && h("p", { className: "hint" }, `Off because ${nameOf(by)}, which contains it, is off. ${isEnabled(card)
       ? "It comes back on with it." : "It is also disabled itself, so it stays off when that one comes back on."}`),
-    h("div", { className: "card-head" }, cardImageField(card.path), h("div", {},
-      h("div", { className: "title" }, field("Name", textInput(card, "name", card.name))),
-      h("div", { className: "row" },
-        !world && field("Type", typeInput(card)),
-        !world && field("Place in the tree", placeInput(card), "wide"),
-        field("Position in the lorebook", numberInput(card, "order", "last"))))),
-    isListed(card) && !isChanceEvent(card) && h("div", { className: "row" },
-      field(parent ? `Short description in the list of ${nameAt(parent)}` : "Short description in the world's list",
-        textInput(card, "summary", "Without it, only the name is listed"), "wide"),
-      field("Rank in the list", numberInput(card, "rank", "last"))),
-    tagInput(card, "keys", "Keys that trigger the entry"),
-    tagInput(card, "secondary", "Secondary keys"),
-    accentsField(card),
-    field("With secondary keys, trigger only if", logic),
+    h("div", { className: "card-head" }, cardImageField(card.path), h("div", { className: "facts" },
+      cardNameField(card),
+      !world && h("div", { className: "type-and-place" }, labelled("Type", typeInput(card)), "in", labelled("Place in the tree", placeInput(card))),
+      explained("keys", tagInput(card, "keys", "Keys")),
+      accentsField(card),
+      inList && field(parent ? `Short description in the list of ${nameAt(parent)}` : "Short description in the world's list",
+        textInput(card, "summary", "Without it, only the name is listed")))),
     chanceField(card, usual),
-    levelField(card),
-    timeField(card),
-    textField(card, textLabel),
+    textField(card, !world && !allInside(card.path).length && parent ? `Without a text, it is only a line in the list of ${nameAt(parent)}` : ""),
     linksField(card),
     notesField(card),
-    mentions,
-    h("details", { open: detailsOpen, ontoggle: (e) => { detailsOpen = (e.target as HTMLDetailsElement).open; } },
-      h("summary", {}, "Advanced"),
+    foldField("when", "When it triggers", () => whenOf(current(card)),
+      explained("secondary", tagInput(card, "secondary", "Secondary keys")),
+      explained("logic", field("With secondary keys, trigger only if", logic)),
       h("div", { className: "row" },
-        checkbox(card, "matchWholeWords", "Match whole words", true), checkbox(card, "case_sensitive", "Case sensitive", false)),
-      usual,
-      h("div", { className: "row" }, tagInput(card, "tags", "Tags", card.folderTags)),
-      keptFields(card)),
+        explained("matchWholeWords", checkbox(card, "matchWholeWords", "Match whole words", true)), explained("case_sensitive", checkbox(card, "case_sensitive", "Case sensitive", false))),
+      usual, levelField(card), timeField(card)),
+    foldField("rest", "Order and tags", () => [`position ${value(current(card), "order") ?? "last"}`, ...(inList && value(current(card), "rank") != null ? [`rank ${value(current(card), "rank")}`] : [])].join(", "),
+      h("div", { className: "row" }, explained("order", field("Position in the lorebook", numberInput(card, "order", "last"))),
+        inList && explained("rank", field("Rank in the list", numberInput(card, "rank", "last")))),
+      explained("tags", tagInput(card, "tags", "Tags", card.folderTags)),
+      keptFields(card),
+      h("div", { className: "path" }, `world/${card.path}`, h("br"), `id: ${card.meta.id ?? "none yet, JanitorAI assigns it on upload"}`)),
     h("details", { open: LIST.test(bodyOf(card)) }, h("summary", {}, "Text as the model gets it", count), rendered),
-    h("div", { className: "path" }, `world/${card.path}`, h("br"), `id: ${card.meta.id ?? "none yet, JanitorAI assigns it on upload"}`)));
+    mentions));
+  showFolds();
   renderActions();
   renderCount();
   renderMentions();
+}
+
+const labelled = <T extends HTMLElement>(label: string, control: T) => { control.ariaLabel = label; control.title = label; return control; };
+
+/** The groups of settings that stay open from one card to the next. */
+const openFolds = new Set<string>();
+let foldsShown: (() => void)[] = [];
+const showFolds = () => { for (const show of foldsShown) show(); };
+/** Settings that few cards need, folded away. Its title says what is set inside. */
+function foldField(id: string, title: string, said: () => string, ...content: Child[]): HTMLElement {
+  const set = h("span", { className: "set" });
+  foldsShown.push(() => { set.textContent = said(); });
+  return h("details", { className: "settings", open: openFolds.has(id), ontoggle: (e) => { openFolds[(e.target as HTMLDetailsElement).open ? "add" : "delete"](id); } },
+    h("summary", {}, title, set), h("div", { className: "form" }, ...content));
+}
+/** When a card comes up, in a few words: only what its keys do not say. */
+function whenOf(card: CardView): string {
+  const listOf = (name: string) => (value(card, name) as unknown[] | null | undefined) ?? [];
+  const secondary = listOf("secondary").length, byChance = isChanceEvent(card), isConstant = Boolean(value(card, "constant")), probability = value(card, "probability"), least = value(card, "minMessages");
+  const level = value(card, "level") as { from: string } | null | undefined, when = value(card, WHEN) as When | null | undefined;
+  const said = [
+    secondary > 0 && `${countOf(secondary, "secondary key")}, ${LOGIC_LABELS[String(value(card, "logic") ?? "and_any")]}`,
+    !byChance && isConstant && "always active",
+    !byChance && probability != null && probability !== 100 && `${probability}%`,
+    !byChance && Boolean(least) && `from message ${least}`,
+    value(card, "matchWholeWords") === false && "also inside words",
+    Boolean(value(card, "case_sensitive")) && "case sensitive",
+    level && `from ${level.from}`,
+    when && whenText(when),
+  ].filter(Boolean);
+  return said.length ? said.join(" · ") : byChance ? "by chance" : listOf("keys").length ? "on its keys" : "";
+}
+/** What the options of a card do, for those whose name does not say it. By their name in the file. */
+const OPTIONS: Record<string, string> = {
+  keys: "When one of these words comes up in the chat, the model gets the text of this card.",
+  secondary: "A second condition, for a key that comes up too often: the card then also needs these words. Most cards do not need any.",
+  logic: "What the secondary keys must do for the card to come up. Without secondary keys, it changes nothing.",
+  matchWholeWords: "With it, the key “art” is not found in “party”. Leave it ticked, unless a key is only a part of a word.",
+  case_sensitive: "With it, the key “Rose” finds the person, and not the flower in “a rose”. But it also misses the name when someone types it without its capital.",
+  constant: "The model gets this card with every message, without waiting for a key. It takes room all the time: keep it for what must never be forgotten.",
+  probability: "The chance that the card comes up when its key is in the chat. At 50, it comes up about one time out of two.",
+  minMessages: "The card stays silent until the chat has this many messages. Good for something that must not come out too early.",
+  level: "The model only gets this card once the last reply of the bot says this level, or a later one. It is not in the list of the card that contains it either. For JanitorAI, the export also gives you a script to paste there, which does the same.",
+  order: "When several cards come up together, it sets their order in what the model reads: a card with a higher number comes later. What comes last often weighs a little more. You can leave it alone.",
+  rank: "Its place among the cards listed there: 1 comes first. Without a number, they follow the alphabet.",
+  tags: "One of them gives the card its type, and its icon. The others are labels of your own. The model does not get them.",
+};
+/** A "?" that opens an explanation. */
+function helpButton(id: string, about: string, help: string): [HTMLButtonElement, HTMLElement] {
+  const text = h("div", { className: "text-help", id, hidden: true }, h("p", {}, help));
+  const button = h("button", { type: "button", className: "help", title: "What it is for", ariaLabel: `What it is for: ${about}`, ariaExpanded: "false", onclick: (e) => {
+    e.preventDefault(); // in a summary, it would fold
+    const around = button.closest("summary")?.parentElement as HTMLDetailsElement | undefined;
+    text.hidden = (!around || around.open) && !text.hidden;
+    if (around) around.open = true;
+    button.ariaExpanded = String(!text.hidden);
+  } }, "?");
+  button.setAttribute("aria-controls", id);
+  return [button, text];
+}
+function helpedSummary(title: string, id: string, help: string): [HTMLElement, HTMLElement] {
+  const [button, text] = helpButton(id, title, help);
+  return [h("summary", {}, title, " ", button), text];
+}
+/** A field or a checkbox, with the "?" of its option. The "?" stays out of the label, which would click it. */
+function explained(option: string, element: HTMLElement): HTMLElement {
+  const isTick = element.classList.contains("checkbox"), [title, control] = [...element.children] as HTMLElement[];
+  const [button, text] = helpButton(`help-${option}`, (isTick ? element : title!).textContent ?? "", OPTIONS[option]!);
+  if (isTick) return h("div", { className: "explained" }, element, button, text);
+  if (element instanceof HTMLLabelElement) control!.id = `option-${option}`;
+  return h("div", { className: element.className }, h("div", { className: "option-label" },
+    element instanceof HTMLLabelElement ? h("label", { htmlFor: control!.id }, title!.textContent) : title, button), text, control);
 }
 
 // --- Levels of a story ---
@@ -1237,8 +1304,7 @@ function levelField(card: CardView): HTMLElement | false {
     ...choices.map((c, i) => h("option", { value: String(i) }, `From ${c.label}`)));
   select.value = at >= 0 ? String(at) : now ? "lost" : "";
   select.onchange = () => { if (select.value !== "lost") { const c = choices[Number(select.value)]; change(current(card), "level", select.value && c ? { bot: c.bot, from: c.from } : null); } };
-  return h("div", { className: "field" }, field("From which level of the story", select),
-    h("p", { className: "hint" }, "The model then only gets this card once the last reply of the bot says this level, or a later one. It is not in the list of the card that contains it either. For JanitorAI, the export also gives you a script to paste there, which does the same."));
+  return explained("level", field("From which level of the story", select));
 }
 
 /** When the card comes up in the story, and its texts for each day. A card that has some always shows them, as its exports have them too. */
@@ -1392,7 +1458,6 @@ async function offerRename(from: string, to: string) {
   renderEditor();
   toast(`${to} replaces ${from} in ${countOf(done, "card")}${unsaved ? `. ${unsaved} of them had other changes, and still ${unsaved === 1 ? "has" : "have"} to be saved` : ""}`);
 }
-let detailsOpen = false;
 
 // --- Bots ---
 
@@ -1931,24 +1996,27 @@ function botTagsField(file: string): HTMLElement {
 }
 
 /** The name, as a title. It is a field only while someone writes in it, or without a name. */
-function botNameField(file: string): HTMLElement {
-  const now = () => botText(botAt(file)!, "name"), box = h("div", { className: "name" });
+const botNameField = (file: string) => nameField(() => botText(botAt(file)!, "name"), (name) => changeBot(file, "name", name));
+/** The name of a card. Without one of its own, it is the one of its file. */
+const cardNameField = (card: CardView) => nameField(() => String(value(current(card), "name") ?? ""), (name) => change(current(card), "name", name || null), card.name);
+function nameField(now: () => string, keep: (name: string) => void, otherwise = ""): HTMLElement {
+  const shown = () => now().trim() || otherwise, box = h("div", { className: "name" });
   const show = (isFocused = false) => {
-    if (!now().trim()) return edit(false);
-    const title = h("button", { type: "button", title: "Edit the name", ariaLabel: `Edit the name: ${now()}`, onclick: () => edit() }, h("span", {}, now()), pencilIcon());
+    if (!shown()) return edit(false);
+    const title = h("button", { type: "button", title: "Edit the name", ariaLabel: `Edit the name: ${shown()}`, onclick: () => edit() }, h("span", {}, shown()), pencilIcon());
     box.replaceChildren(title);
     if (isFocused) title.focus();
   };
   const edit = (isAsked = true) => {
-    const before = now(), input = h("input", { placeholder: "Name", ariaLabel: "Name", value: before, oninput: () => changeBot(file, "name", input.value) });
+    const before = now(), input = h("input", { placeholder: otherwise || "Name", ariaLabel: "Name", value: before, oninput: () => keep(input.value) });
     let isDone = false;
     // Taking the field away also makes it lose the focus.
-    const close = (isFocused: boolean) => { if (!isDone && box.isConnected && now().trim()) { isDone = true; show(isFocused); } };
+    const close = (isFocused: boolean) => { if (!isDone && box.isConnected && shown()) { isDone = true; show(isFocused); } };
     input.onblur = () => close(false);
     input.onkeydown = (e) => {
       if (e.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
       e.preventDefault();
-      if (e.key === "Escape") { input.value = before; changeBot(file, "name", before); }
+      if (e.key === "Escape") { input.value = before; keep(before); }
       close(true);
     };
     box.replaceChildren(input);

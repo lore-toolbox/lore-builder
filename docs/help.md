@@ -27,7 +27,7 @@ Some of the text was not copied. On JanitorAI, click in the `<>` view, press `Ct
 Type the same message in the **Simulator**, on the right.
 
 - **The card is not listed:** its keys are not in the message. Add the words that people really use, in the language of the chat.
-- **The card is blocked:** its secondary keys stop it. Look at **With secondary keys, trigger only if**.
+- **The card is blocked:** its secondary keys stop it. Look at **With secondary keys, trigger only if**, in **When it triggers**.
 - **The card is listed:** the lorebook on JanitorAI may be older than yours. [Export it again](janitorai.md#send-it-to-janitorai), and save it there. On JanitorAI and in SillyTavern, other settings also count, such as the space left for the lorebook.
 
 Also check that the card is not in **Drafts** and that it is **Enabled**.

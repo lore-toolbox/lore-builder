@@ -206,7 +206,7 @@ These features work, but they may still change. To see them, open **Settings**, 
 
 **Time of the story**. The inn in the evening, the market on Saturday, and a weather that changes each day:
 
-1. In a card, open **Time of the story**.
+1. In a card, open **When it triggers**, then **Time of the story**.
 2. Tick the parts of the day or the days of the week when it comes up. With both, both must be right.
 3. Or add texts under **A text for each day**. One is drawn for each new day of the story, and the model gets it after the text of the card. For the weather, make the card always active.
 4. Export, and import it again. For JanitorAI, [paste the script too](janitorai.md#paste-the-script-too).

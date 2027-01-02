@@ -8,7 +8,7 @@ title: Levels of a story
 A bot goes from stranger to friend, and tells its secret only then:
 
 1. In the form of the bot, open **Levels of the story**, and add them in order, such as Strangers, Regular, Friends. For each one, say what leads to it. If you wish, also say what makes it drop.
-2. In the card of the secret, choose from which level it comes up, in **From which level of the story**.
+2. In the card of the secret, choose from which level it comes up, in **When it triggers**, **From which level of the story**.
 3. For SillyTavern, use **Export bot…**, and import the image there, with its lorebook. For JanitorAI, export your world, and [paste the script too](janitorai.md#paste-the-script-too).
 
 The bot then ends each reply with a line such as `[Bond: Friends]`, and SillyTavern, or the script on JanitorAI, reads the last one. There is nothing to set, and no Author's Note to write.
