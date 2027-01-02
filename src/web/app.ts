@@ -4273,9 +4273,9 @@ async function worldTrash() {
   const { deleted, deletedImages } = await api<Home>("home"), all = deleted.length + deletedImages.length, hasSome = all > 0;
   await choose("Trash can", [{ label: "Close", value: false }],
     !hasSome && h("p", {}, "The trash can is empty."),
-    // The bar has the focus at first, and not the red button: Enter must not go there.
-    hasSome && h("div", { className: "trash-bar", tabIndex: -1, autofocus: true }, countOf(all, "item"),
-      h("button", { type: "button", className: "remove", onclick: () => void attempt(empty) }, "Empty trash can")),
+    // The bar takes the place of the buttons at the end. Close has the focus at first: Enter must not go to the red button.
+    hasSome && h("div", { className: "trash-bar" }, h("span", {}, countOf(all, "item")),
+      h("button", { type: "button", className: "remove", onclick: () => void attempt(empty) }, "Empty trash can"), h("button", { autofocus: true }, "Close")),
     hasSome && h("p", { className: "hint" }, "The cards and bots that you removed are in the trash can of their world: open it to see them."),
     ...deleted.map(trashedWorld), ...deletedImages.map(trashedImage));
   async function empty() {
