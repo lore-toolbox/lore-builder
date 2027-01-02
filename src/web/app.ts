@@ -28,7 +28,7 @@ import type { ImportOptions, ImportResult, Side } from "../core/import.js";
 import { folderName, janitorFile, pageFileName, proposalsFile, sillyTavernFile } from "../core/names.js";
 import type { Added, CharacterView, KnownCopy } from "../core/character-file.js";
 import type { LearnView, Proposals, ProposalView } from "../core/learn.js";
-import { type ImageStyle, imagePrompt, MAX_STYLE, STYLES, styleIn, type Subject, withStyle } from "../core/image-prompt.js";
+import { type ImageStyle, imagePrompt, isPersonal, MAX_STYLE, type Background, STYLES, styleIn, type Subject, withPlace, withStyle } from "../core/image-prompt.js";
 import { LANGUAGES } from "../core/languages.js";
 import { followed, type Link, linksOf } from "../core/links.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
@@ -1122,6 +1122,16 @@ function subjectOf(of: CardView | Bot): Subject {
   return { kind: "world", name: nameOf(of), text: bodyOf(of), places: places.sort((a, b) => depth(a) - depth(b)).map(nameOf) };
 }
 
+/** The locations of the world, in the order of the tree, to use one as a background. */
+const placesToBe = () => state.cards.filter((c) => c.path !== WORLD_CARD && !isDraft(c.path) && isEnabled(c) && isOfType(tagsOf(c), "location"));
+const placeAt = (path: string): Background | undefined => { const card = cardAt(path); return card && { name: nameOf(card), summary: String(value(card, "summary") ?? ""), text: bodyOf(card) }; };
+/** The nearest location that contains someone in the tree. */
+function homeOf(of: CardView | Bot): string {
+  const own = "file" in of ? ownCardOf(of) : of, places = placesToBe();
+  for (let path = own && parentOf(own.path); path; path = parentOf(path)) if (places.some((c) => c.path === path)) return path;
+  return "";
+}
+
 interface ImageChoices {
   name: string;
   /** The image shown now, and whether it can be removed. */
@@ -1130,7 +1140,8 @@ interface ImageChoices {
   note?: string;
   upload: () => void;
   set: (image: File | null) => Promise<void>;
-  subject: () => Subject;
+  /** What the prompt is about, and the location where it is. */
+  subject: () => [Subject, home: string];
   more?: { label: string; note: string; src: string; go: () => unknown };
 }
 /** After a click on an image: all that can be done with it. */
@@ -1141,7 +1152,7 @@ async function imageWindow({ name, src, isOwn, note, upload, set, subject, more 
     h("div", { className: src !== undefined ? "image-window" : "" }, src !== undefined && h("img", { className: "whole-image", src, alt: `Image of ${name}` }),
       h("div", { className: "ways" },
         more && way(more.label, more.note, more.go, more.src),
-        way("Generate an image prompt…", "A text to paste in the image tool you like.", () => showImagePrompt(subject())),
+        way("Generate an image prompt…", "A text to paste in the image tool you like.", () => showImagePrompt(...subject())),
         way("Upload from this computer…", "Or drop the file on the image.", upload),
         document.body.dataset.guest === undefined && way("From a URL…", "The world keeps a copy.", () => imageFromUrl(set)),
         note && h("p", { className: "hint" }, note))));
@@ -1162,7 +1173,7 @@ async function imageFromUrl(set: (image: File) => Promise<void>) {
 }
 
 /** Made from the text, without any AI. The world remembers the style, so that its images go together. */
-async function showImagePrompt(subject: Subject) {
+async function showImagePrompt(subject: Subject, home: string) {
   const OWN = "own", before = state.imageStyle ?? "", list = h("select", {});
   let mine = await api<ImageStyle[]>("image/styles", {});
   const own = h("input", { maxLength: MAX_STYLE, placeholder: "stained glass, deep blues and gold", ariaLabel: "My own style" });
@@ -1186,27 +1197,30 @@ async function showImagePrompt(subject: Subject) {
   title.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); keep.click(); } }; // it would copy the prompt
   pick(before);
   const style = () => styleIn(list.value === OWN ? own.value : list.value);
-  const box = h("textarea", { rows: 13, value: imagePrompt(subject, before), ariaLabel: "Prompt" }), error = h("p", { className: "form-error", role: "alert" });
+  const box = h("textarea", { rows: 13, value: imagePrompt({ ...subject, place: placeAt(home) }, before), ariaLabel: "Prompt" }), error = h("p", { className: "form-error", role: "alert" });
   const advice = h("p", { className: "hint" }), advise = () => {
     advice.textContent = style() ? "The world remembers the style, so that all its images go together." : "Choose a style: it is what makes the images of a world go together. The world remembers it.";
   };
+  const places = isPersonal(subject) ? placesToBe() : [], place = h("select", {}, h("option", { value: "" }, "None"), ...places.map((c) => h("option", { value: c.path }, nameOf(c))));
+  place.value = home;
+  place.onchange = () => { box.value = withPlace(box.value, placeAt(place.value)); };
   const restyle = () => { box.value = withStyle(box.value, style()); advise(); };
   advise();
   list.onchange = () => { showOwn(); if (!ownFields.hidden) own.focus(); restyle(); };
   own.oninput = restyle;
   const stop = new AbortController(), shorten = h("button", { type: "button", title: "Your AI provider gets this text, and keeps what an eye can see", onclick: () => void (async () => {
     const asked = box.value;
-    shorten.disabled = box.readOnly = list.disabled = own.disabled = keep.disabled = true;
+    shorten.disabled = box.readOnly = list.disabled = place.disabled = own.disabled = keep.disabled = true;
     shorten.textContent = "Shortening…";
     error.textContent = "";
     try { box.value = (await api<{ prompt: string }>("ai/image-prompt", { prompt: asked }, stop.signal)).prompt; }
     catch (e) { if (!stop.signal.aborted) error.textContent = (e as Error).message; }
-    shorten.disabled = box.readOnly = list.disabled = own.disabled = keep.disabled = false;
+    shorten.disabled = box.readOnly = list.disabled = place.disabled = own.disabled = keep.disabled = false;
     shorten.textContent = "Shorten with AI";
   })() }, "Shorten with AI");
   const isSure = await choose("Image prompt", [{ label: "Copy", value: true }, { label: "Close", value: false }],
     h("p", {}, "Paste it in any image tool, then put the image back here. Change what you like first."),
-    field("Style", list), ownFields, advice,
+    field("Style", list), ownFields, advice, places.length > 0 && field("Background", place),
     box, state.ai.ready && h("div", { className: "row" }, shorten), error);
   stop.abort();
   const { root } = state, next = style();
@@ -1231,7 +1245,7 @@ function cardImageField(path: string): HTMLElement {
     if (!card) return;
     const bot = state.bots.find((b) => b.image !== undefined && ownCardOf(b)?.path === path), name = nameOf(card);
     await imageWindow({
-      name, src: address(card), isOwn: card.image !== undefined, upload: () => input.click(), set: (image) => setCardImage(path, image), subject: () => subjectOf(card),
+      name, src: address(card), isOwn: card.image !== undefined, upload: () => input.click(), set: (image) => setCardImage(path, image), subject: () => [subjectOf(card), homeOf(card)],
       note: isWorld && card.image === undefined && address(card) !== undefined ? "It is the one of the page of the world. Another image here does not change the page." : "",
       ...(bot && { more: { label: "Use the image of its bot", note: botName(bot), src: imageUrl(bot), go: () => setCardImage(path, { bot: bot.file }) } }),
     });
@@ -1977,7 +1991,7 @@ function imageField(file: string): HTMLElement {
     if (!bot) return;
     if (botForm) botForm.image = bot.image;
     const src = bot.image !== undefined ? imageUrl(bot) : undefined, title = src !== undefined ? "See it whole, change it or remove it" : "Click to add an image, or drop one";
-    const open = () => imageWindow({ name: botName(bot), src, isOwn: src !== undefined, upload: () => input.click(), set: (image) => setImage(file, image), subject: () => subjectOf(botAt(file)!) });
+    const open = () => imageWindow({ name: botName(bot), src, isOwn: src !== undefined, upload: () => input.click(), set: (image) => setImage(file, image), subject: () => [subjectOf(botAt(file)!), homeOf(botAt(file)!)] });
     box.replaceChildren(h("button", { type: "button", title, ariaLabel: title, onclick: () => void attempt(open) }, src !== undefined ? h("img", { src, alt: `Image of ${botName(bot)}` }) : nobody()), input);
   };
   showBotImage();

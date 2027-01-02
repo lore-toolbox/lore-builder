@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { imageFromLink, isPublicAddress } from "../core/image-link.js";
-import { imagePrompt, withStyle } from "../core/image-prompt.js";
+import { imagePrompt, withPlace, withStyle } from "../core/image-prompt.js";
 import { StyleList } from "../core/image-styles.js";
 import { createWorld, saveImageStyle } from "../core/worlds.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -83,6 +83,18 @@ test("the prompt of a place, of an item and of the world", () => {
   assert.match(imagePrompt({ kind: "card", name: "The Bell", tags: ["location"], text: "An inn. <!-- a trap -->" }), /^A view of The Bell[\s\S]*An inn\.\n/);
   assert.match(imagePrompt({ kind: "card", name: "Key", tags: ["item"], summary: "Rusty", text: "" }), /an object[\s\S]*Rusty/);
   assert.match(imagePrompt({ kind: "world", name: "Port", text: "A port in the fog. {{user}} rules it.", places: ["Quay", "Bell"] }), /map of Port.*\n\nA port in the fog\.\n\nOn the map: Quay, Bell\./);
+});
+
+test("someone can be in a place of the world", () => {
+  const bell = { name: "The Bell", text: "**The Bell** (Port)\n## Overview\nAn inn by the quay. {{user}} sleeps here. Low beams and a fire. Its cook is a spy." }, quay = { name: "Quay", summary: "Wet stones, $& ropes", text: "{{children}}" };
+  const subject = { kind: "bot" as const, name: "Ines", text: "She is tall.", setting: "A port." }, prompt = imagePrompt({ ...subject, place: bell }, "ink");
+  assert.match(prompt, /\n\nBackground: The Bell\. An inn by the quay\. Low beams and a fire\.\n\nThe world around: A port\./);
+  const moved = withPlace(prompt, quay);
+  assert.match(moved, /\n\nBackground: Quay\. Wet stones, \$& ropes\.\n\nThe world around/);
+  assert.equal(withPlace(moved, undefined), imagePrompt(subject, "ink"));
+  assert.equal(withPlace(imagePrompt(subject, "ink"), bell), prompt);
+  assert.equal(withPlace("Mine.", quay), "Mine.\n\nBackground: Quay. Wet stones, $& ropes.");
+  assert.doesNotMatch(imagePrompt({ kind: "card", tags: ["location"], name: "Loft", text: "Location: Loft (Port)\nNets everywhere.", place: bell }), /Background|Location:/);
 });
 
 test("another style replaces the one of the prompt, and keeps the rest", () => {
