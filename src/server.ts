@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { type BotExportOptions, type BotSaved, type CardView, type Got, type Home, type LibraryGit, type LibraryPage, type OtherLibrary, type Preview, type PreviewRequest, type State, type ToolSettings, type NewVersion, UpdateView, WORLD_HEADER, type WorldsPage } from "./api.js";
 import { aiContext, AiStore, listModels, shortenPrompt, suggestText, testAi } from "./core/ai.js";
 import { imageFromLink } from "./core/image-link.js";
+import { StyleList } from "./core/image-styles.js";
 import { botAiContext, suggestBotText } from "./core/bot-ai.js";
 import { backUp, listBackups, restoreBackup } from "./core/backup.js";
 import { botFiles, createBot, imagePath, listBots, ownCardOf, removeBot, restoreBot, saveBot, setBotImage } from "./core/bots.js";
@@ -223,13 +224,14 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
   const isExperimental = () => experimental || config.experimental;
   const home = (): Home => ({ app: "lore-builder", version, build: BUILD, recent: recent.list(), worlds: worldFolders(recent).length, deleted: listDeleted(recent), deletedImages: folder.trash(), defaultFolder: defaultFolder(), images: folder.count(), demos: [...DEMOS, ...(existsSync(LEVELS_DEMO.root) ? [LEVELS_DEMO] : [])].map(({ id, name, about }) => ({ id, name, about })), separator: sep, ...(apartFolder() && { apart: apartFolder() }) });
 
+  const styles = new StyleList();
   const settings = async (): Promise<ToolSettings> => {
     const network: ToolSettings["network"] = { file: resolve(configFile), needsRestart: false, addresses: ownAddresses(), refused: [...refused] };
     try {
       network.saved = existsSync(configFile) ? parseConfig(readFileSync(configFile, "utf8")).config : config;
       network.needsRestart = !sameValue(network.saved, config);
     } catch (e) { network.error = (e as Error).message; }
-    return { ai: ai.view(), cards: { maxTokens: config.max_tokens }, debug: { isOn: config.debug, isForced: dev }, experimental: { isOn: config.experimental, isForced: experimental }, updates: { isOn: config.check_updates }, git: { repo: config.git_repo, library: config.library_repo, signer: publisher.signer, fallback: await publisher.gitSigner() }, network };
+    return { ai: ai.view(), imageStyles: styles.list(), cards: { maxTokens: config.max_tokens }, debug: { isOn: config.debug, isForced: dev }, experimental: { isOn: config.experimental, isForced: experimental }, updates: { isOn: config.check_updates }, git: { repo: config.git_repo, library: config.library_repo, signer: publisher.signer, fallback: await publisher.gitSigner() }, network };
   };
   /** Only from this computer: another device must not read or change the settings of the tool, nor choose where the key goes. */
   const ownActions: Record<string, (b: any, signal: AbortSignal) => unknown> = {
@@ -414,6 +416,9 @@ export function createLoreServer(recent = new RecentWorlds(), startConfig: Confi
     /** Someone clicked: GitHub is asked now. */
     "/api/updates": async (): Promise<UpdateView> => ({ version, found: await updates.look(version), isAutomatic: config.check_updates, isGit: existsSync(join(LIB, "..", ".git")) }),
     // These two are no place for a world, nor worlds.
+    "/api/image/styles": () => styles.list(),
+    "/api/image/styles/save": (b) => styles.save(b.name, b.style, b.was),
+    "/api/image/styles/remove": (b) => styles.remove(b.style),
     "/api/image/link": async (b) => { const { type, image } = await imageFromLink(b.link); return { type, data: image.toString("base64") }; },
     "/api/folder": (b) => listFolder(b.path, (path) => path === resolve(folder.root) || basename(path) === DELETED_FOLDER),
     "/api/world/create": (b) => fresh(createWorld(b.name, b.folder).root),

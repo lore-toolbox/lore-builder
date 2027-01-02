@@ -195,6 +195,7 @@ They are in the folder `.lore-builder` of your home folder, which is hidden on m
 - `ai.json`: the provider, the model and the API key, readable. Keep it to yourself.
 - `recent.json`, `git.json`, `library.json` and `repos/`: the worlds opened lately, what was published where, and the image of each bot in the library.
 - `libraries.json`: the libraries of other people in your list.
+- `image-styles.json`: the styles of images that you saved. A world has the text of its own style, and needs none of them.
 - `demo/`: the newest demo world, if the library of Lore Builder has a newer one than your version.
 - `learned/`: for each world, what AI said of it. How far each chat was read, the proposals with the passages of the chat they come from, its last 40 answers, and the contradictions it found.
 

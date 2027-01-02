@@ -2,7 +2,8 @@
 import { isOfType, LIST } from "./sections.js";
 
 /** The look of an image. `name` is shown, and `style` goes in the prompt. */
-export const STYLES: { name: string; style: string }[] = [
+export interface ImageStyle { name: string; style: string }
+export const STYLES: ImageStyle[] = [
   { name: "Inked graphic novel", style: "graphic novel, ink lines with watercolor, muted colors" },
   { name: "Watercolor", style: "soft watercolor on paper, light and airy" },
   { name: "Oil painting", style: "classic oil painting, visible brush strokes, warm light" },

@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { imageFromLink, isPublicAddress } from "../core/image-link.js";
 import { imagePrompt, withStyle } from "../core/image-prompt.js";
+import { StyleList } from "../core/image-styles.js";
 import { createWorld, saveImageStyle } from "../core/worlds.js";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 const dir = mkdtempSync(join(tmpdir(), "images-"));
@@ -89,6 +90,23 @@ test("another style replaces the one of the prompt, and keeps the rest", () => {
   assert.equal(mine, "My own words.\n\nStyle: ink, $& gold.");
   assert.equal(withStyle(mine, "oil."), "My own words.\n\nStyle: oil.");
   assert.equal(withStyle(mine, ""), "My own words.");
+});
+
+test("a style is saved under a name, and can be deleted", () => {
+  const list = new StyleList(join(dir, "image-styles.json"));
+  assert.deepEqual(list.list(), []);
+  list.save(" Stained  glass ", "blue\n and gold");
+  list.save("Ash", "charcoal");
+  assert.deepEqual(list.list(), [{ name: "Ash", style: "charcoal" }, { name: "Stained glass", style: "blue and gold" }]);
+  assert.deepEqual(list.save("ash", "charcoal, smudged").map((s) => s.style), ["charcoal, smudged", "blue and gold"]);
+  assert.deepEqual(list.save("Coal", "charcoal, smudged").map((s) => s.name), ["Coal", "Stained glass"]);
+  assert.deepEqual(list.save("Soot", "soot", "charcoal, smudged").map((s) => s.name), ["Soot", "Stained glass"]);
+  list.save("Coal", "charcoal, smudged", "soot");
+  assert.throws(() => list.save("", "x"), /a name/);
+  assert.throws(() => list.save("x", " "), /Describe/);
+  assert.deepEqual(list.remove("blue and gold").map((s) => s.name), ["Coal"]);
+  writeFileSync(join(dir, "image-styles.json"), "{");
+  assert.deepEqual(list.list(), []);
 });
 
 test("the world remembers the style, and its comments stay", () => {

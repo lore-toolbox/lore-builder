@@ -28,7 +28,7 @@ import type { ImportOptions, ImportResult, Side } from "../core/import.js";
 import { folderName, janitorFile, pageFileName, proposalsFile, sillyTavernFile } from "../core/names.js";
 import type { Added, CharacterView, KnownCopy } from "../core/character-file.js";
 import type { LearnView, Proposals, ProposalView } from "../core/learn.js";
-import { imagePrompt, MAX_STYLE, STYLES, styleIn, type Subject, withStyle } from "../core/image-prompt.js";
+import { type ImageStyle, imagePrompt, MAX_STYLE, STYLES, styleIn, type Subject, withStyle } from "../core/image-prompt.js";
 import { LANGUAGES } from "../core/languages.js";
 import { followed, type Link, linksOf } from "../core/links.js";
 import { mentionFinder, replaceName } from "../core/mentions.js";
@@ -1163,32 +1163,50 @@ async function imageFromUrl(set: (image: File) => Promise<void>) {
 
 /** Made from the text, without any AI. The world remembers the style, so that its images go together. */
 async function showImagePrompt(subject: Subject) {
-  const OWN = "own", before = state.imageStyle ?? "", known = STYLES.some((s) => s.style === before);
-  const list = h("select", {}, h("option", { value: "" }, "None"), ...STYLES.map(({ name, style }) => h("option", { value: style }, name)), h("option", { value: OWN }, "My own…"));
-  const own = h("input", { value: known ? "" : before, maxLength: MAX_STYLE, placeholder: "stained glass, deep blues and gold", ariaLabel: "My own style", hidden: known || !before });
-  list.value = known || !before ? before : OWN;
+  const OWN = "own", before = state.imageStyle ?? "", list = h("select", {});
+  let mine = await api<ImageStyle[]>("image/styles", {});
+  const own = h("input", { maxLength: MAX_STYLE, placeholder: "stained glass, deep blues and gold", ariaLabel: "My own style" });
+  const title = h("input", { maxLength: 40, placeholder: "A name, to find it in all your worlds", ariaLabel: "Name of this style" });
+  const keep = h("button", { type: "button", onclick: () => void (async () => {
+    error.textContent = "";
+    try { mine = await api<ImageStyle[]>("image/styles/save", { name: title.value, style: own.value }); pick(styleIn(own.value)); title.value = ""; restyle(); list.focus(); }
+    catch (e) { error.textContent = (e as Error).message; (own.value.trim() ? title : own).focus(); }
+  })() }, "Save");
+  const ownFields = h("div", { className: "own-style" }, own, title, keep);
+  /** Shows this style: one of the list, or the words of an own one. */
+  const pick = (chosen: string) => {
+    const options = (styles: ImageStyle[]) => styles.map(({ name, style }) => h("option", { value: style }, name));
+    list.replaceChildren(h("option", { value: "" }, "None"), ...(mine.length ? [h("optgroup", { label: "My styles" }, ...options(mine)), h("optgroup", { label: "Others" }, ...options(STYLES))] : options(STYLES)), h("option", { value: OWN }, "My own…"));
+    const isKnown = [...mine, ...STYLES].some((s) => s.style === chosen);
+    list.value = isKnown || !chosen ? chosen : OWN;
+    if (list.value === OWN) own.value = chosen;
+    showOwn();
+  };
+  const showOwn = () => { ownFields.hidden = list.value !== OWN; };
+  title.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); keep.click(); } }; // it would copy the prompt
+  pick(before);
   const style = () => styleIn(list.value === OWN ? own.value : list.value);
-  const box = h("textarea", { rows: 16, value: imagePrompt(subject, before), ariaLabel: "Prompt" }), error = h("p", { className: "form-error", role: "alert" });
+  const box = h("textarea", { rows: 13, value: imagePrompt(subject, before), ariaLabel: "Prompt" }), error = h("p", { className: "form-error", role: "alert" });
   const advice = h("p", { className: "hint" }), advise = () => {
     advice.textContent = style() ? "The world remembers the style, so that all its images go together." : "Choose a style: it is what makes the images of a world go together. The world remembers it.";
   };
   const restyle = () => { box.value = withStyle(box.value, style()); advise(); };
   advise();
-  list.onchange = () => { own.hidden = list.value !== OWN; if (!own.hidden) own.focus(); restyle(); };
+  list.onchange = () => { showOwn(); if (!ownFields.hidden) own.focus(); restyle(); };
   own.oninput = restyle;
   const stop = new AbortController(), shorten = h("button", { type: "button", title: "Your AI provider gets this text, and keeps what an eye can see", onclick: () => void (async () => {
     const asked = box.value;
-    shorten.disabled = box.readOnly = list.disabled = own.disabled = true;
+    shorten.disabled = box.readOnly = list.disabled = own.disabled = keep.disabled = true;
     shorten.textContent = "Shortening…";
     error.textContent = "";
     try { box.value = (await api<{ prompt: string }>("ai/image-prompt", { prompt: asked }, stop.signal)).prompt; }
     catch (e) { if (!stop.signal.aborted) error.textContent = (e as Error).message; }
-    shorten.disabled = box.readOnly = list.disabled = own.disabled = false;
+    shorten.disabled = box.readOnly = list.disabled = own.disabled = keep.disabled = false;
     shorten.textContent = "Shorten with AI";
   })() }, "Shorten with AI");
   const isSure = await choose("Image prompt", [{ label: "Copy", value: true }, { label: "Close", value: false }],
     h("p", {}, "Paste it in any image tool, then put the image back here. Change what you like first."),
-    field("Style", list), own, advice,
+    field("Style", list), ownFields, advice,
     box, state.ai.ready && h("div", { className: "row" }, shorten), error);
   stop.abort();
   const { root } = state, next = style();
@@ -5755,7 +5773,7 @@ const listed = (names: string[], and = "and") => names.length < 2 ? names.join()
 // --- Settings of the tool ---
 
 /** The sections of the page, in order. To add one, add its name here with what it shows. */
-const SETTINGS: Record<string, (settings: ToolSettings) => Child[]> = { AI: aiSettings, Cards: cardSettings, Git: gitSettings, Network: networkSettings, Updates: updateSettings, Experimental: experimentalSettings, Debugging: debugSettings };
+const SETTINGS: Record<string, (settings: ToolSettings) => Child[]> = { AI: aiSettings, Cards: cardSettings, "My image styles": styleSettings, Git: gitSettings, Network: networkSettings, Updates: updateSettings, Experimental: experimentalSettings, Debugging: debugSettings };
 
 async function openSettings(section = Object.keys(SETTINGS)[0]!) {
   let settings: ToolSettings;
@@ -5802,6 +5820,41 @@ function settingsForm(content: Child[], save: () => Promise<string>, ...others: 
   const form: HTMLFormElement = h("form", { className: "form", onsubmit: (e: Event) => { e.preventDefault(); void run(save, "Saving…"); } },
     ...content, h("div", { className: "actions" }, h("button", { className: "primary" }, "Save"), ...others), result);
   return { form, run };
+}
+
+/** The styles that were saved in the window of the image prompt, and new ones. */
+function styleSettings(settings: ToolSettings): Child[] {
+  const rows = h("div", { className: "image-styles" }), none = h("p", { className: "empty" }, "No style yet."), savedIn = new Map<HTMLElement, () => ImageStyle | undefined>();
+  const row = (saved?: ImageStyle) => {
+    let was = saved;
+    const name = h("input", { value: was?.name ?? "", maxLength: 40, placeholder: "Stained glass", required: true }), style = h("textarea", { rows: 2, value: was?.style ?? "", maxLength: MAX_STYLE, placeholder: "stained glass, deep blues and gold", required: true });
+    const keep = h("button", { className: "primary" }, "Save"), said = h("p", { role: "status" });
+    const show = () => { keep.disabled = name.value === (was?.name ?? "") && style.value === (was?.style ?? ""); none.hidden = rows.childElementCount > 0; };
+    name.oninput = style.oninput = () => { said.textContent = ""; show(); };
+    const run = async (action: () => Promise<void>) => { said.className = ""; try { await action(); } catch (e) { said.className = "form-error"; said.textContent = (e as Error).message; } show(); };
+    const box: HTMLFormElement = h("form", { className: "form", onsubmit: (e: Event) => { e.preventDefault(); void run(async () => {
+      settings.imageStyles = await api<ImageStyle[]>("image/styles/save", { name: name.value, style: style.value, was: was?.style });
+      const added = was = settings.imageStyles.find((s) => s.style === styleIn(style.value))!;
+      name.value = added.name;
+      style.value = added.style;
+      said.textContent = "Saved.";
+      // One with the same name or the same words gave its place. The new ones that are not saved yet stay.
+      for (const [other, its] of savedIn) if (other !== box && its() && !settings.imageStyles.some((s) => s.style === its()!.style)) other.remove();
+    }); } },
+      field("Name", name), field("Style", style), h("div", { className: "actions" }, keep, h("button", { type: "button", className: "remove", onclick: () => void run(async () => {
+        if (was) settings.imageStyles = await api<ImageStyle[]>("image/styles/remove", { style: was.style });
+        box.remove();
+      }) }, "Delete")), said);
+    savedIn.set(box, () => was);
+    show();
+    return box;
+  };
+  rows.replaceChildren(...settings.imageStyles.map(row));
+  none.hidden = rows.childElementCount > 0;
+  return [
+    h("p", {}, "For the prompts of images, in all your worlds. A world keeps the style it uses, even if you change or delete it here."),
+    none, rows, h("div", {}, h("button", { type: "button", onclick: () => { rows.append(row()); none.hidden = true; rows.lastElementChild!.querySelector("input")!.focus(); } }, "+ Style")),
+  ];
 }
 
 /** The folder is hidden on most systems. */

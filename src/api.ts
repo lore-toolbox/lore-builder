@@ -1,4 +1,5 @@
 /** The JSON exchanged between the server and the web page. */
+import type { ImageStyle } from "./core/image-prompt.js";
 import type { WorldTile } from "./core/my-worlds.js";
 import type { ConflictView } from "./core/checkup.js";
 import type { AiView } from "./core/ai.js";
@@ -160,6 +161,7 @@ export interface UpdateView { version: string; found: Found; isAutomatic: boolea
 export interface ToolSettings {
   ai: AiView;
   cards: { maxTokens: number };
+  imageStyles: ImageStyle[];
   /** `isForced`: on until the program ends, because it was started with --dev. */
   debug: { isOn: boolean; isForced: boolean };
   /** The same, with --experimental. */
