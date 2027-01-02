@@ -142,6 +142,9 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .portrait canvas { display: block; width: 100%; height: 100%; }
 /* The top of a card, as the one of a bot, but with its image on the side: its text then starts on the first screen. */
 .card-head { display: flex; gap: 18px; align-items: flex-start; padding-top: 6px; }
+.card-head .avatar { width: 150px; height: 225px; }
+.card-head .facts .always { text-align: left; }
+.card-head .bot-tags .hint { text-align: left; }
 .card-head .facts { flex: 1; min-width: 0; flex-flow: column; align-items: stretch; gap: 12px; }
 .card-head .name > * { padding-left: 0; text-align: left; justify-content: flex-start; }
 .type-and-place { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
@@ -351,6 +354,7 @@ dialog p { margin: 0; }
   .card-tools { top: 0; }
   .card-image:not(.wide-image) button { width: 100px; }
   .wide-image button { height: 200px; }
+  .card-head .avatar { width: 100px; height: 150px; }
   nav, #editor, aside { border: 0; border-bottom: 1px solid var(--line); overflow: visible; }
   #tree { max-height: 40vh; overflow-y: auto; }
 }

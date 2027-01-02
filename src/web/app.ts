@@ -2099,8 +2099,9 @@ function renderBotEditor() {
       h("button", { onclick: () => void attempt(() => exportBot(file)) }, "Export bot…"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
     banner,
-    h("div", { className: "sheet" }, imageField(file),
-      h("div", { className: "facts" }, botNameField(file), botLanguageField(file, () => { const now = botTagsField(file); tags.replaceWith(now); tags = now; }), tags, about, explained, total)),
+    h("div", { className: "card-head" }, imageField(file),
+      h("div", { className: "facts" }, botNameField(file),
+        h("div", { className: "type-and-place" }, botLanguageField(file, () => { const now = botTagsField(file); tags.replaceWith(now); tags = now; }), tags, about), explained, total)),
     ...fields("main"), greetingFields(file), levelsField(file),
     h("details", { open: BOT_FIELDS.some((f) => f.group === "more" && botText(bot, f.key)) }, h("summary", {}, "More fields"), h("div", { className: "form" }, ...fields("more"))),
     h("div", { className: "path" }, `bots/${file}`)));
