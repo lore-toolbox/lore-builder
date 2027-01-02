@@ -432,9 +432,10 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 #library .hint { padding: 0; }
 .library-group:not(.others):not(:has(.stored:not([hidden]))), .library-world:not(:has(.stored:not([hidden]))) { display: none; }
 .library-worlds { display: flex; flex-wrap: wrap; gap: 14px 24px; }
-.library-world { max-width: 100%; }
-.library-world > div { display: flex; flex-wrap: wrap; gap: 12px; }
-.library-world .stored { width: 156px; }
+/* The images of a line have the same height, also those of other worlds: their buttons are then level. */
+.library-world { display: flex; flex-direction: column; max-width: 100%; }
+.library-world > div:last-child { flex: 1; display: flex; flex-wrap: wrap; gap: 12px; }
+.library-world .stored { width: 160px; }
 /* As wide as its images, whatever its length */
 #library .library-world > :is(h3, h4) { width: 0; min-width: 100%; margin: 0 0 6px; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-group h3 { font-size: 15px; margin-top: 8px; }
@@ -467,7 +468,7 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; 
 .world-page .same { color: var(--accent); }
 .world-page .changed { color: var(--warning); }
 #library .world-page .hint { margin: 0; }
-.stored-tools { display: flex; align-items: center; gap: 6px; padding: 6px; border-top: 1px solid var(--line); }
+.stored-tools { display: flex; align-items: center; gap: 4px; padding: 6px; border-top: 1px solid var(--line); }
 .stored-tools button { padding: 4px 8px; font-size: 13px; }
 .stored-tools button:last-child:not(:only-child) { margin-left: auto; padding: 5px; }
 .stored-tools .end { margin-left: auto; padding: 5px; }

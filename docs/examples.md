@@ -5,7 +5,7 @@ description: Links, random events and levels, on cards that you can open and cha
 
 # Learn from the demo worlds
 
-Some things are easier to understand on a finished card. The demo worlds have one of each. Open them in your browser, or on your computer with **Try a demo…**, on the start screen: you get your own copy, so change anything.
+Some things are easier to understand on a finished card. The demo worlds have one of each. Open them in your browser, or on your computer with **Worlds**, **Try a demo…**: you get your own copy, so change anything.
 
 ## Links between cards
 

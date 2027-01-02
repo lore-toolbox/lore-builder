@@ -2791,7 +2791,7 @@ async function duplicateWorld(world: { root: string; name: string } = state) {
   });
 }
 
-/** From the start screen. The copy is then a world like any other. */
+/** The copy is then a world like any other. */
 async function loadDemo(id: string) {
   toast("Loading it…");
   const { root, isOld, isEdited } = await api<DemoCopy>("world/demo", { id });
@@ -2804,8 +2804,8 @@ async function loadDemo(id: string) {
   openInPage((await api<DemoCopy>("world/demo", { id, renew: true })).root);
 }
 
-/** Back to the start screen. */
-async function closeWorld() {
+/** From anywhere. The world that is open is then closed. */
+async function goToStart() {
   if (!await settleUnsaved("Close without them", "These changes are lost if you close the world now:")) return;
   drafts.clear();
   botDrafts.clear();
@@ -3045,6 +3045,7 @@ function showWorlds({ worlds, deleted, folder, withRepo, hasLibrary, withBots, i
   showInLibrary([
     h("div", { className: "library-tools" }, h("h2", {}, `My worlds: ${countOf(worlds.length, "world")}`),
       h("button", { className: "primary", onclick: () => void attempt(() => newWorld()) }, "Create new world"), h("button", { onclick: () => void attempt(chooseImport) }, "Import…"),
+      h("button", { onclick: () => void attempt(tryDemo) }, "Try a demo…"),
       h("button", { title: "For a world that is kept elsewhere", onclick: () => void attempt(openWorld) }, "Open another folder…")),
     // Git is an extra: without it, one quiet line offers it.
     isHere && alone.length > 0 && h("p", { className: "hint" }, alone.length === worlds.length ? "They are only on this computer. " : `Only on this computer: ${alone.map((w) => w.name).join(", ")}. `, h("button", { className: "link", onclick: () => void attempt(() => openSettings("Git")) }, "Keep a copy on git…")),
@@ -4320,12 +4321,12 @@ function renderWorldsMenu({ recent, deleted, deletedImages }: Pick<Home, "recent
   const removed = deleted.length + deletedImages.length;
   const others = recent.filter((w) => w.root !== state.root);
   $("worlds-menu").replaceChildren(
-    menuItem("New world…", () => newWorld()), menuItem("My worlds…", openMyWorlds),
+    menuItem("Start screen", goToStart), h("hr"),
+    menuItem("New world…", () => newWorld()), menuItem("Try a demo…", tryDemo), menuItem("My worlds…", openMyWorlds),
     ...(others.length ? submenu("Recent worlds", ...others.map((w) => menuItem(w.name, () => openInPage(w.root), folderNote(w, recent)))) : []),
     menuItem("Get a world from a link…", getWorld),
     h("hr"),
-    menuItem(`Trash can${removed && !worldOpen() ? ` (${removed})` : ""}`, openTrash),
-    ...(worldOpen() ? [menuItem("Close current world", closeWorld)] : []));
+    menuItem(`Trash can${removed && !worldOpen() ? ` (${removed})` : ""}`, openTrash));
 }
 
 function renderLibraryMenu() {
@@ -4450,6 +4451,7 @@ function chooseImport() {
 
 const chooseDemo = (demos: Home["demos"]) => chooseWay("Try a demo", "You get your own copy, in your folder of worlds: change anything.",
   demos.map(({ id, name, about }) => ({ label: name, note: `${about.charAt(0).toUpperCase()}${about.slice(1)}.`, go: () => loadDemo(id) })));
+const tryDemo = async () => chooseDemo((await api<Home>("home")).demos);
 
 /** The others are a click away, so that the start screen needs no scrolling. */
 const SHOWN_WORLDS = 3;

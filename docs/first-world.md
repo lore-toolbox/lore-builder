@@ -5,7 +5,7 @@ description: Create a world, write cards, and see which ones a message triggers
 
 # Make your first world
 
-To look around first, choose **Try a demo…** on the start screen, then **Saltmere**. You get your own copy of this small foggy island, so try anything. It is then a world like the others, that you can open again or delete. The pictures of this guide come from it. It also has a bot, in the **Bots** tab: Odile Marsh, the keeper of the lighthouse. There is a second one for those who prefer fantasy: **Brackenhold**, a town that keeps its dragon asleep. If the demo changed in a later version, the same button offers the new one, and your copy goes to the trash can. To come back to the start screen, choose **Close current world** in the **Worlds** menu.
+To look around first, choose **Try a demo…** on the start screen or in the **Worlds** menu, then **Saltmere**. You get your own copy of this small foggy island, so try anything. It is then a world like the others, that you can open again or delete. The pictures of this guide come from it. It also has a bot, in the **Bots** tab: Odile Marsh, the keeper of the lighthouse. There is a second one for those who prefer fantasy: **Brackenhold**, a town that keeps its dragon asleep. If the demo changed in a later version, the same button offers the new one, and your copy goes to the trash can. To come back to the start screen, choose **Close current world** in the **Worlds** menu.
 
 ## Create it
 
