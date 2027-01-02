@@ -11,7 +11,7 @@ import { cardFromBot } from "../core/bot-cards.js";
 import { lint } from "../core/lint.js";
 import { ConflictError, removeCard } from "../core/edit.js";
 import { build } from "../core/export.js";
-import { PERSONA_OUTLINE } from "../core/bot-fields.js";
+import { PERSONA_OUTLINE, sheetText } from "../core/bot-fields.js";
 import { cleanPng, withCharacter } from "../core/png.js";
 import { buildSillyTavern, exportBot } from "../core/sillytavern.js";
 import { listTrash } from "../core/trash.js";
@@ -195,4 +195,9 @@ test("a character made from a bot joins the world, and both remember each other"
   const other = createBot(u, "Another Wren", path);
   assert.deepEqual(card(path).meta.bots, [file, other]);
   assert.throws(() => cardFromBot(u, "gone.yaml"), /no longer there/);
+});
+
+test("a sheet becomes a text, with a line for each thing that was filled in", () => {
+  assert.equal(sheetText(["34", "", "  Tall,\n grey braid ", " ", "Counts the boats"]), "Age: 34\nAppearance: Tall, grey braid\nHabits: Counts the boats");
+  assert.equal(sheetText([]), "");
 });

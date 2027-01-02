@@ -55,3 +55,14 @@ export const BOT_FIELDS: BotField[] = [
   { key: "creator_notes", label: "Creator's Notes", group: "more", rows: 3, hint: "For the people who use the bot. Not sent to the model." },
 ];
 export const GREETINGS = "alternate_greetings";
+
+/** What to say of a character, to start its description from. All of it is optional. */
+export const SHEET: { label: string; example: string; rows: number }[] = [
+  { label: "Age", example: "34", rows: 1 },
+  { label: "Occupation", example: "Keeper of the lighthouse", rows: 1 },
+  { label: "Appearance", example: "Tall, grey braid, a coat with too many pockets", rows: 2 },
+  { label: "Personality", example: "Patient, dry humor, hates being thanked", rows: 2 },
+  { label: "Habits", example: "Counts the boats, talks to the gulls", rows: 2 },
+];
+/** As text, one line for each that was filled in: from then on, it is a description like any other. */
+export const sheetText = (values: string[]) => SHEET.flatMap(({ label }, i) => { const value = (values[i] ?? "").trim().replace(/\s+/g, " "); return value ? [`${label}: ${value}`] : []; }).join("\n");

@@ -2,7 +2,7 @@ import type { BotExportOptions, BotSaved, CardView, Got, Home, LibraryGit, Libra
 import type { WorldTile } from "../core/my-worlds.js";
 import type { AiContext, Suggestion } from "../core/ai.js";
 import type { Meta } from "../core/card.js";
-import { BOT_FIELDS, type BotField, filledPersona, GREETINGS, PERSONA, PERSONA_NAME, personaOf } from "../core/bot-fields.js";
+import { BOT_FIELDS, filledPersona, GREETINGS, PERSONA, PERSONA_NAME, personaOf, SHEET, sheetText, type BotField } from "../core/bot-fields.js";
 import type { Bot } from "../core/bots.js";
 import type { Check } from "../core/hidden-checks.js";
 import type { History, Row } from "../core/history.js";
@@ -134,7 +134,7 @@ const GUIDE = "https://lore-toolbox.github.io/lore-builder/";
 /** The page of the guide about a window, by the start of its title, or by its end after a space. */
 const HELP: [title: string, page: string][] = [
   ["Create new world", "first-world.html"], ["Import JSON", "janitorai.html"], ["Changed on both sides", "janitorai.html#you-changed-something-on-both-sides"], ["Export to JanitorAI", "janitorai.html#send-it-to-janitorai"],
-  ["One more thing to paste", "janitorai.html#paste-the-script-too"], ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Share ", "library.html#propose-a-bot-for-the-official-library"], ["Propose ", "library.html#propose-your-own-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["History of", "first-world.html#go-back-to-an-earlier-version"], ["Export the lorebook", "first-world.html#all-your-worlds"], ["Open another folder", "first-world.html#all-your-worlds"], ["Delete world", "first-world.html#all-your-worlds"], ["Export ", "sillytavern.html#export-a-bot"], ["Download ", "library.html#play-one"], [" for SillyTavern", "sillytavern.html#export-a-bot"], [" for JanitorAI", "janitorai.html#bring-your-bot-there"],
+  ["One more thing to paste", "janitorai.html#paste-the-script-too"], ["Export to SillyTavern", "sillytavern.html"], ["Import from an image", "library.html"], ["Import notes", "obsidian.html"], ["Import lorebook", "sillytavern.html#bring-a-lorebook-here"], ["Import ", "library.html"], ["Get a world", "share.html"], ["Add a library", "library.html#open-the-library-of-someone"], ["Remove library", "library.html#open-the-library-of-someone"], ["Save to library", "library.html#keep-a-library"], ["Share ", "library.html#propose-a-bot-for-the-official-library"], ["Propose ", "library.html#propose-your-own-library"], ["Library", "library.html#open-the-library-of-someone"], ["Page of the world", "page.html"], ["Replay ", "replay.html"], ["Publish image", "library.html#put-it-on-git"], ["Publish page", "page.html#put-it-in-your-library-on-git"], ["Take off git", "library.html#put-it-on-git"], ["Remove image", "library.html#keep-a-library"], ["Publish", "share.html#publish-with-git"], ["Start from a sheet", "sillytavern.html#the-bots"], ["Write with AI", "ai.html"], ["World check-up", "checkup.html"], ["Map of the world", "checkup.html#see-the-world-as-a-map"], ["Check for updates", "install.html#updating"], ["Try ", "try.html"], ["Learn from", "chats.html"], ["Proposals from", "chats.html#answer-the-proposals"], ["History of", "first-world.html#go-back-to-an-earlier-version"], ["Export the lorebook", "first-world.html#all-your-worlds"], ["Open another folder", "first-world.html#all-your-worlds"], ["Delete world", "first-world.html#all-your-worlds"], ["Export ", "sillytavern.html#export-a-bot"], ["Download ", "library.html#play-one"], [" for SillyTavern", "sillytavern.html#export-a-bot"], [" for JanitorAI", "janitorai.html#bring-your-bot-there"],
 ];
 const helpLink = (page: string) => h("a", { className: "help", href: GUIDE + page, target: "_blank", rel: "noreferrer" }, "Help");
 
@@ -1818,7 +1818,7 @@ function botField(file: string, { key, label, hint, rows, start }: BotField): HT
     copy.disabled = !used;
     if (insert) insert.hidden = text.value.trim() !== "";
   });
-  return h("div", { className: "field" }, h("div", { className: "bot-label" }, h("label", { htmlFor: id }, label), count, insert,
+  return h("div", { className: "field" }, h("div", { className: "bot-label" }, h("label", { htmlFor: id }, label), count, insert, key === "description" && sheetButton(file, text),
     AI_FIELDS.includes(key) && h("button", { type: "button", className: state.ai.ready ? "" : "dimmed", ariaLabel: `Write with AI: ${label}`, onclick: () => void attempt(() => writeBotWithAi(file, key, label)) }, "Write with AI…"), copy),
     key === "description" && allInPersonality(file), text, h("p", { className: "hint" }, hint));
 }
@@ -1827,8 +1827,25 @@ const LONG_PERSONALITY = 50;
 /** On JanitorAI, many authors write the whole character in the personality. Its description is then empty here, as if something was lost. */
 function allInPersonality(file: string): HTMLElement {
   const line = h("p", { className: "offer" }, "Empty, and that is fine: the character is in Personality summary, below, and the model reads it there.");
-  counters.push(() => { const bot = botAt(file)!; line.hidden = botText(bot, "description").trim() !== "" || tokensOf(botText(bot, "personality")) < LONG_PERSONALITY; });
+  counters.push(() => { const bot = botAt(file)!; line.hidden = botText(bot, "description").trim() !== "" || !isInPersonality(bot); });
   return line;
+}
+const isInPersonality = (bot: Bot) => tokensOf(botText(bot, "personality")) >= LONG_PERSONALITY;
+/** A few questions, for who does not know how to start a description. Not for a character that is already told elsewhere. */
+function sheetButton(file: string, description: HTMLTextAreaElement): HTMLElement {
+  const button = h("button", { type: "button", onclick: () => void attempt(async () => {
+    const boxes = SHEET.map(({ example, rows }) => (rows > 1 ? h("textarea", { rows, placeholder: example }) : h("input", { placeholder: example })));
+    const isSure = await choose("Start from a sheet", [{ label: "Write the description", value: true }],
+      h("p", {}, "Fill in what you like, and leave the rest empty. It becomes the text of the description, which you can then change."),
+      ...SHEET.map(({ label }, i) => field(label, boxes[i]!)));
+    const text = sheetText(boxes.map((b) => b.value));
+    if (!isSure || !text) return;
+    description.value = text;
+    changeBot(file, "description", text);
+    description.focus();
+  }) }, "Start from a sheet…");
+  counters.push(() => { const bot = botAt(file)!; button.hidden = botText(bot, "description").trim() !== "" || isInPersonality(bot); });
+  return button;
 }
 /** Update the token counts and copy buttons of the open form. */
 let counters: (() => void)[] = [];
