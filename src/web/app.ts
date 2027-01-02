@@ -1407,8 +1407,8 @@ function levelsField(file: string): HTMLElement {
   }));
   draw();
   showStarts();
-  return h("details", { open: list.length > 0 }, h("summary", {}, "Levels of the story"),
-    h("div", { className: "form" }, h("p", { className: "hint" }, "The bot ends each reply with a line such as [Bond: Friends], goes up one level at a time, and down after something serious. In a card, you can then choose from which level it comes up. In SillyTavern, the export does the rest. On JanitorAI, you also paste a script."),
+  return h("details", { open: list.length > 0 }, ...helpedSummary("Levels of the story", "levels-help", "The bot ends each reply with a line such as [Bond: Friends], goes up one level at a time, and down after something serious. In a card, you can then choose from which level it comes up. In SillyTavern, the export does the rest. On JanitorAI, you also paste a script."),
+    h("div", { className: "form" },
       field("Label of the line", label), rows, h("div", { className: "row" }, field("The story starts at", starts), field("Messages before the next level (optional)", pace), hasPoints && field("Points before the next level (experimental, optional)", points)),
       h("p", { className: "hint" }, "With 30, for example, a level holds for 30 messages, yours and those of the bot, before the bot can go up again. It can still drop at any time. Only in SillyTavern: a script of JanitorAI does not see far enough to count."),
       hasPoints && h("p", { className: "hint" }, `With points, from ${MIN_POINTS} to ${MAX_POINTS}, small things add up: the bot gains one when {{user}} pleases {{char}}, and loses one when {{user}} hurts {{char}}. What leads to the next level is worth three. They are hidden in the last line of each reply, and replace the number of messages.`),
@@ -1917,9 +1917,10 @@ function botField(file: string, { key, label, hint, rows, start }: BotField): HT
     copy.disabled = !used;
     if (insert) insert.hidden = text.value.trim() !== "";
   });
-  return h("div", { className: "field" }, h("div", { className: "bot-label" }, h("label", { htmlFor: id }, label), count, insert, key === "description" && sheetButton(file, text),
+  const [help, explanation] = helpButton(`help-${id}`, label, hint);
+  return h("div", { className: "field" }, h("div", { className: "bot-label" }, h("label", { htmlFor: id }, label), help, count, insert, key === "description" && sheetButton(file, text),
     AI_FIELDS.includes(key) && h("button", { type: "button", className: state.ai.ready ? "" : "dimmed", ariaLabel: `Write with AI: ${label}`, onclick: () => void attempt(() => writeBotWithAi(file, key, label)) }, "Write with AI…"), copy),
-    key === "description" && allInPersonality(file), text, h("p", { className: "hint" }, hint));
+    explanation, key === "description" && allInPersonality(file), text);
 }
 /** From this many tokens, a personality is more than a few words. */
 const LONG_PERSONALITY = 50;
@@ -1962,13 +1963,14 @@ function personaField(file: string, { hint, start }: BotField): HTMLElement {
   };
   const insert = h("button", { type: "button", onclick: () => { text.value = start!.text; change(); text.focus(); text.setSelectionRange(5, 5); } }, start!.button);
   counters.push(() => { insert.hidden = text.value.trim() !== ""; });
-  return h("fieldset", { className: "field persona" }, h("legend", {}, "Recommended persona"),
-    h("div", { className: "bot-label" }, insert, copyOf("Name", () => name.value.trim()), copyOf("Description", () => filledPersona(text.value))), name, text, h("p", { className: "hint" }, hint));
+  const [help, explanation] = helpButton("help-persona", "Recommended persona", hint);
+  return h("fieldset", { className: "field persona" }, h("legend", {}, "Recommended persona ", help), explanation,
+    h("div", { className: "bot-label" }, insert, copyOf("Name", () => name.value.trim()), copyOf("Description", () => filledPersona(text.value))), name, text);
 }
 
 function greetingFields(file: string): HTMLElement {
   const list = h("div", { className: "field" });
-  const all = () => greetingsOf(botAt(file)!);
+  const all = () => greetingsOf(botAt(file)!), [help, explanation] = helpButton("help-greetings", "Other first messages", "Alternate Greetings in SillyTavern: you pick one when a chat starts.");
   const draw = () => list.replaceChildren(
     ...all().map((greeting, i) => {
       const text = h("textarea", { rows: 5, value: greeting, ariaLabel: `Other first message ${i + 1}`,
@@ -1977,12 +1979,11 @@ function greetingFields(file: string): HTMLElement {
         h("button", { type: "button", onclick: () => void attempt(async () => { if (await copyText(text.value, "the message")) toast("Message copied"); }) }, "Copy"),
         h("button", { type: "button", onclick: () => { changeBot(file, GREETINGS, all().filter((_, j) => j !== i)); draw(); } }, "Remove")), text);
     }),
-    h("div", {}, h("button", { type: "button", onclick: () => {
+    h("div", { className: "explained" }, h("button", { type: "button", onclick: () => {
       changeBot(file, GREETINGS, [...all(), ""]);
       draw();
       [...list.querySelectorAll("textarea")].at(-1)?.focus();
-    } }, "+ Other first message")),
-    h("p", { className: "hint" }, "Alternate Greetings in SillyTavern: you pick one when a chat starts."));
+    } }, "+ Other first message"), help, explanation));
   draw();
   return list;
 }

@@ -131,9 +131,11 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
 #bots { flex: 1 0 auto; }
 #bots .new { width: 100%; margin-top: 8px; }
-.bot-label { display: flex; align-items: center; gap: 8px; }
-.bot-label label, .bot-label .name { font-weight: 600; flex: 1; }
-.bot-label button { font-size: 12px; padding: 3px 9px; }
+.bot-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.bot-label label, .bot-label .name { font-weight: 600; }
+.bot-label .name { flex: 1; }
+.bot-label .mark { margin-left: auto; }
+.bot-label button:not(.help) { font-size: 12px; padding: 3px 9px; }
 .bot-label .mark { font-variant-numeric: tabular-nums; }
 .field > .hint { padding: 0; }
 .thumb { flex: none; width: 26px; height: 26px; border-radius: 50%; overflow: hidden; background: var(--soft); }
@@ -259,7 +261,7 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .headings ul { margin: 4px 0 0; padding-left: 18px; }
 .text-label, .option-label { display: flex; align-items: center; gap: 6px; }
 .option-label { color: var(--muted); font-size: 12px; }
-.option-label .help, .explained .help, summary .help { width: 17px; height: 17px; font-size: 11px; }
+.option-label .help, .explained .help, summary .help, .bot-label .help, legend .help { width: 17px; height: 17px; font-size: 11px; }
 .explained { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .explained .text-help { width: 100%; }
 .row > :has(> .text-help:not([hidden])) { flex-basis: 100%; }
