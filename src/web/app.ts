@@ -1780,13 +1780,12 @@ function imageField(file: string): HTMLElement {
     const bot = botAt(file);
     if (!bot) return;
     if (botForm) botForm.image = bot.image;
+    const has = bot.image !== undefined, title = has ? "Click or drop another image to replace it" : "Click to choose an image, or drop one";
     box.replaceChildren(
-      h("button", { type: "button", title: "Choose an image", ariaLabel: "Choose an image", onclick: () => input.click() },
-        bot.image !== undefined ? h("img", { src: imageUrl(bot), alt: `Image of ${botName(bot)}` }) : nobody()),
-      h("div", {}, h("p", { className: "hint" }, bot.image !== undefined ? "Drop another image to replace it." : "Drop an image here, or click to choose one. It becomes the avatar in SillyTavern. PNG, JPEG or WebP."),
-        bot.image !== undefined && h("button", { type: "button", onclick: () => void attempt(async () => {
-          if (await choose("Remove this image?", [{ label: "Remove", value: true, className: "remove" }], h("p", {}, "It is deleted from the world. Your original file is not touched."))) await setImage(file, null);
-        }) }, "Remove image")), input);
+      h("button", { type: "button", title, ariaLabel: title, onclick: () => input.click() }, has ? h("img", { src: imageUrl(bot), alt: `Image of ${botName(bot)}` }) : nobody()),
+      ...(has ? [h("button", { type: "button", className: "off", title: "Remove the image", ariaLabel: "Remove the image", onclick: () => void attempt(async () => {
+        if (await choose("Remove this image?", [{ label: "Remove", value: true, className: "remove" }], h("p", {}, "It is deleted from the world. Your original file is not touched."))) await setImage(file, null);
+      }) }, "×")] : []), input);
   };
   showBotImage();
   return box;
@@ -1882,9 +1881,9 @@ function botLanguageField(file: string, changed: () => void): HTMLElement {
     changeBot(file, LANGUAGE, pick.value);
     // Its tag would bring the former one back.
     if (left.length < tags.length) { changeBot(file, TAGS, left); changed(); }
-  } }, new Option("Not specified", ""), ...LANGUAGE_CODES.map((code) => new Option(languageLabel(code), code)));
+  }, ariaLabel: "Language", title: "Language" }, new Option("Language not specified", ""), ...LANGUAGE_CODES.map((code) => new Option(languageLabel(code), code)));
   pick.value = languageOf(fields()) ?? "";
-  return h("div", { className: "bot-tags" }, field("Language", pick), h("p", { className: "hint" }, "The one of its first message, which the chat then follows. It is there to find the bot in a library. The model does not get it: to have replies in this language, say so in the bot."));
+  return pick;
 }
 
 /** The tags of a bot, chosen in a list that is the same for everybody. Those that came with its file stay, apart. */
@@ -1895,7 +1894,7 @@ function botTagsField(file: string): HTMLElement {
     const saved = botAt(file)?.fields[TAGS], next = [...listed, ...others];
     changeBot(file, TAGS, same(allTagsIn(saved), next) ? saved ?? [] : next);
   };
-  const kept = h("p", { className: "hint" }, `Also in its file: ${others.join(", ")}. SillyTavern shows them, the library does not. `,
+  const kept = h("p", { className: "hint", title: "SillyTavern shows them, the library does not" }, `Also in its file: ${others.join(", ")}. `,
     h("button", { type: "button", className: "link", onclick: () => { set(now().listed, []); kept.remove(); } }, "Remove them"));
   const chosen = h("div", { className: "types" }), list = h("div", { className: "types", hidden: true, id: "tag-list", role: "group", ariaLabel: "Tags to add" });
   const add = h("button", { type: "button", ariaExpanded: "false", onclick: () => { list.hidden = !list.hidden; draw(); } }, "+ Tag");
@@ -1910,10 +1909,11 @@ function botTagsField(file: string): HTMLElement {
     add.ariaExpanded = String(!list.hidden);
   };
   draw();
-  return h("fieldset", { className: "bot-tags" }, h("legend", {}, "Tags"), chosen, list,
-    others.length > 0 && kept,
-    h("p", { className: "hint" }, "To find the bot in a library, and in SillyTavern. The model does not get them."));
+  return h("div", { className: "bot-tags", role: "group", ariaLabel: "Tags" }, chosen, list, others.length > 0 && kept);
 }
+
+/** What the top of the form of a bot is about, for who asks. */
+let botHelpOpen = false;
 
 function renderBotEditor() {
   const bot = botAt(openBot);
@@ -1929,8 +1929,19 @@ function renderBotEditor() {
   }
   const { file } = bot, own = ownCardOf(bot);
   actions = h("div", { className: "actions" });
-  const name = h("input", { value: botText(bot, "name"), oninput: () => changeBot(file, "name", name.value) });
-  const total = h("p", { className: "hint" });
+  const name = h("input", { className: "name", placeholder: "Name", ariaLabel: "Name", value: botText(bot, "name"), oninput: () => changeBot(file, "name", name.value) });
+  const total = h("p", { className: "hint always" });
+  const explained = h("div", { className: "text-help", id: "bot-help", hidden: !botHelpOpen },
+    h("p", {}, h("strong", {}, "Image"), ": it becomes the avatar in SillyTavern. Click it, or drop a PNG, JPEG or WebP on the form."),
+    h("p", {}, h("strong", {}, "Language"), ": the one of its first message, which the chat then follows. To have replies in this language, say so in the bot."),
+    h("p", {}, h("strong", {}, "Tags"), ": like the language, they are there to find the bot in a library. The model gets neither."),
+    h("p", {}, h("strong", {}, "Tokens"), ": the name, description, personality, scenario and note go with every message. The first message and the examples are part of the chat, and leave it when it gets long."));
+  const about = h("button", { type: "button", className: "help", title: "What these are", ariaLabel: "What these are", ariaExpanded: String(botHelpOpen), onclick: () => {
+    botHelpOpen = !botHelpOpen;
+    explained.hidden = !botHelpOpen;
+    about.ariaExpanded = String(botHelpOpen);
+  } }, "?");
+  about.setAttribute("aria-controls", explained.id);
   let tags = botTagsField(file);
   const fields = (group: BotField["group"]) => BOT_FIELDS.filter((f) => f.group === group).filter((f) => f.key !== PERSONA_NAME).map((f) => (f.key === PERSONA ? personaField : botField)(file, f));
   $("editor").replaceChildren(h("div", { className: "form" },
@@ -1941,9 +1952,9 @@ function renderBotEditor() {
       h("button", { onclick: () => void attempt(() => exportBot(file)) }, "Export bot…"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
     banner,
-    imageField(file), h("div", { className: "title" }, field("Name", name)),
-    tags, botLanguageField(file, () => { const now = botTagsField(file); tags.replaceWith(now); tags = now; }),
-    total, ...fields("main"), greetingFields(file), levelsField(file),
+    h("div", { className: "sheet" }, imageField(file),
+      h("div", { className: "facts" }, name, botLanguageField(file, () => { const now = botTagsField(file); tags.replaceWith(now); tags = now; }), tags, about, explained, total)),
+    ...fields("main"), greetingFields(file), levelsField(file),
     h("details", { open: BOT_FIELDS.some((f) => f.group === "more" && botText(bot, f.key)) }, h("summary", {}, "More fields"), h("div", { className: "form" }, ...fields("more"))),
     h("div", { className: "path" }, `bots/${file}`)));
   showBotTokens = () => {
@@ -1951,7 +1962,7 @@ function renderBotEditor() {
     if (!now) return;
     for (const update of counters) update();
     const always = ["name", ...BOT_FIELDS.filter((f) => f.always).map((f) => f.key)].reduce((sum, key) => sum + tokensOf(botText(now, key)), 0);
-    total.textContent = `~${always} tokens sent with every message: the name, description, personality, scenario and note. The first message and the examples are part of the chat, and leave it when it gets long.`;
+    total.textContent = `~${always} tokens with every message`;
   };
   showBotTokens();
   renderActions();
