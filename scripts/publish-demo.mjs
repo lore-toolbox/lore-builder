@@ -1,5 +1,5 @@
 /**
- * Puts the bots of the demo worlds in the official library, as images like any others, and the pages of these worlds: node scripts/publish-demo.mjs <repo> [--yes]
+ * Puts the demo worlds in the official library: their bots, as images like any others, their pages, and their sources with the images of the cards: node scripts/publish-demo.mjs <repo> [--yes]
  * People then get it without a new version of the tool. First give demo/world.yaml a higher demo_version.
  */
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -30,7 +30,7 @@ for (const { demo, id } of WORLDS) {
   const work = mkdtempSync(join(tmpdir(), "lore-demo-")), { root } = demoNamed(demo);
   try {
     const world = new Universe(join(work, "world")), folder = new LibraryFolder(join(work, "library"), work), publisher = new Publisher(work);
-    for (const part of ["world", "bots", "page", "world.yaml"]) cpSync(join(root, part), join(world.root, part), { recursive: true });
+    for (const part of ["world", "bots", "page", "card-images", "world.yaml"]) cpSync(join(root, part), join(world.root, part), { recursive: true });
     const settings = readFileSync(world.settings, "utf8");
     for (const { file: bot } of listBots(world).bots) {
       writeFileSync(world.settings, bot === MAIN ? settings : settings.replace(/^#.*\ndemo_version:.*\n?/m, ""));
@@ -44,5 +44,10 @@ for (const { demo, id } of WORLDS) {
     const page = { id, universe: world }, plan = await publisher.pagePlan(repo, page);
     console.log(`Page of ${world.name}: ${plan.kind}, ${plan.changes.map((c) => c.path).join(", ") || "no change"}`);
     if (yes === "--yes" && (plan.kind !== "same" || plan.was)) { await publisher.publishPage(repo, page, plan.id); console.log("Published."); }
+    // Who gets it from there has a world like any other, and not a demo.
+    writeFileSync(world.settings, settings.replace(/^(#.*\n)?demo(_version|_name)?:.*\n?/gm, ""));
+    const source = await publisher.sourcePlan(repo, page);
+    console.log(`Source of ${world.name}: ${source.kind}, ${source.files} files, ${source.size} bytes, ${source.notesCount} private notes left out, ${source.draftCount} drafts left out`);
+    if (yes === "--yes" && source.kind !== "same") { await publisher.publishSource(repo, page, {}, source.id); console.log("Published."); }
   } finally { rmSync(work, { recursive: true, force: true }); }
 }
