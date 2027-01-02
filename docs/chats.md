@@ -55,7 +55,7 @@ What happened between you and the characters is told here in a few sentences, an
 
 ### About you
 
-You can play the same world with another persona, so your name stays out: the text says `{{user}}`. What the characters learned about you is in **Happened in this story**. If a proposal still says something about you, it is apart, under **About you**. Accept it only if it is true from the start, and whoever you play.
+You can play the same world with another persona, so your name stays out: the text says {% raw %}`{{user}}`{% endraw %}. What the characters learned about you is in **Happened in this story**. If a proposal still says something about you, it is apart, under **About you**. Accept it only if it is true from the start, and whoever you play.
 
 ## What is kept
 

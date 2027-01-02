@@ -67,7 +67,7 @@ If it stays bad, help us to improve it:
 3. Attach the file to [an issue](https://github.com/lore-toolbox/lore-builder/issues), and say what you expected.
 
 - **It has** the proposals, the answers of the AI, the model, and the version of Lore Builder.
-- **It does not have** your key, the folders of your computer, or the whole chat. The name of your persona is replaced by `{{user}}`.
+- **It does not have** your key, the folders of your computer, or the whole chat. The name of your persona is replaced by {% raw %}`{{user}}`{% endraw %}.
 - **It quotes your chat**, and everyone can read an issue. If the chat is private, do not attach the file: describe the problem instead.
 
 The chat itself helps even more, but only add it if you are happy to share it.
