@@ -69,10 +69,19 @@ test("the prompt of a character has its look, and not its secrets", () => {
   assert.match(imagePrompt({ kind: "bot", name: "Ines", text: "She is tall." }), /She is tall\./);
 });
 
+test("the world around is two whole sentences, without the player", () => {
+  const setting = "Univers : une ville de brume, en hiver. {{user}} vient d'arriver. Les lampes brûlent de l'huile. " + "Le conseil se dispute avec le port. ".repeat(20);
+  const prompt = imagePrompt({ kind: "card", name: "Ines", tags: ["character"], summary: "A clerk", text: "Ines smiles. ".repeat(100), setting });
+  assert.match(prompt, /The world around: Une ville de brume, en hiver\. Les lampes brûlent de l'huile\.\n/);
+  assert.doesNotMatch(prompt, /someone|conseil|…|\n{3}|\0/);
+  assert.match(imagePrompt({ kind: "bot", name: "Ines", text: "", setting: "fog ".repeat(200) }), /The world around: Fog [fog ]{150,}…\n/);
+  assert.doesNotMatch(imagePrompt({ kind: "bot", name: "Ines", text: "", setting: "{{user}} is the mayor." }), /around/);
+});
+
 test("the prompt of a place, of an item and of the world", () => {
   assert.match(imagePrompt({ kind: "card", name: "The Bell", tags: ["location"], text: "An inn. <!-- a trap -->" }), /^A view of The Bell[\s\S]*An inn\.\n/);
   assert.match(imagePrompt({ kind: "card", name: "Key", tags: ["item"], summary: "Rusty", text: "" }), /an object[\s\S]*Rusty/);
-  assert.match(imagePrompt({ kind: "world", name: "Port", text: "", places: ["Quay", "Bell"] }), /map of Port[\s\S]*On the map: Quay, Bell\./);
+  assert.match(imagePrompt({ kind: "world", name: "Port", text: "A port in the fog. {{user}} rules it.", places: ["Quay", "Bell"] }), /map of Port.*\n\nA port in the fog\.\n\nOn the map: Quay, Bell\./);
 });
 
 test("another style replaces the one of the prompt, and keeps the rest", () => {

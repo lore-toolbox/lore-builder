@@ -1169,7 +1169,11 @@ async function showImagePrompt(subject: Subject) {
   list.value = known || !before ? before : OWN;
   const style = () => styleIn(list.value === OWN ? own.value : list.value);
   const box = h("textarea", { rows: 16, value: imagePrompt(subject, before), ariaLabel: "Prompt" }), error = h("p", { className: "form-error", role: "alert" });
-  const restyle = () => { box.value = withStyle(box.value, style()); };
+  const advice = h("p", { className: "hint" }), advise = () => {
+    advice.textContent = style() ? "The world remembers the style, so that all its images go together." : "Choose a style: it is what makes the images of a world go together. The world remembers it.";
+  };
+  const restyle = () => { box.value = withStyle(box.value, style()); advise(); };
+  advise();
   list.onchange = () => { own.hidden = list.value !== OWN; if (!own.hidden) own.focus(); restyle(); };
   own.oninput = restyle;
   const stop = new AbortController(), shorten = h("button", { type: "button", title: "Your AI provider gets this text, and keeps what an eye can see", onclick: () => void (async () => {
@@ -1184,7 +1188,7 @@ async function showImagePrompt(subject: Subject) {
   })() }, "Shorten with AI");
   const isSure = await choose("Image prompt", [{ label: "Copy", value: true }, { label: "Close", value: false }],
     h("p", {}, "Paste it in any image tool, then put the image back here. Change what you like first."),
-    field("Style", list), own, h("p", { className: "hint" }, "The world remembers the style, so that all its images go together."),
+    field("Style", list), own, advice,
     box, state.ai.ready && h("div", { className: "row" }, shorten), error);
   stop.abort();
   const { root } = state, next = style();
