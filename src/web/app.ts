@@ -1176,12 +1176,12 @@ function renderEditor() {
   mentions = h("div", { className: "mentions" });
   const usual = h("div", {});
   $("editor").replaceChildren(h("div", { className: "form" },
-    banner,
-    h("div", { className: "card-tools" },
+    h("div", { className: "card-tools" }, actions,
       h("button", { id: "write-ai", className: state.ai.ready ? "" : "dimmed", onclick: () => void attempt(() => writeWithAi(current(card))) }, "Write with AI…"),
       ...botButtons(card),
       enabledSwitch(card),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => remove(card)) }, trashIcon())),
+    banner,
     isDraft(card.path) && h("p", { className: "hint" }, "Draft: exported as disabled, so it never triggers. Turn it on or change its place to publish it."),
     by && h("p", { className: "hint" }, `Off because ${nameOf(by)}, which contains it, is off. ${isEnabled(card)
       ? "It comes back on with it." : "It is also disabled itself, so it stays off when that one comes back on."}`),
@@ -1205,7 +1205,6 @@ function renderEditor() {
     textField(card, textLabel),
     linksField(card),
     notesField(card),
-    actions,
     mentions,
     h("details", { open: detailsOpen, ontoggle: (e) => { detailsOpen = (e.target as HTMLDetailsElement).open; } },
       h("summary", {}, "Advanced"),
@@ -1762,6 +1761,12 @@ async function setImage(file: string, image: File | null) {
   tellLibrary(library);
 }
 
+/** Somebody without an image, as in web/no-image.png, which the library and the exports have. */
+const nobody = () => svg("svg", { viewBox: "0 0 256 384", class: "nobody", "aria-hidden": "true" },
+  svg("ellipse", { cx: 128, cy: 135, rx: 50, ry: 60 }),
+  svg("path", { d: "M107 175h42v45a74 74 0 0 1 74 74v90H33v-90a74 74 0 0 1 74-74z" }),
+  svg("path", { class: "question", d: "M106.5 265a21.5 21.5 0 1 1 30 19.8q-8.5 3-8.5 10v13M128 337v.1" }));
+
 /** The image of a bot, which can be dropped anywhere on its form. */
 function imageField(file: string): HTMLElement {
   const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/*", hidden: true });
@@ -1777,8 +1782,8 @@ function imageField(file: string): HTMLElement {
     if (botForm) botForm.image = bot.image;
     box.replaceChildren(
       h("button", { type: "button", title: "Choose an image", ariaLabel: "Choose an image", onclick: () => input.click() },
-        bot.image !== undefined ? h("img", { src: imageUrl(bot), alt: `Image of ${botName(bot)}` }) : "Drop an image here, or click to choose one"),
-      h("div", {}, h("p", { className: "hint" }, bot.image !== undefined ? "Drop another image to replace it." : "It becomes the avatar in SillyTavern. PNG, JPEG or WebP."),
+        bot.image !== undefined ? h("img", { src: imageUrl(bot), alt: `Image of ${botName(bot)}` }) : nobody()),
+      h("div", {}, h("p", { className: "hint" }, bot.image !== undefined ? "Drop another image to replace it." : "Drop an image here, or click to choose one. It becomes the avatar in SillyTavern. PNG, JPEG or WebP."),
         bot.image !== undefined && h("button", { type: "button", onclick: () => void attempt(async () => {
           if (await choose("Remove this image?", [{ label: "Remove", value: true, className: "remove" }], h("p", {}, "It is deleted from the world. Your original file is not touched."))) await setImage(file, null);
         }) }, "Remove image")), input);
@@ -1929,16 +1934,16 @@ function renderBotEditor() {
   let tags = botTagsField(file);
   const fields = (group: BotField["group"]) => BOT_FIELDS.filter((f) => f.group === group).filter((f) => f.key !== PERSONA_NAME).map((f) => (f.key === PERSONA ? personaField : botField)(file, f));
   $("editor").replaceChildren(h("div", { className: "form" },
-    banner,
-    h("div", { className: "card-tools" },
+    h("div", { className: "card-tools" }, actions,
       own ? h("button", { onclick: () => select(own.path) }, "Open its card")
         : h("button", { onclick: () => void attempt(() => makeCharacter(botAt(file) ?? bot)) }, "Make a character from this bot…"),
       h("button", { className: state.ai.ready ? "" : "dimmed", onclick: () => void attempt(() => tryIt(botAt(file) ?? bot)) }, "Try it…"),
       h("button", { onclick: () => void attempt(() => exportBot(file)) }, "Export bot…"),
       h("button", { className: "remove", title: "Remove", ariaLabel: "Remove", onclick: () => void attempt(() => removeBot(bot)) }, trashIcon())),
-    h("div", { className: "title" }, field("Name", name)),
-    imageField(file), tags, botLanguageField(file, () => { const now = botTagsField(file); tags.replaceWith(now); tags = now; }),
-    total, ...fields("main"), greetingFields(file), levelsField(file), actions,
+    banner,
+    imageField(file), h("div", { className: "title" }, field("Name", name)),
+    tags, botLanguageField(file, () => { const now = botTagsField(file); tags.replaceWith(now); tags = now; }),
+    total, ...fields("main"), greetingFields(file), levelsField(file),
     h("details", { open: BOT_FIELDS.some((f) => f.group === "more" && botText(bot, f.key)) }, h("summary", {}, "More fields"), h("div", { className: "form" }, ...fields("more"))),
     h("div", { className: "path" }, `bots/${file}`)));
   showBotTokens = () => {

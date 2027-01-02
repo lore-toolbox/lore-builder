@@ -120,6 +120,7 @@ nav { border-right: 1px solid var(--line); display: flex; flex-direction: column
 .trashed > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .trashed small { display: block; color: var(--muted); }
 .form > .hint { margin: 0; padding: 0; }
+.form > div:empty { display: none; }
 .trash-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .trash-head h2 { margin: 0; font-size: 18px; }
 aside { border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 24px; }
@@ -151,6 +152,11 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .avatar > button:has(img) { padding: 0; border-style: solid; }
 .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .avatar .hint { padding: 0 0 6px; }
+#editor { scroll-padding-top: 70px; }
+.avatar > button:has(.nobody) { padding: 0; border-color: var(--muted); background: #3b424b; }
+.avatar > button:has(.nobody):hover { border-color: var(--accent); }
+.nobody { display: block; width: 100%; height: 100%; fill: #14181a; }
+.nobody .question { fill: none; stroke: #a9b5b2; stroke-width: 17; stroke-linecap: round; stroke-linejoin: round; }
 #editor.dropping { outline: 2px dashed var(--accent); outline-offset: -6px; }
 .greeting { display: flex; flex-direction: column; gap: 4px; }
 .nav-tools { display: flex; gap: 6px; margin-bottom: 12px; }
@@ -196,7 +202,9 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .switch input::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .12s; }
 .switch input:checked { background: var(--accent); border-color: var(--accent); }
 .switch input:checked::before { background: var(--bg); transform: translateX(14px); }
-.card-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 14px; margin-bottom: -10px; }
+/* Always there, so that Save is never far. Over the edge of the form, where the text would show above it. */
+.card-tools { position: sticky; top: -16px; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 14px; margin: -16px 0 0; padding: 12px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.card-tools .actions { margin-right: auto; }
 .card-tools button { padding: 6px; }
 .title input { font-size: 18px; font-weight: 600; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -293,6 +301,7 @@ dialog p { margin: 0; }
 @media (max-width: 1000px) {
   body { height: auto; }
   main, #settings { display: block; }
+  .card-tools { top: 0; }
   nav, #editor, aside { border: 0; border-bottom: 1px solid var(--line); overflow: visible; }
   #tree { max-height: 40vh; overflow-y: auto; }
 }
