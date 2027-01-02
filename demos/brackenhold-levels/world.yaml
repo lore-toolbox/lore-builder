@@ -5,3 +5,5 @@ generic_keys: [magic, wood, forest, mountain, road, town, lantern]
 layout: 4
 # Which demo world this is, used by the tool
 demo_name: brackenhold-levels
+# The style in the prompts of its images
+image_style: Detailed storybook fantasy illustration, fine ink lines with painted color, warm candlelight and soft misty daylight, mossy greens and earthy browns, cozy and gently magical mood
