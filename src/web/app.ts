@@ -1810,22 +1810,13 @@ function botField(file: string, { key, label, hint, rows, start }: BotField): HT
   });
   return h("div", { className: "field" }, h("div", { className: "bot-label" }, h("label", { htmlFor: id }, label), count, insert,
     AI_FIELDS.includes(key) && h("button", { type: "button", className: state.ai.ready ? "" : "dimmed", ariaLabel: `Write with AI: ${label}`, onclick: () => void attempt(() => writeBotWithAi(file, key, label)) }, "Write with AI…"), copy),
-    key === "description" && allInPersonality(file, text), text, h("p", { className: "hint" }, hint));
+    key === "description" && allInPersonality(file), text, h("p", { className: "hint" }, hint));
 }
 /** From this many tokens, a personality is more than a few words. */
 const LONG_PERSONALITY = 50;
 /** On JanitorAI, many authors write the whole character in the personality. Its description is then empty here, as if something was lost. */
-function allInPersonality(file: string, description: HTMLTextAreaElement): HTMLElement {
-  const move = () => {
-    description.value = botText(botAt(file)!, "personality");
-    $<HTMLTextAreaElement>("bot-personality").value = "";
-    changeBot(file, "description", description.value);
-    changeBot(file, "personality", "");
-    description.focus();
-    description.setSelectionRange(0, 0);
-  };
-  const line = h("p", { className: "offer" }, "Empty, and that is fine: the character is in Personality summary, below, and the model reads it there. ",
-    h("button", { type: "button", title: "Nothing is saved until you click Save", onclick: move }, "Move to Description"));
+function allInPersonality(file: string): HTMLElement {
+  const line = h("p", { className: "offer" }, "Empty, and that is fine: the character is in Personality summary, below, and the model reads it there.");
   counters.push(() => { const bot = botAt(file)!; line.hidden = botText(bot, "description").trim() !== "" || tokensOf(botText(bot, "personality")) < LONG_PERSONALITY; });
   return line;
 }
