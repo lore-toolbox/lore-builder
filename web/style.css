@@ -121,7 +121,10 @@ nav { border-right: 1px solid var(--line); display: flex; flex-direction: column
 .trashed small { display: block; color: var(--muted); }
 .form > .hint { margin: 0; padding: 0; }
 .form > div:empty { display: none; }
-.trash-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* Always in sight above the list, as .card-tools and .learn-bar are. */
+.trash-head, .trash-bar { position: sticky; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); }
+.trash-head { top: -16px; margin-top: -16px; padding: 12px 0; background: var(--bg); }
+.trash-bar { top: -20px; margin: 0 -20px; padding: 10px 20px; background: var(--panel); outline: none; }
 .trash-head h2 { margin: 0; font-size: 18px; }
 aside { border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 24px; }
 

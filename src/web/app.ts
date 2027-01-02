@@ -4269,15 +4269,20 @@ async function deleteWorld(world?: { root: string; name: string; cards: number; 
 
 /** The trash can when no world is open: only the worlds and the images of the library are in it. */
 async function worldTrash() {
-  const { deleted, deletedImages } = await api<Home>("home"), hasSome = deleted.length + deletedImages.length > 0;
-  const wantsEmpty = await choose("Trash can", [{ label: "Close", value: false }, ...(hasSome ? [{ label: "Empty trash can", value: true, className: "remove" }] : [])],
+  const { deleted, deletedImages } = await api<Home>("home"), all = deleted.length + deletedImages.length, hasSome = all > 0;
+  await choose("Trash can", [{ label: "Close", value: false }],
     !hasSome && h("p", {}, "The trash can is empty."),
+    // The bar has the focus at first, and not the red button: Enter must not go there.
+    hasSome && h("div", { className: "trash-bar", tabIndex: -1, autofocus: true }, countOf(all, "item"),
+      h("button", { type: "button", className: "remove", onclick: () => void attempt(empty) }, "Empty trash can")),
     hasSome && h("p", { className: "hint" }, "The cards and bots that you removed are in the trash can of their world: open it to see them."),
     ...deleted.map(trashedWorld), ...deletedImages.map(trashedImage));
-  if (!wantsEmpty || !await emptyTrash(deleted, deletedImages)) return;
-  if (libraryOpen) await loadLibrary();
-  else if (worldsOpen) await loadWorlds();
-  else await showHome();
+  async function empty() {
+    if (!await emptyTrash(deleted, deletedImages)) return;
+    if (libraryOpen) await loadLibrary();
+    else if (worldsOpen) await loadWorlds();
+    else await showHome();
+  }
 }
 
 const countOf = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
