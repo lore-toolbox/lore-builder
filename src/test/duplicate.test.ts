@@ -28,7 +28,7 @@ const filesOf = (root: string) => Object.fromEntries(readdirSync(root, { recursi
 /** A world that was exported, shared and backed up, with a card that has an id of JanitorAI. */
 function used(): Universe {
   const u = new Universe(place("original"));
-  cpSync(DEMO, u.root, { recursive: true });
+  cpSync(DEMO, u.root, { recursive: true, filter: (f) => f !== join(DEMO, "card-images") });
   const card = u.loadAll().find((c) => c.rel === CARD)!;
   card.meta.id = ID;
   u.save(card);

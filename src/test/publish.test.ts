@@ -30,7 +30,7 @@ function newRepo() {
 }
 function newWorld() {
   const root = join(dir, `world-${++made}`);
-  cpSync(DEMO, root, { recursive: true, filter: (f) => f !== join(DEMO, "page") });
+  cpSync(DEMO, root, { recursive: true, filter: (f) => ![join(DEMO, "page"), join(DEMO, "card-images")].includes(f) });
   for (const [path, text] of [["world/_drafts/secret.md", "---\nname: Secret\n---\nHidden."], [".trash/x/old.md", "old"], [".backup/a/world.yaml", "name: a"], ["dist/sync.json", "{}"]] as const) {
     mkdirSync(join(root, path, ".."), { recursive: true });
     writeFileSync(join(root, path), text);

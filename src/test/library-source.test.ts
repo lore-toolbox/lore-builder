@@ -28,7 +28,7 @@ const contentOf = (u: Universe) => Object.fromEntries(worldFiles(u).map((p) => [
 /** The demo world with images on its cards, a draft and a private note, a repo, and computers. */
 function start(visibility: "private" | "public" = "private") {
   const n = ++made, u = new Universe(join(dir, `world-${n}`)), repo = join(dir, `repo-${n}.git`), work = join(dir, `work-${n}`), into = join(dir, `into-${n}`);
-  cpSync(DEMO, u.root, { recursive: true });
+  cpSync(DEMO, u.root, { recursive: true, filter: (f) => f !== join(DEMO, "card-images") }); // it gives its own
   setBotImage(u, ODILE, PIXEL);
   mkdirSync(u.file("_drafts"), { recursive: true });
   writeFileSync(u.file("_drafts/idea.md"), "---\nname: Idea\n---\nLater.");

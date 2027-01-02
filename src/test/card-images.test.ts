@@ -33,7 +33,7 @@ const WEBP = Buffer.from("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==", "ba
 let made = 0;
 function fresh() {
   const root = join(dir, `world-${++made}`);
-  cpSync(DEMO, root, { recursive: true });
+  cpSync(DEMO, root, { recursive: true, filter: (f) => f !== join(DEMO, "card-images") }); // each test gives its own
   return new Universe(root);
 }
 const give = (u: Universe, rel: string, image: Buffer) => setCardImage(u, rel, { data: image.toString("base64") });

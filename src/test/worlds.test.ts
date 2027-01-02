@@ -15,6 +15,7 @@ import { imagePath, listBots, ownCardOf } from "../core/bots.js";
 import { Universe } from "../core/universe.js";
 import { folderName } from "../core/names.js";
 import { missingOnPage, pageFile, picturePath, readPage, savePage } from "../core/page.js";
+import { cardImageFiles, cardImages } from "../core/card-images.js";
 import { createWorld, DEMO, demoNamed, DEMOS, exampleChat, listFolder, openDemo, openWorld, RecentWorlds, saveSettings } from "../core/worlds.js";
 
 let dir: string;
@@ -69,8 +70,9 @@ test("the first import still asks about a world card that was edited", () => {
 test("the demo opens as a copy, which keeps its changes", () => {
   const { root } = openDemo(join(dir, "worlds")), u = new Universe(root), card = u.file("locations/harbor.md");
   assert.deepEqual(readdirSync(join(dir, "worlds")), ["Saltmere demo"]);
-  assert.deepEqual(readdirSync(root).sort(), ["bots", "notes", "page", "world", "world.yaml"]);
+  assert.deepEqual(readdirSync(root).sort(), ["bots", "card-images", "notes", "page", "world", "world.yaml"]);
   assert.equal(u.name, "Saltmere");
+  assert.equal(cardImages(u).size, cardImageFiles(u).length); // each one has its card
   assert.deepEqual(lint(u.loadAll(), u.config()), []);
   writeFileSync(card, "changed");
   assert.deepEqual(openDemo(join(dir, "worlds")), { root, isOld: false, isEdited: true });
