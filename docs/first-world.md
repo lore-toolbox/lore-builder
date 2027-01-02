@@ -45,6 +45,8 @@ If the card has a bot with an image, you can use that one too. The tree then sho
 
 ![A card with its image, and the small pictures in the tree](images/card-image.png)
 
+![The prompt of an image, with its style and its background, ready to copy](images/image-prompt.png)
+
 It is there for you: it is in no export, and no AI gets it. Click it to see it whole, to choose another one, or to remove it. [More about the images](reference.md#images-of-the-cards)
 
 ## Put cards inside each other
