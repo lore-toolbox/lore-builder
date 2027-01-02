@@ -5,3 +5,5 @@ generic_keys: [island, sea, storm, boat, light]
 layout: 4
 # Higher for each new version of the demo, so that the tool knows which one is newer
 demo_version: 1
+# The style in the prompts of its images
+image_style: Detailed painted illustration for a novel, realistic, muted sea colors, soft grey daylight from a stormy sky, warm lamplight, visible brushwork, quiet small-island mood
