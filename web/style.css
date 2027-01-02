@@ -150,7 +150,10 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .card-image { flex: none; }
 .card-image button { display: block; width: 150px; padding: 0; overflow: hidden; border-radius: 12px; }
 .card-image img { display: block; width: 100%; max-height: 225px; object-fit: cover; object-position: top; }
-.empty-image button { width: 62px; height: 62px; border-style: dashed; color: var(--muted); font-size: 12px; }
+/* Without an image: the size of a portrait, so that nothing moves once there is one. */
+.empty-image button { aspect-ratio: 2 / 3; border: 1px dashed var(--muted); background: #3b424b; }
+.empty-image button:hover { border-color: var(--accent); }
+.of-type { font-size: 56px; opacity: .55; filter: grayscale(.6); }
 .whole-image { display: block; max-width: 100%; max-height: 68vh; margin: 0 auto; border-radius: 6px; }
 /* The top of a bot, as the one of a character sheet: a large image, the name under it, then the rest in one line. */
 .sheet { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 6px; }
@@ -336,7 +339,6 @@ dialog p { margin: 0; }
   main, #settings { display: block; }
   .card-tools { top: 0; }
   .card-image button { width: 100px; }
-  .empty-image button { width: 62px; }
   nav, #editor, aside { border: 0; border-bottom: 1px solid var(--line); overflow: visible; }
   #tree { max-height: 40vh; overflow-y: auto; }
 }

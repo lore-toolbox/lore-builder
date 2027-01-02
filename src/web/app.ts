@@ -222,7 +222,7 @@ function change(card: CardView, field: string, next: unknown) {
   const { fields } = draftOf(card);
   if (same(card.meta[field], next)) delete fields[field];
   else fields[field] = next ?? null;
-  if (field === "tags") { showType(); showHeadings(); showChance(); }
+  if (field === "tags") { showType(); showHeadings(); showChance(); showCardImage(); }
   changed(card);
 }
 
@@ -1141,7 +1141,8 @@ function cardImageField(path: string): HTMLElement {
     box.classList.toggle("empty-image", card.image === undefined);
     box.replaceChildren(card.image !== undefined
       ? h("button", { type: "button", title: "See it whole, change it or remove it", onclick: () => void attempt(look) }, h("img", { src: cardImageUrl(card), alt: `Image of ${nameOf(card)}` }))
-      : h("button", { type: "button", title: "Choose an image for this card, or drop one on it. Only for you and for the page of the world: no export has it.", onclick: () => void attempt(add) }, "+ Image"), input);
+      : h("button", { type: "button", title: "Click to choose an image for this card, or drop one on it. Only for you and for the page of the world: no export has it.", ariaLabel: "Choose an image for this card", onclick: () => void attempt(add) },
+        isOfType(tagsOf(card), "character") ? nobody() : h("span", { className: "of-type", ariaHidden: "true" }, path === WORLD_CARD ? "🗺️" : iconOf(card))), input);
   };
   showCardImage();
   return box;
